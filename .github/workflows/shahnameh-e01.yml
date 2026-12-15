@@ -1,0 +1,316 @@
+name: VANGAR Shahnameh E01 Builder
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+    paths:
+      - "scripts/**"
+      - "assets/**"
+      - "docs/**"
+      - "requirements.txt"
+      - ".github/workflows/shahnameh-e01.yml"
+  schedule:
+    # Auto-resume check every 12 hours on default branch `main` (finite cap MAX_AUTO_RUNS=10).
+    - cron: "23 */12 * * *"
+  workflow_dispatch:
+    inputs:
+      max_shots:
+        description: "Maximum new T2V clips to attempt in this run (empty = all pending until quota)"
+        required: false
+        default: ""
+        type: string
+      fast_mode:
+        description: "Disable multi-scale texture pass to stretch free ZeroGPU quota"
+        required: false
+        default: false
+        type: boolean
+      resolution:
+        description: "Final output resolution"
+        required: false
+        default: "1920x1080"
+        type: choice
+        options:
+          - "1920x1080"
+          - "1280x720"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vangar-shahnameh-e01
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Shahnameh E01 (Keyumars)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install ffmpeg (with libass / HarfBuzz / FriBidi) and Python dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libass9 fonts-dejavu-core
+          pip install --quiet --upgrade pip
+          pip install --quiet -r requirements.txt
+          ffmpeg -filters 2>&1 | grep -E '\b(ass|xfade|loudnorm)\b' || true
+
+      - name: Check if final episode release already exists (scheduled guard)
+        id: final_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && gh release view shahnameh-e01 >/dev/null 2>&1; then
+            echo "Final release shahnameh-e01 already exists; skipping scheduled run."
+            echo "already_complete=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_complete=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore persistent shot state and succeeded clips from WIP release
+        if: steps.final_check.outputs.already_complete != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p state output/clips output/audio
+          if gh release view shahnameh-e01-wip >/dev/null 2>&1; then
+            echo "Downloading persistent assets from shahnameh-e01-wip..."
+            mkdir -p /tmp/wip_restore
+            gh release download shahnameh-e01-wip -D /tmp/wip_restore --clobber || true
+            if [ -f /tmp/wip_restore/shotlist.json ]; then
+              cp /tmp/wip_restore/shotlist.json state/shotlist.json
+              echo "Restored state/shotlist.json"
+            fi
+            for f in /tmp/wip_restore/S*.mp4; do
+              [ -f "$f" ] || continue
+              cp "$f" "output/clips/$(basename "$f")"
+              echo "Restored clip $(basename "$f")"
+            done
+          else
+            echo "No prior shahnameh-e01-wip release found; starting from committed shotlist."
+          fi
+
+      - name: Check auto-resume cap and cooldown (scheduled guard)
+        id: resume_guard
+        if: steps.final_check.outputs.already_complete != 'true'
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          event = os.environ.get("GITHUB_EVENT_NAME", "")
+          p = Path("state/shotlist.json")
+          should_run = True
+          reason = "non_scheduled_run"
+          if event == "schedule" and p.exists():
+              data = json.loads(p.read_text(encoding="utf-8"))
+              shots = data.get("shots") or []
+              pending = [s for s in shots if s.get("status") != "succeeded"]
+              attempts = int(data.get("auto_attempts", 0))
+              max_runs = 10
+              nxt = data.get("next_resume_after_utc")
+              if not pending:
+                  should_run = False
+                  reason = "all_shots_already_succeeded"
+              elif attempts >= max_runs:
+                  should_run = False
+                  reason = f"max_auto_runs_reached ({attempts}/{max_runs})"
+              elif nxt:
+                  try:
+                      dt = datetime.fromisoformat(nxt.replace("Z", "+00:00"))
+                      if datetime.now(timezone.utc) < dt:
+                          should_run = False
+                          reason = f"cooldown_until_{nxt}"
+                  except Exception:
+                      pass
+              else:
+                  reason = "pending_shots_ready"
+          print(f"resume_guard: should_run={should_run} reason={reason}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"should_run={'true' if should_run else 'false'}\n")
+              fh.write(f"reason={reason}\n")
+          PY
+
+      - name: Run unit tests before production run
+        if: steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
+        run: |
+          pytest -q scripts/tests/test_pipeline.py
+
+      - name: Run VANGAR Shahnameh Episode 1 pipeline
+        id: pipeline
+        if: steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
+        env:
+          # Secret passed strictly as environment variable; never printed, logged, or committed.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          VANGAR_FAST_MODE: ${{ inputs.fast_mode || 'false' }}
+          VANGAR_HF_SPACE: ${{ vars.VANGAR_HF_SPACE || '' }}
+          VANGAR_HF_API_NAME: ${{ vars.VANGAR_HF_API_NAME || '' }}
+        run: |
+          if [ -n "${HF_TOKEN:-}" ]; then
+            echo "HF_TOKEN configured in repository secrets: true (value hidden)"
+          else
+            echo "HF_TOKEN configured in repository secrets: false (using free anonymous ZeroGPU tier)"
+          fi
+          RES="${{ inputs.resolution || '1920x1080' }}"
+          W="${RES%x*}"
+          H="${RES#*x}"
+          EXTRA=""
+          if [ -n "${{ inputs.max_shots }}" ]; then
+            EXTRA="--max-shots ${{ inputs.max_shots }}"
+          fi
+          python scripts/run_pipeline.py --width "$W" --height "$H" $EXTRA
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          rep = json.loads(Path("state/report.json").read_text(encoding="utf-8"))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"complete={'true' if rep.get('complete') else 'false'}\n")
+              fh.write(f"succeeded={rep['real_t2v_clips']['succeeded_count']}\n")
+              fh.write(f"expected={rep['real_t2v_clips']['expected_count']}\n")
+          PY
+
+      - name: Stage deliverables
+        if: steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
+        run: |
+          mkdir -p dist_bundle
+          cp docs/VANGAR_Shahnameh_E01-screenplay.md dist_bundle/
+          cp output/VANGAR_Shahnameh_E01.srt dist_bundle/
+          cp state/shotlist.json dist_bundle/
+          cp state/report.json dist_bundle/
+          if [ "${{ steps.pipeline.outputs.complete }}" = "true" ]; then
+            [ -f output/VANGAR_Shahnameh_E01.mp4 ] && cp output/VANGAR_Shahnameh_E01.mp4 dist_bundle/
+            [ -f output/VANGAR_Shahnameh_E01.poster.jpg ] && cp output/VANGAR_Shahnameh_E01.poster.jpg dist_bundle/
+          fi
+          # Keep succeeded clips in WIP state folder for resume & inspection
+          mkdir -p dist_bundle/clips
+          for f in output/clips/S*.mp4; do
+            [ -f "$f" ] && cp "$f" dist_bundle/clips/
+          done
+          [ -f output/audio/epic_score_sfx.wav ] && cp output/audio/epic_score_sfx.wav dist_bundle/
+          [ -f output/audio/voice_track.wav ] && cp output/audio/voice_track.wav dist_bundle/
+          [ -f output/audio/narration_manifest.json ] && cp output/audio/narration_manifest.json dist_bundle/
+          ls -lh dist_bundle/ dist_bundle/clips/ || true
+
+      - name: Upload GitHub Actions Artifact
+        if: steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vangar-shahnameh-e01-${{ steps.pipeline.outputs.complete == 'true' && 'final' || 'wip' }}-${{ github.run_number }}
+          path: dist_bundle/
+          retention-days: 90
+
+      - name: Update persistent WIP prerelease (state + succeeded clips + reports)
+        if: steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true' && steps.pipeline.outputs.complete != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="shahnameh-e01-wip"
+          NOTES_FILE="/tmp/wip_notes.md"
+          python - <<'PY' > "$NOTES_FILE"
+          import json
+          from pathlib import Path
+          r = json.loads(Path("state/report.json").read_text(encoding="utf-8"))
+          c = r["real_t2v_clips"]
+          b = r["blocking_and_resume"]
+          a = r["audio"]
+          print("## وضعیت: فیلم هنوز کامل نشده (WIP — نه قسمت کامل)")
+          print("")
+          print(f"- **عنوان**: {r['label_fa']} — «{r['title_fa']}»")
+          print(f"- **کلیپ‌های واقعی Text-to-Video**: `{c['succeeded_count']} / {c['expected_count']}`")
+          print(f"- **مدت هدف**: ۷۵ تا ۹۰ ثانیه (تایم‌لاین طراحی‌شده: `{r['planned_duration_sec']}s`)")
+          print(f"- **نریشن فارسی (`edge-tts`)**: `{a['narration_status']}` ({a['narration_succeeded_cues']}/{a['narration_total_cues']})")
+          print(f"- **موسیقی و افکت داخلی (بدون حق‌نشر)**: `{a['music_and_sfx_status']}` ({a['music_duration_sec']}s)")
+          print(f"- **لوگوی اصلی (`assets/vangar_profile_logo.png`)**: `{r['branding']['original_logo']['status']}`")
+          print(f"- **علت توقف/مانع فعلی**: `{b['blocked_reason']}`")
+          print(f"- **راهنمای سهمیه**: `{b['quota_reset_hint']}`")
+          print(f"- **امکان ادامهٔ خودکار**: `{b['auto_resume_possible']}` (تلاش `{b['auto_attempts']}/{b['max_auto_runs']}`)")
+          print("")
+          print("> هیچ اسلایدشو، تصویر متحرک‌شده یا نسخهٔ کوتاه به‌جای فیلم کامل منتشر نشده است.")
+          PY
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "${{ github.sha }}" --prerelease --title "VANGAR Shahnameh E01 — WIP (فیلم هنوز کامل نشده)" --notes-file "$NOTES_FILE"
+          else
+            gh release edit "$TAG" --target "${{ github.sha }}" --title "VANGAR Shahnameh E01 — WIP (فیلم هنوز کامل نشده)" --notes-file "$NOTES_FILE"
+          fi
+          ASSETS=(
+            docs/VANGAR_Shahnameh_E01-screenplay.md
+            output/VANGAR_Shahnameh_E01.srt
+            state/shotlist.json
+            state/report.json
+          )
+          for f in output/clips/S*.mp4; do
+            [ -f "$f" ] && ASSETS+=("$f")
+          done
+          gh release upload "$TAG" "${ASSETS[@]}" --clobber
+
+      - name: Publish final Release ONLY when episode is 100% complete
+        if: steps.pipeline.outputs.complete == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="shahnameh-e01"
+          NOTES_FILE="/tmp/final_notes.md"
+          python - <<'PY' > "$NOTES_FILE"
+          import json
+          from pathlib import Path
+          r = json.loads(Path("state/report.json").read_text(encoding="utf-8"))
+          print(f"## {r['label_fa']} — «{r['title_fa']}»")
+          print("")
+          print(f"- **وضعیت**: قسمت کامل و قابل پخش")
+          print(f"- **مدت نهایی**: `{r['actual_duration_sec']}s`")
+          print(f"- **رزولوشن**: `{r['resolution']}` @ `{r['fps']}fps`")
+          print(f"- **تعداد کلیپ‌های واقعی Text-to-Video**: `{r['real_t2v_clips']['succeeded_count']} / {r['real_t2v_clips']['expected_count']}`")
+          print(f"- **نریشن فارسی**: `{r['audio']['narration_status']}`")
+          print(f"- **موسیقی و افکت**: `{r['audio']['music_and_sfx_status']}`")
+          print(f"- **لوگوی اصلی VANGAR**: `{r['branding']['original_logo']['status']}`")
+          PY
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "${{ github.sha }}" --title "VANGAR — شاهنامه | قسمت اول: کیومرث، نخستین شاه" --notes-file "$NOTES_FILE"
+          else
+            gh release edit "$TAG" --target "${{ github.sha }}" --title "VANGAR — شاهنامه | قسمت اول: کیومرث، نخستین شاه" --notes-file "$NOTES_FILE"
+          fi
+          gh release upload "$TAG" \
+            output/VANGAR_Shahnameh_E01.mp4 \
+            output/VANGAR_Shahnameh_E01.poster.jpg \
+            output/VANGAR_Shahnameh_E01.srt \
+            docs/VANGAR_Shahnameh_E01-screenplay.md \
+            state/shotlist.json \
+            state/report.json \
+            --clobber
+
+      - name: Write job summary
+        if: always() && steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
+        run: |
+          if [ -f state/report.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+            import json
+            from pathlib import Path
+            r = json.loads(Path("state/report.json").read_text(encoding="utf-8"))
+            print(f"# {r['label_fa']} — «{r['title_fa']}»")
+            print("")
+            print(f"**Status**: `{r['status']}` — {r['status_message_fa']}")
+            print("")
+            print("| Metric | Value |")
+            print("|---|---|")
+            print(f"| Real T2V clips | `{r['real_t2v_clips']['succeeded_count']} / {r['real_t2v_clips']['expected_count']}` |")
+            print(f"| Duration | `{r['actual_duration_sec'] or 'N/A'}` (planned `{r['planned_duration_sec']}s`) |")
+            print(f"| Narration (`edge-tts`) | `{r['audio']['narration_status']}` ({r['audio']['narration_succeeded_cues']}/{r['audio']['narration_total_cues']}) |")
+            print(f"| Music & SFX | `{r['audio']['music_and_sfx_status']}` |")
+            print(f"| Original Logo (`assets/vangar_profile_logo.png`) | `{r['branding']['original_logo']['status']}` |")
+            print(f"| HF_TOKEN present | `{r['video_provider']['hf_token_configured']}` |")
+            print(f"| Blocked reason | `{r['blocking_and_resume']['blocked_reason']}` |")
+            print(f"| Auto-resume possible | `{r['blocking_and_resume']['auto_resume_possible']}` (`{r['blocking_and_resume']['auto_attempts']}/{r['blocking_and_resume']['max_auto_runs']}`) |")
+            PY
+          fi
