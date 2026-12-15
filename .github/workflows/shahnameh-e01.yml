@@ -101,25 +101,25 @@ jobs:
             echo "No prior shahnameh-e01-wip release found; starting from committed shotlist."
           fi
 
-      - name: Check auto-resume cap and cooldown (scheduled guard)
+      - name: Check auto-resume cap and cooldown (scheduled & push guard)
         id: resume_guard
         if: steps.final_check.outputs.already_complete != 'true'
         run: |
           python - <<'PY'
-          import json, os, sys
+          import json, os
           from datetime import datetime, timezone
           from pathlib import Path
 
           event = os.environ.get("GITHUB_EVENT_NAME", "")
           p = Path("state/shotlist.json")
           should_run = True
-          reason = "non_scheduled_run"
-          if event == "schedule" and p.exists():
+          reason = "manual_or_fresh_run"
+          if event in ("schedule", "push") and p.exists():
               data = json.loads(p.read_text(encoding="utf-8"))
               shots = data.get("shots") or []
               pending = [s for s in shots if s.get("status") != "succeeded"]
               attempts = int(data.get("auto_attempts", 0))
-              max_runs = 10
+              max_runs = 12
               nxt = data.get("next_resume_after_utc")
               if not pending:
                   should_run = False
@@ -250,6 +250,7 @@ jobs:
             state/shotlist.json
             state/report.json
           )
+          [ -f output/audio/narration_manifest.json ] && ASSETS+=(output/audio/narration_manifest.json)
           for f in output/clips/S*.mp4; do
             [ -f "$f" ] && ASSETS+=("$f")
           done
@@ -291,26 +292,36 @@ jobs:
             --clobber
 
       - name: Write job summary
-        if: always() && steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
+        if: always() && steps.final_check.outputs.already_complete != 'true'
         run: |
-          if [ -f state/report.json ]; then
-            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-            import json
-            from pathlib import Path
-            r = json.loads(Path("state/report.json").read_text(encoding="utf-8"))
-            print(f"# {r['label_fa']} — «{r['title_fa']}»")
-            print("")
-            print(f"**Status**: `{r['status']}` — {r['status_message_fa']}")
-            print("")
-            print("| Metric | Value |")
-            print("|---|---|")
-            print(f"| Real T2V clips | `{r['real_t2v_clips']['succeeded_count']} / {r['real_t2v_clips']['expected_count']}` |")
-            print(f"| Duration | `{r['actual_duration_sec'] or 'N/A'}` (planned `{r['planned_duration_sec']}s`) |")
-            print(f"| Narration (`edge-tts`) | `{r['audio']['narration_status']}` ({r['audio']['narration_succeeded_cues']}/{r['audio']['narration_total_cues']}) |")
-            print(f"| Music & SFX | `{r['audio']['music_and_sfx_status']}` |")
-            print(f"| Original Logo (`assets/vangar_profile_logo.png`) | `{r['branding']['original_logo']['status']}` |")
-            print(f"| HF_TOKEN present | `{r['video_provider']['hf_token_configured']}` |")
-            print(f"| Blocked reason | `{r['blocking_and_resume']['blocked_reason']}` |")
-            print(f"| Auto-resume possible | `{r['blocking_and_resume']['auto_resume_possible']}` (`{r['blocking_and_resume']['auto_attempts']}/{r['blocking_and_resume']['max_auto_runs']}`) |")
-            PY
-          fi
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          rep_path = Path("state/report.json")
+          sl_path = Path("state/shotlist.json")
+          if rep_path.exists():
+              r = json.loads(rep_path.read_text(encoding="utf-8"))
+              print(f"# {r['label_fa']} — «{r['title_fa']}»")
+              print("")
+              print(f"**Status**: `{r['status']}` — {r['status_message_fa']}")
+              print("")
+              print("| Metric | Value |")
+              print("|---|---|")
+              print(f"| Real T2V clips | `{r['real_t2v_clips']['succeeded_count']} / {r['real_t2v_clips']['expected_count']}` |")
+              print(f"| Duration | `{r['actual_duration_sec'] or 'N/A'}` (planned `{r['planned_duration_sec']}s`) |")
+              print(f"| Narration (`edge-tts`) | `{r['audio']['narration_status']}` ({r['audio']['narration_succeeded_cues']}/{r['audio']['narration_total_cues']}) |")
+              print(f"| Music & SFX | `{r['audio']['music_and_sfx_status']}` |")
+              print(f"| Original Logo (`assets/vangar_profile_logo.png`) | `{r['branding']['original_logo']['status']}` |")
+              print(f"| HF_TOKEN present | `{r['video_provider']['hf_token_configured']}` |")
+              print(f"| Blocked reason | `{r['blocking_and_resume']['blocked_reason']}` |")
+              print(f"| Auto-resume possible | `{r['blocking_and_resume']['auto_resume_possible']}` (`{r['blocking_and_resume']['auto_attempts']}/{r['blocking_and_resume']['max_auto_runs']}`) |")
+          elif sl_path.exists():
+              sl = json.loads(sl_path.read_text(encoding="utf-8"))
+              ok = sum(1 for s in sl.get("shots", []) if s.get("status") == "succeeded")
+              tot = len(sl.get("shots", []))
+              print(f"# VANGAR Shahnameh E01 — Resume Guard Skipped")
+              print(f"- Real T2V clips preserved: `{ok} / {tot}`")
+              print(f"- Blocked reason: `{sl.get('blocked_reason')}`")
+              print(f"- Next resume after UTC: `{sl.get('next_resume_after_utc')}`")
+          PY

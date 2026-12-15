@@ -214,7 +214,7 @@ def run_pipeline(
             "auto_attempts": auto_attempts,
             "max_auto_runs": MAX_AUTO_RUNS,
             "auto_resume_possible": auto_resume_possible,
-            "auto_resume_schedule": "Every 12 hours on default branch `main` (finite cap of 10 runs, zero paid spend)",
+            "auto_resume_schedule": f"Every 12 hours on default branch `main` (finite cap of {MAX_AUTO_RUNS} runs, zero paid spend)",
         },
         "repository_notes": [
             "Only repository accessible to the agent token was eafcmobil301-cell/arena-ai (branch arena/7ccd90a4-arena-ai).",
