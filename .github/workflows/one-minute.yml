@@ -1,0 +1,36 @@
+name: VANGAR one-minute cut
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - 'scripts/build_one_minute.py'
+      - '.github/workflows/one-minute.yml'
+      - 'assets/vangar_profile_logo.png'
+      - 'output/audio/voice/short_60s.mp3'
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pillow imageio-ffmpeg arabic-reshaper python-bidi
+      - name: Build the original shot cache and score
+        run: python -u scripts/build_cinematic_film.py
+      - name: Render the one-minute cut
+        run: python -u scripts/build_one_minute.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VANGAR-one-minute-720p
+          path: |
+            output/VANGAR_Shahnameh_E01_60s_720p.mp4
+            output/VANGAR_E01_60s.srt
+      - name: Publish the video and subtitles
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload shahnameh-e01-60s output/VANGAR_Shahnameh_E01_60s_720p.mp4 output/VANGAR_E01_60s.srt --clobber
