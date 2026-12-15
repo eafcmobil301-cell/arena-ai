@@ -1,0 +1,28 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 2
+YCbCr Matrix: TV.709
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Sub,Vazirmatn Medium,32,&H00F5F5F5,&H000000FF,&H00101010,&H96000000,0,0,0,0,100,100,0.4,0,1,2,1,2,80,80,25,1
+Style: End,Vazirmatn SemiBold,30,&H00D6EDF7,&H000000FF,&H00101010,&H96000000,0,0,0,0,100,100,0.4,0,1,2,1,2,80,80,60,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.36,0:00:02.17,Sub,,0,0,0,,،هﺎﺷ ﻦﯿﺘﺴﺨﻧ ِﺮﺴﭘ
+Dialogue: 0,0:00:02.54,0:00:04.30,Sub,,0,0,0,,...ﺖﻓر ﯽﮑﯾرﺎﺗ ﮓﻨﺟ ﻪﺑ
+Dialogue: 0,0:00:04.83,0:00:06.84,Sub,,0,0,0,,.ﺖﺸﮕﻧزﺎﺑ ﺮﮕﯾد ﺎﻣا
+Dialogue: 0,0:00:07.50,0:00:11.78,Sub,,0,0,0,,ﺪﻧارﯽﻣ نﺎﻣﺮﻓ ﺎﻫهﻮﮐ ﺮﺑ ثﺮﻣﻮﯿﮐ ،نﺎﻬﺟ زﺎﻏآ رد
+Dialogue: 0,0:00:12.16,0:00:16.90,Sub,,0,0,0,,.دﻮﺑ نﺎﻣدﺮﻣ نﺎﺒﻬﮕﻧ ،شﺮﯿﻟد ﺪﻧزﺮﻓ ،ﮏﻣﺎﯿﺳ و
+Dialogue: 0,0:00:17.44,0:00:21.30,Sub,,0,0,0,,ﺖﺳﺎﺧﺮﺑ ﯽﮑﯾرﺎﺗ لد زا هﺎﯿﺳ ﻮﯾد ﻪﮑﻧآ ﺎﺗ
+Dialogue: 0,0:00:21.30,0:00:24.25,Sub,,0,0,0,,.دﺮﮐ ﺪﯾﺪﻬﺗ ار نﺎﻬﺟ ﺶﻣارآ و
+Dialogue: 0,0:00:24.83,0:00:28.00,Sub,,0,0,0,,،ﺪﻧﺪﯿﺸﺧرد رﺎﺒﻏ رد ﺎﻫﺮﯿﺸﻤﺷ ؛ﺖﻓر دﺮﺒﻧ ﻪﺑ ﮏﻣﺎﯿﺳ
+Dialogue: 0,0:00:28.00,0:00:32.28,Sub,,0,0,0,,.دﺎﺘﻓا کﺎﺧ ﻪﺑ ناﻮﻠﻬﭘ ﺎﻣا
+Dialogue: 0,0:00:32.96,0:00:35.76,Sub,,0,0,0,,...ﺖﺴﮑﺷ ﺮﺴﭘ گﻮﺳ رد ثﺮﻣﻮﯿﮐ
+Dialogue: 0,0:00:36.17,0:00:38.96,Sub,,0,0,0,,.دﻮﺒﻧ نﺎﺘﺳاد نﺎﯾﺎﭘ ﻦﯾا ﯽﻟو
+Dialogue: 0,0:00:39.40,0:00:45.32,Sub,,0,0,0,,ﺖﺷادﺮﺑ ار رﺪﭘ ﺮﯿﺸﻤﺷ ،هﺎﺷ ٔهﻮﻧ ،ﮓﻨﺷﻮﻫ
+Dialogue: 0,0:00:45.70,0:00:47.00,Sub,,0,0,0,,:درﻮﺧ ﺪﻨﮔﻮﺳ و
+Dialogue: 0,0:00:47.33,0:00:49.18,Sub,,0,0,0,,.ﺪﻧﺎﻣﯽﻤﻧ ﺦﺳﺎﭘﯽﺑ ﮏﻣﺎﯿﺳ نﻮﺧ
+Dialogue: 0,0:00:49.95,0:00:51.00,Sub,,0,0,0,,.دراد ﻪﻣادا
+Dialogue: 0,0:00:55.40,0:00:59.70,End,,0,0,0,,{\fad(600,500)}دراد ﻪﻣادا | ﻪﻣﺎﻨﻫﺎﺷ
