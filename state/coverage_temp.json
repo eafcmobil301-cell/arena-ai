@@ -1,0 +1,68 @@
+{
+  "S06_02": {
+    "source": "S06_01",
+    "kind": "temporary_coverage",
+    "box": [
+      0.18,
+      0.02,
+      0.98,
+      0.86
+    ],
+    "mirror": true
+  },
+  "S06_03": {
+    "source": "S06_01",
+    "kind": "temporary_coverage",
+    "box": [
+      0.04,
+      0.1,
+      0.62,
+      0.98
+    ],
+    "mirror": true
+  },
+  "S07_01": {
+    "source": "S06_01",
+    "kind": "temporary_coverage",
+    "box": [
+      0.0,
+      0.46,
+      0.72,
+      1.0
+    ],
+    "mirror": false
+  },
+  "S07_02": {
+    "source": "S02_01",
+    "kind": "temporary_coverage",
+    "box": [
+      0.05,
+      0.0,
+      0.95,
+      0.92
+    ],
+    "mirror": false
+  },
+  "S08_01": {
+    "source": "S02_02",
+    "kind": "temporary_coverage",
+    "box": [
+      0.0,
+      0.06,
+      0.82,
+      1.0
+    ],
+    "mirror": true
+  },
+  "S08_02": {
+    "source": "S03_02",
+    "kind": "temporary_coverage",
+    "box": [
+      0.06,
+      0.04,
+      0.9,
+      0.96
+    ],
+    "mirror": true
+  }
+}

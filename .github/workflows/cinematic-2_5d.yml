@@ -1,0 +1,87 @@
+name: VANGAR Cinematic 2.5D Cut
+
+# Reproducible, free-of-charge render of the 2.5D cinematic cut entirely inside
+# GitHub Actions: no paid GPU, no API keys, no external video service.
+on:
+  workflow_dispatch:
+    inputs:
+      crf:
+        description: "x264 CRF for the final encode (higher = smaller file)"
+        required: false
+        default: "21"
+  push:
+    branches: ["main", "arena/**"]
+    paths:
+      - "assets/frames/**"
+      - "assets/fonts/**"
+      - "output/audio/voice/**"
+      - "scripts/build_cinematic_film.py"
+      - "scripts/build_cinematic_score.py"
+      - "scripts/cinematic_timeline.py"
+      - ".github/workflows/cinematic-2_5d.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cinematic-2_5d-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install free dependencies (ffmpeg ships inside imageio-ffmpeg wheel)
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy pillow imageio-ffmpeg arabic-reshaper python-bidi pytest
+
+      - name: Verify timeline math
+        run: pytest -q scripts/tests/test_cinematic_timeline.py
+
+      - name: Build timeline
+        run: python scripts/cinematic_timeline.py
+
+      - name: Render cinematic cut
+        run: python -u scripts/build_cinematic_film.py
+
+      - name: Probe deliverable
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess, imageio_ffmpeg
+          exe = imageio_ffmpeg.get_ffmpeg_exe()
+          mp4 = pathlib.Path("output/VANGAR_Shahnameh_E01_2_5D_1080p.mp4")
+          out = subprocess.run([exe, "-hide_banner", "-i", str(mp4)], capture_output=True, text=True).stderr
+          print(out)
+          assert mp4.exists() and mp4.stat().st_size > 5_000_000, "render missing or suspiciously small"
+          report = json.loads(pathlib.Path("state/report_cinematic_2_5d.json").read_text())
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          assert 120 <= report["duration_sec"] <= 180, report["duration_sec"]
+          PY
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VANGAR-E01-2.5D-1080p
+          path: |
+            output/VANGAR_Shahnameh_E01_2_5D_1080p.mp4
+            output/VANGAR_Shahnameh_E01_2_5D.srt
+            state/report_cinematic_2_5d.json
+          retention-days: 14
+
+      - name: Publish release asset (only when the render is complete)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="shahnameh-e01-2.5d"
+          NOTES="VANGAR — شاهنامه | قسمت اول: کیومرث، نخستین شاه — برش سینمایی ۲.۵بعدی (۲.۵ دقیقه). فریم‌های کلید AI + حرکت واقعی دوربین، نریشن فارسی و موسیقی بدون حق‌نشر. این یک برش انیماتیک/۲.۵بعدی است، نه ویدیوی Text-to-Video."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "VANGAR — برش سینمایی ۲.۵بعدی قسمت اول" --notes "$NOTES" --prerelease
+          gh release upload "$TAG" output/VANGAR_Shahnameh_E01_2_5D_1080p.mp4 output/VANGAR_Shahnameh_E01_2_5D.srt --clobber

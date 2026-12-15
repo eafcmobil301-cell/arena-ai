@@ -1,0 +1,399 @@
+{
+  "fps": 24,
+  "width": 1920,
+  "height": 1080,
+  "letterbox_height": 817,
+  "frame_y": 131,
+  "total_duration_sec": 154.875,
+  "render_duration_sec": 147.165,
+  "scenes": [
+    {
+      "id": "SC1",
+      "title_fa": "سپیده‌دم جهان",
+      "grade": "dawn",
+      "start_sec": 0.0,
+      "end_sec": 10.875,
+      "duration_sec": 10.875
+    },
+    {
+      "id": "SC2",
+      "title_fa": "نخستین شاه",
+      "grade": "dawn",
+      "start_sec": 10.875,
+      "end_sec": 28.875,
+      "duration_sec": 18.0
+    },
+    {
+      "id": "SC3",
+      "title_fa": "پدر و پسر",
+      "grade": "dawn",
+      "start_sec": 28.875,
+      "end_sec": 46.875,
+      "duration_sec": 18.0
+    },
+    {
+      "id": "SC4",
+      "title_fa": "سایهٔ دیو سیاه",
+      "grade": "cold_forest",
+      "start_sec": 46.875,
+      "end_sec": 64.875,
+      "duration_sec": 18.0
+    },
+    {
+      "id": "SC5",
+      "title_fa": "انتخاب سیامک",
+      "grade": "hearth",
+      "start_sec": 64.875,
+      "end_sec": 82.875,
+      "duration_sec": 18.0
+    },
+    {
+      "id": "SC6",
+      "title_fa": "نبرد نخست",
+      "grade": "battle",
+      "start_sec": 82.875,
+      "end_sec": 109.875,
+      "duration_sec": 27.0
+    },
+    {
+      "id": "SC7",
+      "title_fa": "سوگ",
+      "grade": "grief",
+      "start_sec": 109.875,
+      "end_sec": 127.875,
+      "duration_sec": 18.0
+    },
+    {
+      "id": "SC8",
+      "title_fa": "سوگند هوشنگ",
+      "grade": "oath",
+      "start_sec": 127.875,
+      "end_sec": 146.375,
+      "duration_sec": 18.5
+    },
+    {
+      "id": "SC9",
+      "title_fa": "کارت پایانی",
+      "grade": "endcard",
+      "start_sec": 146.375,
+      "end_sec": 154.875,
+      "duration_sec": 8.5
+    }
+  ],
+  "shots": [
+    {
+      "id": "S01_01",
+      "scene": "SC1",
+      "title_fa": "سپیده‌دم جهان",
+      "grade": "dawn",
+      "move": "aerial_push",
+      "transition_out": "fade",
+      "image": "/home/user/arena-ai/assets/frames/S01_01.jpg",
+      "start_sec": 0.0,
+      "end_sec": 10.875,
+      "duration_sec": 10.875,
+      "start_frame": 0,
+      "frame_count": 261
+    },
+    {
+      "id": "S02_01",
+      "scene": "SC2",
+      "title_fa": "نخستین شاه",
+      "grade": "dawn",
+      "move": "push_in",
+      "transition_out": "cut",
+      "image": "/home/user/arena-ai/assets/frames/S02_01.jpg",
+      "start_sec": 10.875,
+      "end_sec": 19.875,
+      "duration_sec": 9.0,
+      "start_frame": 261,
+      "frame_count": 216
+    },
+    {
+      "id": "S02_02",
+      "scene": "SC2",
+      "title_fa": "نخستین شاه",
+      "grade": "dawn",
+      "move": "push_in",
+      "transition_out": "fade",
+      "image": "/home/user/arena-ai/assets/frames/S02_02.jpg",
+      "start_sec": 19.875,
+      "end_sec": 28.875,
+      "duration_sec": 9.0,
+      "start_frame": 477,
+      "frame_count": 216
+    },
+    {
+      "id": "S03_01",
+      "scene": "SC3",
+      "title_fa": "پدر و پسر",
+      "grade": "dawn",
+      "move": "pan_right",
+      "transition_out": "cut",
+      "image": "/home/user/arena-ai/assets/frames/S03_01.jpg",
+      "start_sec": 28.875,
+      "end_sec": 37.875,
+      "duration_sec": 9.0,
+      "start_frame": 693,
+      "frame_count": 216
+    },
+    {
+      "id": "S03_02",
+      "scene": "SC3",
+      "title_fa": "پدر و پسر",
+      "grade": "dawn",
+      "move": "track_left",
+      "transition_out": "fade",
+      "image": "/home/user/arena-ai/assets/frames/S03_02.jpg",
+      "start_sec": 37.875,
+      "end_sec": 46.875,
+      "duration_sec": 9.0,
+      "start_frame": 909,
+      "frame_count": 216
+    },
+    {
+      "id": "S04_01",
+      "scene": "SC4",
+      "title_fa": "سایهٔ دیو سیاه",
+      "grade": "cold_forest",
+      "move": "push_in",
+      "transition_out": "cut",
+      "image": "/home/user/arena-ai/assets/frames/S04_01.jpg",
+      "start_sec": 46.875,
+      "end_sec": 55.875,
+      "duration_sec": 9.0,
+      "start_frame": 1125,
+      "frame_count": 216
+    },
+    {
+      "id": "S04_02",
+      "scene": "SC4",
+      "title_fa": "سایهٔ دیو سیاه",
+      "grade": "cold_forest",
+      "move": "pull_out",
+      "transition_out": "fade",
+      "image": "/home/user/arena-ai/assets/frames/S04_02.jpg",
+      "start_sec": 55.875,
+      "end_sec": 64.875,
+      "duration_sec": 9.0,
+      "start_frame": 1341,
+      "frame_count": 216
+    },
+    {
+      "id": "S05_01",
+      "scene": "SC5",
+      "title_fa": "انتخاب سیامک",
+      "grade": "hearth",
+      "move": "push_in",
+      "transition_out": "cut",
+      "image": "/home/user/arena-ai/assets/frames/S05_01.jpg",
+      "start_sec": 64.875,
+      "end_sec": 73.875,
+      "duration_sec": 9.0,
+      "start_frame": 1557,
+      "frame_count": 216
+    },
+    {
+      "id": "S05_02",
+      "scene": "SC5",
+      "title_fa": "انتخاب سیامک",
+      "grade": "hearth",
+      "move": "tilt_up",
+      "transition_out": "fade",
+      "image": "/home/user/arena-ai/assets/frames/S05_02.jpg",
+      "start_sec": 73.875,
+      "end_sec": 82.875,
+      "duration_sec": 9.0,
+      "start_frame": 1773,
+      "frame_count": 216
+    },
+    {
+      "id": "S06_01",
+      "scene": "SC6",
+      "title_fa": "نبرد نخست",
+      "grade": "battle",
+      "move": "track_left",
+      "transition_out": "cut",
+      "image": "/home/user/arena-ai/assets/frames/S06_01.jpg",
+      "start_sec": 82.875,
+      "end_sec": 91.875,
+      "duration_sec": 9.0,
+      "start_frame": 1989,
+      "frame_count": 216
+    },
+    {
+      "id": "S06_02",
+      "scene": "SC6",
+      "title_fa": "نبرد نخست",
+      "grade": "battle",
+      "move": "push_in",
+      "transition_out": "cut",
+      "image": "/home/user/arena-ai/assets/frames/S06_02.jpg",
+      "start_sec": 91.875,
+      "end_sec": 100.875,
+      "duration_sec": 9.0,
+      "start_frame": 2205,
+      "frame_count": 216
+    },
+    {
+      "id": "S06_03",
+      "scene": "SC6",
+      "title_fa": "نبرد نخست",
+      "grade": "battle",
+      "move": "pull_out",
+      "transition_out": "fade",
+      "image": "/home/user/arena-ai/assets/frames/S06_03.jpg",
+      "start_sec": 100.875,
+      "end_sec": 109.875,
+      "duration_sec": 9.0,
+      "start_frame": 2421,
+      "frame_count": 216
+    },
+    {
+      "id": "S07_01",
+      "scene": "SC7",
+      "title_fa": "سوگ",
+      "grade": "grief",
+      "move": "pull_out",
+      "transition_out": "cut",
+      "image": "/home/user/arena-ai/assets/frames/S07_01.jpg",
+      "start_sec": 109.875,
+      "end_sec": 118.875,
+      "duration_sec": 9.0,
+      "start_frame": 2637,
+      "frame_count": 216
+    },
+    {
+      "id": "S07_02",
+      "scene": "SC7",
+      "title_fa": "سوگ",
+      "grade": "grief",
+      "move": "push_in",
+      "transition_out": "fade",
+      "image": "/home/user/arena-ai/assets/frames/S07_02.jpg",
+      "start_sec": 118.875,
+      "end_sec": 127.875,
+      "duration_sec": 9.0,
+      "start_frame": 2853,
+      "frame_count": 216
+    },
+    {
+      "id": "S08_01",
+      "scene": "SC8",
+      "title_fa": "سوگند هوشنگ",
+      "grade": "oath",
+      "move": "push_in",
+      "transition_out": "cut",
+      "image": "/home/user/arena-ai/assets/frames/S08_01.jpg",
+      "start_sec": 127.875,
+      "end_sec": 137.125,
+      "duration_sec": 9.25,
+      "start_frame": 3069,
+      "frame_count": 222
+    },
+    {
+      "id": "S08_02",
+      "scene": "SC8",
+      "title_fa": "سوگند هوشنگ",
+      "grade": "oath",
+      "move": "orbit_right",
+      "transition_out": "fade",
+      "image": "/home/user/arena-ai/assets/frames/S08_02.jpg",
+      "start_sec": 137.125,
+      "end_sec": 146.375,
+      "duration_sec": 9.25,
+      "start_frame": 3291,
+      "frame_count": 222
+    },
+    {
+      "id": "S09_ENDCARD",
+      "scene": "SC9",
+      "title_fa": "پایان قسمت اول",
+      "grade": "endcard",
+      "move": "push_in",
+      "transition_out": "fade_black",
+      "image": "/home/user/arena-ai/assets/frames/S09_ENDCARD.jpg",
+      "start_sec": 146.375,
+      "end_sec": 154.875,
+      "duration_sec": 8.5,
+      "start_frame": 3513,
+      "frame_count": 204
+    }
+  ],
+  "cues": [
+    {
+      "id": "C01",
+      "text_fa": "به نام خداوند جان و خرد، کزین برتر اندیشه برنگذرد.",
+      "start_sec": 1.7916666666666667,
+      "end_sec": 9.083333333333334,
+      "duration_sec": 7.28,
+      "audio": "/home/user/arena-ai/output/audio/voice/C01.mp3"
+    },
+    {
+      "id": "C02",
+      "text_fa": "آنگاه که جهان هنوز جوان بود، کیومرث بر فراز کوهساران برآمد؛ نخستین شاه و نگهبان مردمان.",
+      "start_sec": 14.666666666666666,
+      "end_sec": 25.083333333333332,
+      "duration_sec": 10.44,
+      "audio": "/home/user/arena-ai/output/audio/voice/C02.mp3"
+    },
+    {
+      "id": "C03",
+      "text_fa": "در کنار او، سیامک، فرزند دلیرش، پاسدار مردمان شد. و سیامک سوگند خورد: تا جان در تن دارم، از مردمان پاسداری می‌کنم.",
+      "start_sec": 31.708333333333332,
+      "end_sec": 44.041666666666664,
+      "duration_sec": 12.32,
+      "audio": "/home/user/arena-ai/output/audio/voice/C03.mp3"
+    },
+    {
+      "id": "C04",
+      "text_fa": "اما در تاریکی، دیوی سیاه در کمین بود؛ دشمنی که آرامش جهان نوپا را برنمی‌تابید.",
+      "start_sec": 51.0,
+      "end_sec": 60.75,
+      "duration_sec": 9.76,
+      "audio": "/home/user/arena-ai/output/audio/voice/C04.mp3"
+    },
+    {
+      "id": "C05",
+      "text_fa": "شبانگاه، کیومرث به پسر گفت: فرزندم، خرد را پیشاپیش شمشیرت بگذار. و سیامک پاسخ داد: برای آرامش مردم بازمی‌گردم.",
+      "start_sec": 67.20833333333333,
+      "end_sec": 80.54166666666667,
+      "duration_sec": 13.32,
+      "audio": "/home/user/arena-ai/output/audio/voice/C05.mp3"
+    },
+    {
+      "id": "C06",
+      "text_fa": "در برابر دیو سیاه، سیامک بی‌هراس ایستاد. نبردی سهمگین درگرفت…",
+      "start_sec": 92.54166666666667,
+      "end_sec": 100.20833333333333,
+      "duration_sec": 7.64,
+      "audio": "/home/user/arena-ai/output/audio/voice/C06.mp3"
+    },
+    {
+      "id": "C07",
+      "text_fa": "اما سرنوشت، سخت‌تر از بازوی پهلوان بود. سیامک به دست دیو سیاه جان باخت و اندوه بر جهان نشست.",
+      "start_sec": 113.20833333333333,
+      "end_sec": 124.54166666666667,
+      "duration_sec": 11.36,
+      "audio": "/home/user/arena-ai/output/audio/voice/C07.mp3"
+    },
+    {
+      "id": "C08",
+      "text_fa": "هوشنگ، نوهٔ کیومرث، شمشیر پدر را برداشت و گفت: خون پدر بی‌پاسخ نمی‌ماند.",
+      "start_sec": 128.375,
+      "end_sec": 136.66666666666666,
+      "duration_sec": 8.28,
+      "audio": "/home/user/arena-ai/output/audio/voice/C08.mp3"
+    },
+    {
+      "id": "C09",
+      "text_fa": "و بدین‌سان، هوشنگ برای خون‌خواهی سیامک برخاست.",
+      "start_sec": 138.875,
+      "end_sec": 144.58333333333334,
+      "duration_sec": 5.72,
+      "audio": "/home/user/arena-ai/output/audio/voice/C09.mp3"
+    }
+  ],
+  "missing_narration": [],
+  "missing_images": []
+}

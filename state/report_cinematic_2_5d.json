@@ -1,0 +1,17 @@
+{
+  "deliverable": "output/VANGAR_Shahnameh_E01_2_5D_1080p.mp4",
+  "kind": "cinematic_2_5d_motion_cut",
+  "honest_label": "AI key plates + real camera motion, not Text-to-Video footage",
+  "duration_sec": 147.92,
+  "resolution": "1920x1080",
+  "fps": 24,
+  "letterbox": "2.35:1",
+  "shots": 17,
+  "narration_cues": 9,
+  "subtitles": [
+    "output/VANGAR_Shahnameh_E01_2_5D.srt",
+    "output/VANGAR_Shahnameh_E01_2_5D.ass"
+  ],
+  "narration_voice": "Arena TTS (voice-00, fa-IR) — single majestic male Persian narrator",
+  "score": "numpy synthesis, copyright-free"
+}

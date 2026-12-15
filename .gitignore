@@ -29,3 +29,10 @@ tmp/
 !assets/fonts/*.ttf
 !assets/fonts/*.txt
 !assets/vangar_profile_logo.png
+
+# Cinematic 2.5D cut: keep the narration takes and the poster tracked
+!output/audio/
+output/audio/*
+!output/audio/voice/
+!output/audio/voice/*.mp3
+!output/VANGAR_Shahnameh_E01_2_5D_poster.jpg
