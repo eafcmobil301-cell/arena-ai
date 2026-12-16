@@ -1,0 +1,13 @@
+{
+  "name": "abrincloud-platform",
+  "private": true,
+  "version": "1.0.0",
+  "description": "AbrinCloud (unlimited313.site) — VPS Storefront, User Panel & Separate Admin Panel",
+  "scripts": {
+    "build:site": "npm --prefix site run build",
+    "build:admin": "npm --prefix admin-app run build",
+    "build": "npm run build:site && npm run build:admin",
+    "package": "node scripts/build-deploy.mjs",
+    "preview": "node --no-warnings preview-server/server.mjs"
+  }
+}

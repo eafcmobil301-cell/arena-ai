@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="abrin-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#070B12"/>
+    </linearGradient>
+    <linearGradient id="abrin-grad" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="52%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+    <linearGradient id="abrin-soft" x1="14" y1="36" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#abrin-bg)" stroke="url(#abrin-grad)" stroke-opacity="0.38" stroke-width="1.5"/>
+  <!-- Stylized precision cloud apex + ascending A-frame node -->
+  <path d="M20.5 34.5C16.36 34.5 13 31.32 13 27.38C13 23.82 15.74 20.87 19.34 20.34C20.9 15.8 25.3 12.5 30.5 12.5C36.68 12.5 41.78 17.16 42.34 23.04C46.68 23.38 50 26.82 50 31.02C50 32.3 49.68 33.48 49.12 34.5H39.2L31.5 23.2L23.8 34.5H20.5Z" fill="url(#abrin-grad)"/>
+  <!-- Precision upward speed chevron inside cloud -->
+  <path d="M31.5 27.6L35.9 34.5H27.1L31.5 27.6Z" fill="#070B12"/>
+  <!-- Two sleek server blade bars -->
+  <rect x="15" y="38.2" width="34" height="5.2" rx="2.6" fill="url(#abrin-soft)"/>
+  <circle cx="20.2" cy="40.8" r="1.25" fill="#070B12"/>
+  <rect x="24" y="40.05" width="11" height="1.5" rx="0.75" fill="#070B12" fill-opacity="0.65"/>
+  <rect x="19" y="46.2" width="26" height="4.8" rx="2.4" fill="url(#abrin-soft)" fill-opacity="0.72"/>
+  <circle cx="24" cy="48.6" r="1.15" fill="#070B12"/>
+  <rect x="27.5" y="47.9" width="8.5" height="1.4" rx="0.7" fill="#070B12" fill-opacity="0.6"/>
+</svg>

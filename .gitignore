@@ -1,0 +1,12 @@
+node_modules/
+.magicui-src/
+deploy/public_html/
+deploy/*.zip
+preview-server/data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+dist/
+.DS_Store
