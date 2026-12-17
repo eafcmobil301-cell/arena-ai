@@ -19,6 +19,7 @@ import { toFa } from './lib/format';
 
 export function App() {
   const [admin, setAdmin] = useState<AdminUser | null>(null);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -42,17 +43,19 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    adminFetch<{ admin: AdminUser | null; csrfToken: string | null }>('/api/admin/auth/me')
+    adminFetch<{ admin: AdminUser | null; csrfToken: string | null; needsSetup?: boolean }>('/api/admin/auth/me')
       .then((r) => {
         setAdmin(r.admin);
+        setNeedsSetup(Boolean(r.needsSetup));
         setAdminCsrf(r.csrfToken);
         if (r.admin) refreshBadges();
       })
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, [refreshBadges]);
 
   if (loading) return <div className="min-h-screen bg-[#070B12] flex items-center justify-center text-slate-400 text-sm">در حال بررسی نشست مدیریت...</div>;
-  if (!admin) return <AdminLoginPage onLogin={(a) => { setAdmin(a); refreshBadges(); }} />;
+  if (!admin) return <AdminLoginPage needsSetup={needsSetup} onLogin={(a) => { setAdmin(a); setNeedsSetup(false); refreshBadges(); }} />;
 
   const NAV = [
     { id: 'dashboard', label: 'داشبورد', icon: LayoutDashboard },

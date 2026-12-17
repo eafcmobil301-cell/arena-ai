@@ -14,24 +14,31 @@ function abrin_fmt_toman(int $n): string {
 }
 
 function abrin_render_seo(string $pathname): array {
-    $db = abrin_db();
-    $s = abrin_settings();
-    $brand = $s['brand_name'] ?? 'ابرین';
-    $brandEn = $s['brand_name_en'] ?? 'AbrinCloud';
-    $domain = rtrim($s['domain'] ?? abrin_origin(), '/');
+    $db = abrin_read();
+    $s = $db['settings'];
+    $brand = (string)($s['brand_name'] ?? 'ابرین');
+    $brandEn = (string)($s['brand_name_en'] ?? 'AbrinCloud');
+    $domain = rtrim((string)($s['domain'] ?? abrin_origin()), '/');
     $clean = $pathname === '/' ? '/' : rtrim($pathname, '/');
-    if ($clean === '') $clean = '/';
+    if ($clean === '') {
+        $clean = '/';
+    }
     $canonical = $domain . $clean;
     $ogImage = $domain . '/hero-datacenter.png';
     $logoUrl = $domain . '/logo-abrin.svg';
 
-    $plans = $db->query('SELECT * FROM vps_plans WHERE is_active = 1 ORDER BY sort_order ASC')->fetchAll();
-    $faqs = $db->query('SELECT * FROM faqs WHERE is_active = 1 ORDER BY sort_order ASC')->fetchAll();
-    $posts = $db->query('SELECT id, slug, title, excerpt, updated_at FROM blog_posts WHERE is_published = 1 ORDER BY published_at DESC')->fetchAll();
+    $plans = array_values(array_filter($db['vps_plans'], static fn(array $p): bool => !empty($p['is_active'])));
+    usort($plans, static fn(array $a, array $b): int => ((int)($a['sort_order'] ?? 0)) <=> ((int)($b['sort_order'] ?? 0)));
 
-    $title = $s['seo_title'] ?? "خرید VPS آمریکا | {$brand}";
-    $description = $s['seo_description'] ?? '';
-    $keywords = $s['seo_keywords'] ?? 'خرید vps, خرید سرور مجازی آمریکا';
+    $faqs = array_values(array_filter($db['faqs'], static fn(array $f): bool => !empty($f['is_active'])));
+    usort($faqs, static fn(array $a, array $b): int => ((int)($a['sort_order'] ?? 0)) <=> ((int)($b['sort_order'] ?? 0)));
+
+    $posts = array_values(array_filter($db['blog_posts'], static fn(array $b): bool => !empty($b['is_published'])));
+    usort($posts, static fn(array $a, array $b): int => strcmp((string)($b['published_at'] ?? ''), (string)($a['published_at'] ?? '')));
+
+    $title = (string)($s['seo_title'] ?? "خرید VPS آمریکا | {$brand}");
+    $description = (string)($s['seo_description'] ?? '');
+    $keywords = (string)($s['seo_keywords'] ?? 'خرید vps, خرید سرور مجازی آمریکا');
     $robots = 'index, follow, max-image-preview:large, max-snippet:-1';
     $ogType = 'website';
     $h1 = 'خرید VPS آمریکا با ۵۰٪ قیمت کمتر از میانگین رقبای ابری';
@@ -42,7 +49,10 @@ function abrin_render_seo(string $pathname): array {
     $noindex = ['/dashboard', '/login', '/register', '/admin', '/onboarding'];
     $isNoindex = false;
     foreach ($noindex as $p) {
-        if ($clean === $p || str_starts_with($clean, $p . '/')) { $isNoindex = true; break; }
+        if ($clean === $p || str_starts_with($clean, $p . '/')) {
+            $isNoindex = true;
+            break;
+        }
     }
 
     if ($isNoindex) {
@@ -68,25 +78,29 @@ function abrin_render_seo(string $pathname): array {
         $h1 = 'مجله آموزشی و راهنمای خرید VPS';
     } elseif (str_starts_with($clean, '/blog/')) {
         $slug = urldecode(substr($clean, 6));
-        $st = $db->prepare('SELECT * FROM blog_posts WHERE slug = ? AND is_published = 1');
-        $st->execute([$slug]);
-        $post = $st->fetch();
-        if ($post) {
-            $title = $post['meta_title'] ?: ($post['title'] . " | {$brand}");
-            $description = $post['meta_description'] ?: $post['excerpt'];
-            $keywords = $post['keywords'] ?: $keywords;
+        $post = null;
+        foreach ($posts as $cand) {
+            if ((string)($cand['slug'] ?? '') === $slug) {
+                $post = $cand;
+                break;
+            }
+        }
+        if ($post !== null) {
+            $title = !empty($post['meta_title']) ? (string)$post['meta_title'] : ((string)$post['title'] . " | {$brand}");
+            $description = !empty($post['meta_description']) ? (string)$post['meta_description'] : (string)($post['excerpt'] ?? '');
+            $keywords = !empty($post['keywords']) ? (string)$post['keywords'] : $keywords;
             $ogType = 'article';
-            $h1 = $post['title'];
-            $intro = $post['excerpt'];
-            $postHtml = (string)$post['content_html'];
+            $h1 = (string)$post['title'];
+            $intro = (string)($post['excerpt'] ?? '');
+            $postHtml = (string)($post['content_html'] ?? '');
             $extraSchemas[] = [
                 '@context' => 'https://schema.org',
                 '@type' => 'Article',
-                'headline' => $post['title'],
-                'description' => $post['excerpt'],
+                'headline' => (string)$post['title'],
+                'description' => (string)($post['excerpt'] ?? ''),
                 'inLanguage' => 'fa-IR',
-                'datePublished' => $post['published_at'],
-                'dateModified' => $post['updated_at'],
+                'datePublished' => (string)($post['published_at'] ?? ''),
+                'dateModified' => (string)($post['updated_at'] ?? ''),
                 'author' => ['@type' => 'Organization', 'name' => $brand],
                 'publisher' => ['@type' => 'Organization', 'name' => $brand, 'logo' => ['@type' => 'ImageObject', 'url' => $logoUrl]],
                 'mainEntityOfPage' => $canonical,
@@ -97,16 +111,16 @@ function abrin_render_seo(string $pathname): array {
         }
     }
 
-    $prices = array_map(fn($p) => (int)$p['price_toman'], $plans);
-    $minPrice = $prices ? min($prices) : 1550000;
-    $maxPrice = $prices ? max($prices) : 22450000;
+    $prices = array_map(static fn(array $p): int => (int)($p['price_toman'] ?? 0), $plans);
+    $minPrice = $prices !== [] ? min($prices) : 1550000;
+    $maxPrice = $prices !== [] ? max($prices) : 22450000;
 
     $offers = [];
     foreach ($plans as $p) {
         $offers[] = [
             '@type' => 'Offer',
-            'name' => $p['name'] . ' — ' . abrin_fmt_ram((int)$p['ram_mb']) . ' رم',
-            'description' => "{$p['vcpu']} vCPU, {$p['ssd_gb']} GB SSD, {$p['transfer_tb']} TB Transfer",
+            'name' => (string)$p['name'] . ' — ' . abrin_fmt_ram((int)$p['ram_mb']) . ' رم',
+            'description' => (int)$p['vcpu'] . ' vCPU, ' . (int)$p['ssd_gb'] . ' GB SSD, ' . (int)$p['transfer_tb'] . ' TB Transfer',
             'price' => ((int)$p['price_toman']) * 10,
             'priceCurrency' => 'IRR',
             'availability' => 'https://schema.org/InStock',
@@ -126,7 +140,7 @@ function abrin_render_seo(string $pathname): array {
             'name' => "{$brand} ({$brandEn})",
             'url' => $domain,
             'logo' => $logoUrl,
-            'email' => $s['support_email'] ?? 'support@unlimited313.site',
+            'email' => (string)($s['support_email'] ?? 'support@unlimited313.site'),
         ],
         [
             '@context' => 'https://schema.org',
@@ -139,7 +153,7 @@ function abrin_render_seo(string $pathname): array {
             '@context' => 'https://schema.org',
             '@type' => 'Product',
             'name' => "خرید VPS آمریکا — {$brand}",
-            'description' => $s['seo_description'] ?? '',
+            'description' => (string)($s['seo_description'] ?? ''),
             'brand' => ['@type' => 'Brand', 'name' => $brand],
             'offers' => [
                 '@type' => 'AggregateOffer',
@@ -152,18 +166,25 @@ function abrin_render_seo(string $pathname): array {
             ],
         ],
         ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $breadcrumbs],
-        ...$extraSchemas,
     ];
+    foreach ($extraSchemas as $es) {
+        $schemas[] = $es;
+    }
 
-    if ($faqs && ($clean === '/' || $clean === '/faq' || str_starts_with($clean, '/vps-'))) {
+    if ($faqs !== [] && ($clean === '/' || $clean === '/faq' || str_starts_with($clean, '/vps-'))) {
         $faqEntities = [];
         foreach ($faqs as $f) {
-            $faqEntities[] = ['@type' => 'Question', 'name' => $f['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f['answer']]];
+            $faqEntities[] = [
+                '@type' => 'Question',
+                'name' => (string)$f['question'],
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => (string)$f['answer']],
+            ];
         }
         $schemas[] = ['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => $faqEntities];
     }
 
-    $jsonLd = str_replace('<', '\\u003c', json_encode($schemas, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    $encodedSchemas = json_encode($schemas, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $jsonLd = str_replace('<', '\\u003c', is_string($encodedSchemas) ? $encodedSchemas : '[]');
 
     $headParts = [
         '<title>' . abrin_esc($title) . '</title>',
@@ -184,27 +205,27 @@ function abrin_render_seo(string $pathname): array {
         '<meta name="twitter:image" content="' . abrin_esc($ogImage) . '" />',
     ];
     if (!empty($s['seo_gsc_verification'])) {
-        $headParts[] = '<meta name="google-site-verification" content="' . abrin_esc($s['seo_gsc_verification']) . '" />';
+        $headParts[] = '<meta name="google-site-verification" content="' . abrin_esc((string)$s['seo_gsc_verification']) . '" />';
     }
     $headParts[] = '<script type="application/ld+json">' . $jsonLd . '</script>';
 
     $rowsHtml = '';
     foreach ($plans as $p) {
-        $rowsHtml .= '<tr><td>' . abrin_esc($p['name']) . '</td><td>' . abrin_esc(abrin_fmt_ram((int)$p['ram_mb'])) . '</td><td>' . (int)$p['vcpu'] . ' vCPU</td><td>' . (int)$p['ssd_gb'] . ' GB SSD</td><td>' . (int)$p['transfer_tb'] . ' TB</td><td>' . abrin_fmt_toman((int)$p['price_toman']) . ' تومان</td></tr>';
+        $rowsHtml .= '<tr><td>' . abrin_esc((string)$p['name']) . '</td><td>' . abrin_esc(abrin_fmt_ram((int)$p['ram_mb'])) . '</td><td>' . (int)$p['vcpu'] . ' vCPU</td><td>' . (int)$p['ssd_gb'] . ' GB SSD</td><td>' . (int)$p['transfer_tb'] . ' TB</td><td>' . abrin_fmt_toman((int)$p['price_toman']) . ' تومان</td></tr>';
     }
     $faqsHtml = '';
     foreach ($faqs as $f) {
-        $faqsHtml .= '<h3>' . abrin_esc($f['question']) . '</h3><p>' . abrin_esc($f['answer']) . '</p>';
+        $faqsHtml .= '<h3>' . abrin_esc((string)$f['question']) . '</h3><p>' . abrin_esc((string)$f['answer']) . '</p>';
     }
     $postsHtml = '';
     foreach ($posts as $p) {
-        $postsHtml .= '<li><a href="/blog/' . rawurlencode($p['slug']) . '">' . abrin_esc($p['title']) . '</a></li>';
+        $postsHtml .= '<li><a href="/blog/' . rawurlencode((string)$p['slug']) . '">' . abrin_esc((string)$p['title']) . '</a></li>';
     }
 
     $body = '<div data-ssr-seo="true" style="font-family:system-ui,sans-serif;direction:rtl;max-width:1100px;margin:0 auto;padding:32px 20px">'
         . '<header><a href="/">' . abrin_esc($brand) . '</a><nav><a href="/pricing">تعرفه خرید VPS</a> <a href="/vps-usa">VPS آمریکا</a> <a href="/vps-windows">VPS ویندوز</a> <a href="/vps-linux">VPS لینوکس</a> <a href="/blog">مقالات</a> <a href="/faq">سوالات متداول</a> <a href="/register">ثبت‌نام</a></nav></header>'
         . '<main><h1>' . abrin_esc($h1) . '</h1><p>' . abrin_esc($intro) . '</p>'
-        . ($postHtml ? '<article>' . $postHtml . '</article>' : '')
+        . ($postHtml !== '' ? '<article>' . $postHtml . '</article>' : '')
         . '<section><h2>لیست تعرفه‌های خرید VPS آمریکا</h2><table><thead><tr><th>پلن</th><th>رم</th><th>CPU</th><th>SSD</th><th>ترافیک</th><th>قیمت</th></tr></thead><tbody>' . $rowsHtml . '</tbody></table></section>'
         . '<section><h2>سوالات متداول</h2>' . $faqsHtml . '</section>'
         . '<section><h2>مقالات راهنمای خرید VPS</h2><ul>' . $postsHtml . '</ul></section>'

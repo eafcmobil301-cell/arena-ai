@@ -23,25 +23,29 @@ fs.mkdirSync(PUB, { recursive: true });
 run('npm run build', path.join(ROOT, 'site'));
 run('npm run build', path.join(ROOT, 'admin-app'));
 
-// 3. Copy PHP production backend into deploy/public_html (site root = unlimited313.site)
+// 3. Copy database-free pure-PHP backend into deploy/public_html (site root = unlimited313.site)
 fs.mkdirSync(path.join(PUB, 'includes'), { recursive: true });
 fs.mkdirSync(path.join(PUB, 'api'), { recursive: true });
 fs.mkdirSync(path.join(PUB, '_storage', 'uploads'), { recursive: true });
 
 fs.copyFileSync(path.join(PHP, '.htaccess'), path.join(PUB, '.htaccess'));
 fs.copyFileSync(path.join(PHP, '_storage.htaccess'), path.join(PUB, '_storage', '.htaccess'));
-fs.copyFileSync(path.join(PHP, '_storage.htaccess'), path.join(PUB, 'includes', 'storage.htaccess'));
+fs.copyFileSync(path.join(PHP, 'includes.htaccess'), path.join(PUB, 'includes', '.htaccess'));
 fs.copyFileSync(path.join(PHP, 'admin.htaccess'), path.join(ADMIN, '.htaccess'));
 fs.copyFileSync(path.join(PHP, 'robots.txt'), path.join(PUB, 'robots.txt'));
 fs.copyFileSync(path.join(PHP, 'index.php'), path.join(PUB, 'index.php'));
 fs.copyFileSync(path.join(PHP, 'sitemap.php'), path.join(PUB, 'sitemap.php'));
 fs.copyFileSync(path.join(PHP, 'setup.php'), path.join(PUB, 'setup.php'));
+fs.copyFileSync(path.join(PHP, 'includes', 'store.php'), path.join(PUB, 'includes', 'store.php'));
+fs.copyFileSync(path.join(PHP, 'includes', 'seed-data.json'), path.join(PUB, 'includes', 'seed-data.json'));
 fs.copyFileSync(path.join(PHP, 'includes', 'bootstrap.php'), path.join(PUB, 'includes', 'bootstrap.php'));
 fs.copyFileSync(path.join(PHP, 'includes', 'seo.php'), path.join(PUB, 'includes', 'seo.php'));
 fs.copyFileSync(path.join(PHP, 'api', 'index.php'), path.join(PUB, 'api', 'index.php'));
-fs.copyFileSync(path.join(PHP, 'schema.mysql.sql'), path.join(PUB, 'includes', 'schema.mysql.sql'));
-fs.copyFileSync(path.join(PHP, 'schema.sqlite.sql'), path.join(PUB, 'includes', 'schema.sqlite.sql'));
-fs.copyFileSync(path.join(ROOT, 'preview-server', 'seed.sql'), path.join(PUB, 'includes', 'seed.sql'));
+
+// Empty index.html guards inside private folders (defense-in-depth)
+fs.writeFileSync(path.join(PUB, '_storage', 'index.html'), '');
+fs.writeFileSync(path.join(PUB, '_storage', 'uploads', 'index.html'), '');
+fs.writeFileSync(path.join(PUB, 'includes', 'index.html'), '');
 
 // 4. Package exact contents of public_html into a clean zip for cPanel File Manager
 if (fs.existsSync(ZIP_PATH)) fs.unlinkSync(ZIP_PATH);

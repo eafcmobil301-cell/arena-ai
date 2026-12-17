@@ -30,9 +30,9 @@ DirectoryIndex index.php index.html
   # RewriteCond %{HTTPS} !=on
   # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-  # Block direct access to private storage, includes, config, SQL schemas & dotfiles
+  # Block direct access to private storage, includes, config, locks & leftover DB files
   RewriteRule ^(_storage|includes)/ - [F,L]
-  RewriteRule ^(config\.php|.*\.sql|.*\.sqlite|.*\.db|seed\.sql|schema\..*)$ - [F,L]
+  RewriteRule ^(config\.php|.*\.sql|.*\.sqlite|.*\.db|.*\.lock|abrin-data.*\.json)$ - [F,L]
 
   # Dynamic sitemap
   RewriteRule ^sitemap\.xml$ sitemap.php [L]
@@ -44,7 +44,7 @@ DirectoryIndex index.php index.html
   RewriteRule ^admin$ /admin/ [R=301,L]
   RewriteRule ^admin/ - [L]
 
-  # Serve installer if still present
+  # Redirect legacy setup.php cleanly
   RewriteRule ^setup\.php$ setup.php [L]
 
   # Existing static assets (never serve raw index.html so PHP SSR runs for SEO)

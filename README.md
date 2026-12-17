@@ -5,7 +5,7 @@
 ## ساختار پروژه
 - `site/` — اپلیکیشن سایت اصلی (صفحات سئو، ورود/ثبت‌نام با گوگل، پنل کاربری با منوی همبرگری) ← بیلد در `deploy/public_html/`
 - `admin-app/` — اپلیکیشن کاملاً مجزای پنل مدیریت (`noindex`) ← بیلد در `deploy/public_html/admin/`
-- `php-backend/` — بک‌اند کامل **PHP 8.1+ (PDO MySQL/SQLite)** + رندر سمت سرور سئو (`index.php`) + نصب‌کننده خودکار (`setup.php`) برای هاست اشتراکی cPanel
+- `php-backend/` — بک‌اند کامل **PHP 8.1+ خالص بدون نیاز به دیتابیس (ذخیره‌سازی اتمیک JSON قفل‌شده با `flock` داخل `_storage/`، بدون MySQL/SQLite)** + رندر سمت سرور سئو (`index.php`) برای هاست اشتراکی cPanel
 - `preview-server/` — سرور پیش‌نمایش زنده Node.js 22 (`node:sqlite` + Express) با همان قرارداد API و SSR
 - `scripts/build-deploy.mjs` — اسکریپت ساخت هر دو بیلد و تولید فایل آماده آپلود `deploy/unlimited313-cpanel-deploy.zip`
 - `DEPLOY-GUIDE-FA.md` — راهنمای کامل گام‌به‌گام نصب روی cPanel

@@ -76,8 +76,8 @@ export function SettingsPage({ notify }: { notify: (t: string, ok?: boolean) => 
 
         <div className="rounded-2xl bg-white border border-slate-200 p-6 space-y-3 text-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 text-sm font-extrabold mb-2"><Download className="h-4 w-4 text-emerald-600" /> پشتیبان‌گیری از دیتابیس</div>
-            <p className="text-slate-500 leading-relaxed">دریافت نسخه کامل فایل دیتابیس (کاربران، سفارش‌ها، پلن‌ها، رسیدها و تنظیمات).</p>
+            <div className="flex items-center gap-2 text-sm font-extrabold mb-2"><Download className="h-4 w-4 text-emerald-600" /> پشتیبان‌گیری از اطلاعات سایت</div>
+            <p className="text-slate-500 leading-relaxed">دریافت نسخه کامل فایل بکاپ (کاربران، سفارش‌ها، پلن‌ها، رسیدها و تنظیمات).</p>
           </div>
           <a href="/api/admin/backup" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 hover:bg-slate-50 py-2.5 font-bold text-slate-800">
             <Download className="h-4 w-4" /> دانلود فایل بکاپ

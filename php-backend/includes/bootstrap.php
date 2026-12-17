@@ -2,56 +2,30 @@
 declare(strict_types=1);
 
 define('ABRIN_ROOT', dirname(__DIR__));
-define('ABRIN_CONFIG_PATH', ABRIN_ROOT . '/config.php');
 define('ABRIN_STORAGE', ABRIN_ROOT . '/_storage');
 define('ABRIN_UPLOADS', ABRIN_STORAGE . '/uploads');
+define('ABRIN_DATA_FILE', ABRIN_STORAGE . '/abrin-data.json');
+define('ABRIN_DATA_BAK', ABRIN_STORAGE . '/abrin-data.bak.json');
+define('ABRIN_LOCK_FILE', ABRIN_STORAGE . '/abrin.lock');
 
-if (!is_dir(ABRIN_UPLOADS)) {
-    @mkdir(ABRIN_UPLOADS, 0750, true);
+require_once __DIR__ . '/store.php';
+
+abrin_init_storage();
+
+function abrin_fail(string $code, string $message, int $status = 400, array $extra = []): never {
+    throw new AbrinHttpError(array_merge(['error' => $code, 'message' => $message], $extra), $status);
 }
 
-function abrin_config(): array {
-    static $cfg = null;
-    if ($cfg !== null) return $cfg;
-    if (!file_exists(ABRIN_CONFIG_PATH)) {
-        http_response_code(503);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['error' => 'NOT_INSTALLED', 'message' => 'سایت هنوز نصب نشده است. لطفاً /setup.php را باز کنید.'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-    $cfg = require ABRIN_CONFIG_PATH;
-    return $cfg;
+function abrin_str_len(string $s): int {
+    return function_exists('mb_strlen') ? (int)mb_strlen($s, 'UTF-8') : strlen($s);
 }
 
-function abrin_db(): PDO {
-    static $pdo = null;
-    if ($pdo !== null) return $pdo;
-    $cfg = abrin_config();
-    $driver = $cfg['db_driver'] ?? 'sqlite';
-    $opts = [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-    ];
-    if ($driver === 'mysql') {
-        $dsn = sprintf(
-            'mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
-            $cfg['db_host'] ?? '127.0.0.1',
-            (int)($cfg['db_port'] ?? 3306),
-            $cfg['db_name'] ?? ''
-        );
-        $pdo = new PDO($dsn, $cfg['db_user'] ?? '', $cfg['db_pass'] ?? '', $opts);
-        $pdo->exec("SET time_zone = '+00:00'");
-    } else {
-        $path = $cfg['sqlite_path'] ?? (ABRIN_STORAGE . '/abrin.sqlite');
-        $pdo = new PDO('sqlite:' . $path, null, null, $opts);
-        $pdo->exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
-    }
-    return $pdo;
+function abrin_str_sub(string $s, int $start, int $len): string {
+    return function_exists('mb_substr') ? (string)mb_substr($s, $start, $len, 'UTF-8') : substr($s, $start, $len);
 }
 
-function abrin_is_mysql(): bool {
-    return (abrin_config()['db_driver'] ?? 'sqlite') === 'mysql';
+function abrin_str_lower(string $s): string {
+    return function_exists('mb_strtolower') ? (string)mb_strtolower($s, 'UTF-8') : strtolower($s);
 }
 
 function abrin_now(): string {
@@ -71,16 +45,26 @@ function abrin_json(mixed $data, int $status = 200): never {
 
 function abrin_body(): array {
     static $parsed = null;
-    if ($parsed !== null) return $parsed;
-    $raw = file_get_contents('php://input') ?: '';
+    if ($parsed !== null) {
+        return $parsed;
+    }
+    $raw = file_get_contents('php://input');
+    if ($raw === false || $raw === '') {
+        $parsed = [];
+        return $parsed;
+    }
     $d = json_decode($raw, true);
     $parsed = is_array($d) ? $d : [];
     return $parsed;
 }
 
 function abrin_is_https(): bool {
-    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
-    if (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') return true;
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+    if (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') {
+        return true;
+    }
     return (int)($_SERVER['SERVER_PORT'] ?? 80) === 443;
 }
 
@@ -101,19 +85,26 @@ function abrin_ascii_digits(string $s): string {
     return str_replace($fa, $en, $s);
 }
 
+function abrin_only_digits(string $s): string {
+    return (string)preg_replace('/\D/', '', abrin_ascii_digits($s));
+}
+
 function abrin_valid_iran_national_code(string $raw): bool {
-    $code = preg_replace('/\D/', '', abrin_ascii_digits($raw));
-    if (!preg_match('/^\d{10}$/', $code) || preg_match('/^(\d)\1{9}$/', $code)) return false;
+    $code = abrin_only_digits($raw);
+    if (!preg_match('/^\d{10}$/', $code) || preg_match('/^(\d)\1{9}$/', $code)) {
+        return false;
+    }
     $sum = 0;
-    for ($i = 0; $i < 9; $i++) $sum += ((int)$code[$i]) * (10 - $i);
+    for ($i = 0; $i < 9; $i++) {
+        $sum += ((int)$code[$i]) * (10 - $i);
+    }
     $rem = $sum % 11;
     $check = (int)$code[9];
-    return $rem < 2 ? $check === $rem : $check === 11 - $rem;
+    return $rem < 2 ? ($check === $rem) : ($check === 11 - $rem);
 }
 
 function abrin_valid_iran_mobile(string $raw): bool {
-    $m = preg_replace('/\D/', '', abrin_ascii_digits($raw));
-    return (bool)preg_match('/^09\d{9}$/', $m);
+    return (bool)preg_match('/^09\d{9}$/', abrin_only_digits($raw));
 }
 
 function abrin_uuid(): string {
@@ -124,7 +115,13 @@ function abrin_uuid(): string {
 }
 
 function abrin_code(string $prefix): string {
-    return $prefix . '-' . random_int(100000, 999999);
+    return $prefix . '-' . (string)random_int(100000, 999999);
+}
+
+function abrin_slug(string $raw, string $fallback): string {
+    $s = strtolower((string)preg_replace('/[^a-zA-Z0-9\-]/', '-', trim($raw)));
+    $s = trim((string)preg_replace('/-+/', '-', $s), '-');
+    return $s !== '' ? $s : $fallback;
 }
 
 function abrin_ip(): string {
@@ -133,69 +130,146 @@ function abrin_ip(): string {
 
 function abrin_header(string $name): string {
     $key = 'HTTP_' . strtoupper(str_replace('-', '_', $name));
-    return (string)($_SERVER[$key] ?? '');
+    if (isset($_SERVER[$key])) {
+        return (string)$_SERVER[$key];
+    }
+    if (function_exists('getallheaders')) {
+        $headers = getallheaders();
+        if (is_array($headers)) {
+            foreach ($headers as $k => $v) {
+                if (strcasecmp((string)$k, $name) === 0) {
+                    return (string)$v;
+                }
+            }
+        }
+    }
+    return '';
 }
 
-function abrin_settings(): array {
-    $rows = abrin_db()->query('SELECT `key`, `value` FROM `settings`')->fetchAll();
-    $map = [];
-    foreach ($rows as $r) $map[$r['key']] = (string)$r['value'];
-    return $map;
+function abrin_origin(): string {
+    $proto = abrin_is_https() ? 'https' : 'http';
+    return $proto . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'unlimited313.site');
 }
 
-function abrin_public_settings(): array {
-    $all = abrin_settings();
+function abrin_http_request(string $url, string $method = 'GET', ?string $body = null, array $headers = []): array {
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        if ($ch !== false) {
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+            if ($method === 'POST') {
+                curl_setopt($ch, CURLOPT_POST, true);
+                if ($body !== null) {
+                    curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+                }
+            }
+            if ($headers !== []) {
+                curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+            }
+            $resp = curl_exec($ch);
+            curl_close($ch);
+            $decoded = is_string($resp) ? json_decode($resp, true) : null;
+            return is_array($decoded) ? $decoded : [];
+        }
+    }
+    $http = [
+        'method' => $method,
+        'timeout' => 15,
+        'ignore_errors' => true,
+        'header' => implode("\r\n", $headers),
+    ];
+    if ($method === 'POST' && $body !== null) {
+        $http['content'] = $body;
+    }
+    $ctx = stream_context_create(['http' => $http]);
+    $resp = @file_get_contents($url, false, $ctx);
+    $decoded = is_string($resp) ? json_decode($resp, true) : null;
+    return is_array($decoded) ? $decoded : [];
+}
+
+function abrin_public_settings(array $all): array {
     $keys = [
-        'brand_name','brand_name_en','domain','tagline','seo_title','seo_description','seo_keywords',
-        'announcement_enabled','announcement_text','maintenance_mode',
-        'support_telegram','support_whatsapp','support_phone','support_email','support_hours',
-        'discount_3m','discount_6m','discount_12m','min_deposit','max_deposit','google_demo_enabled',
+        'brand_name', 'brand_name_en', 'domain', 'tagline',
+        'seo_title', 'seo_description', 'seo_keywords',
+        'announcement_enabled', 'announcement_text', 'maintenance_mode',
+        'support_telegram', 'support_whatsapp', 'support_phone', 'support_email', 'support_hours',
+        'discount_3m', 'discount_6m', 'discount_12m', 'min_deposit', 'max_deposit', 'google_demo_enabled',
     ];
     $out = [];
-    foreach ($keys as $k) $out[$k] = $all[$k] ?? '';
+    foreach ($keys as $k) {
+        $out[$k] = (string)($all[$k] ?? '');
+    }
     $out['google_configured'] = !empty($all['google_client_id']) && !empty($all['google_client_secret']);
     return $out;
 }
 
-function abrin_save_upload(string $field, ?int $ownerUserId, string $category): ?string {
-    if (empty($_FILES[$field]) || $_FILES[$field]['error'] === UPLOAD_ERR_NO_FILE) return null;
+function abrin_receive_upload(string $field, ?int $ownerUserId, string $category): ?array {
+    if (empty($_FILES[$field]) || (int)($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
     $f = $_FILES[$field];
-    if ($f['error'] !== UPLOAD_ERR_OK) abrin_json(['error' => 'UPLOAD_ERROR', 'message' => 'خطا در بارگذاری فایل.'], 400);
-    if ($f['size'] > 5 * 1024 * 1024) abrin_json(['error' => 'FILE_TOO_LARGE', 'message' => 'حداکثر حجم فایل ۵ مگابایت است.'], 400);
-
-    $head = file_get_contents($f['tmp_name'], false, null, 0, 16) ?: '';
-    $mime = null; $ext = null;
-    if (str_starts_with($head, "\xFF\xD8\xFF")) { $mime = 'image/jpeg'; $ext = '.jpg'; }
-    elseif (str_starts_with($head, "\x89PNG\r\n\x1A\n")) { $mime = 'image/png'; $ext = '.png'; }
-    elseif (substr($head, 0, 4) === 'RIFF' && substr($head, 8, 4) === 'WEBP') { $mime = 'image/webp'; $ext = '.webp'; }
-    elseif (str_starts_with($head, '%PDF')) { $mime = 'application/pdf'; $ext = '.pdf'; }
-    if (!$mime) abrin_json(['error' => 'INVALID_FILE', 'message' => 'فقط فرمت‌های JPG، PNG، WebP یا PDF مجاز هستند.'], 400);
+    if ((int)$f['error'] !== UPLOAD_ERR_OK) {
+        abrin_fail('UPLOAD_ERROR', 'خطا در بارگذاری فایل.', 400);
+    }
+    if ((int)$f['size'] > 5 * 1024 * 1024) {
+        abrin_fail('FILE_TOO_LARGE', 'حداکثر حجم فایل ۵ مگابایت است.', 400);
+    }
+    $head = file_get_contents((string)$f['tmp_name'], false, null, 0, 16);
+    if ($head === false) {
+        abrin_fail('UPLOAD_ERROR', 'خطا در خواندن فایل.', 400);
+    }
+    $mime = null;
+    $ext = null;
+    if (str_starts_with($head, "\xFF\xD8\xFF")) {
+        $mime = 'image/jpeg';
+        $ext = '.jpg';
+    } elseif (str_starts_with($head, "\x89PNG\r\n\x1A\n")) {
+        $mime = 'image/png';
+        $ext = '.png';
+    } elseif (substr($head, 0, 4) === 'RIFF' && substr($head, 8, 4) === 'WEBP') {
+        $mime = 'image/webp';
+        $ext = '.webp';
+    } elseif (str_starts_with($head, '%PDF')) {
+        $mime = 'application/pdf';
+        $ext = '.pdf';
+    }
+    if ($mime === null || $ext === null) {
+        abrin_fail('INVALID_FILE', 'فقط فرمت‌های JPG، PNG، WebP یا PDF مجاز هستند.', 400);
+    }
 
     $id = abrin_uuid();
     $stored = $id . $ext;
-    if (!move_uploaded_file($f['tmp_name'], ABRIN_UPLOADS . '/' . $stored)) {
-        abrin_json(['error' => 'SAVE_FAILED', 'message' => 'ذخیره فایل روی سرور انجام نشد.'], 500);
+    $dest = ABRIN_UPLOADS . '/' . $stored;
+    if (!move_uploaded_file((string)$f['tmp_name'], $dest)) {
+        abrin_fail('SAVE_FAILED', 'ذخیره فایل روی سرور انجام نشد.', 500);
     }
-    $orig = preg_replace('/[^a-zA-Z0-9._\-\x{0600}-\x{06FF}]/u', '_', (string)($f['name'] ?? 'file'));
-    $stmt = abrin_db()->prepare(
-        'INSERT INTO stored_files (id, owner_user_id, category, original_name, stored_name, mime_type, size_bytes, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    $stmt->execute([$id, $ownerUserId, $category, mb_substr($orig, 0, 180), $stored, $mime, (int)$f['size'], abrin_now()]);
-    return $id;
+    @chmod($dest, 0640);
+    $orig = (string)preg_replace('/[^a-zA-Z0-9._\-\x{0600}-\x{06FF}]/u', '_', (string)($f['name'] ?? 'file'));
+    return [
+        'id' => $id,
+        'owner_user_id' => $ownerUserId,
+        'category' => $category,
+        'original_name' => abrin_str_sub($orig, 0, 180),
+        'stored_name' => $stored,
+        'mime_type' => $mime,
+        'size_bytes' => (int)$f['size'],
+        'created_at' => abrin_now(),
+    ];
 }
 
 function abrin_sanitize_user(?array $u): ?array {
-    if (!$u) return null;
+    if ($u === null) {
+        return null;
+    }
     return [
         'id' => (int)$u['id'],
         'email' => (string)$u['email'],
-        'display_name' => (string)$u['display_name'],
-        'avatar_url' => (string)$u['avatar_url'],
-        'profile_completed' => (bool)$u['profile_completed'],
-        'wallet_balance' => (int)$u['wallet_balance'],
-        'kyc_status' => (string)$u['kyc_status'],
-        'is_banned' => (bool)$u['is_banned'],
+        'display_name' => (string)($u['display_name'] ?? ''),
+        'avatar_url' => (string)($u['avatar_url'] ?? ''),
+        'profile_completed' => !empty($u['profile_completed']),
+        'wallet_balance' => (int)($u['wallet_balance'] ?? 0),
+        'kyc_status' => (string)($u['kyc_status'] ?? 'not_submitted'),
+        'is_banned' => !empty($u['is_banned']),
         'ban_reason' => (string)($u['ban_reason'] ?? ''),
         'has_google' => !empty($u['google_id']),
         'last_login_at' => $u['last_login_at'] ?? null,
@@ -203,66 +277,126 @@ function abrin_sanitize_user(?array $u): ?array {
     ];
 }
 
-function abrin_create_user_session(int $userId): string {
-    $token = bin2hex(random_bytes(32));
-    $csrf = bin2hex(random_bytes(32));
-    $now = abrin_now();
-    $db = abrin_db();
-    $db->prepare(
-        'INSERT INTO user_sessions (user_id, token_hash, csrf_token, ip_address, user_agent, expires_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
-    )->execute([$userId, hash('sha256', $token), $csrf, abrin_ip(), substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 400), abrin_add_days(14), $now]);
-    $db->prepare('UPDATE users SET last_login_at = ? WHERE id = ?')->execute([$now, $userId]);
-    abrin_set_cookie('abrin_user_sid', $token, 14 * 86400);
-    return $csrf;
+function abrin_sanitize_admin(array $a): array {
+    return [
+        'id' => (int)$a['id'],
+        'username' => (string)$a['username'],
+        'email' => (string)$a['email'],
+        'full_name' => (string)($a['full_name'] ?? 'مدیر کل'),
+        'role' => (string)($a['role'] ?? 'superadmin'),
+    ];
 }
 
-function abrin_create_admin_session(int $adminId): string {
+function abrin_create_user_session_in(array &$db, int $userId, string $now): array {
     $token = bin2hex(random_bytes(32));
     $csrf = bin2hex(random_bytes(32));
+    $db['user_sessions'] = array_values(array_filter(
+        $db['user_sessions'],
+        static fn(array $s): bool => (string)($s['expires_at'] ?? '') > $now
+    ));
+    $db['user_sessions'][] = [
+        'id' => abrin_next_id($db, 'user_sessions'),
+        'user_id' => $userId,
+        'token_hash' => hash('sha256', $token),
+        'csrf_token' => $csrf,
+        'ip_address' => abrin_ip(),
+        'user_agent' => substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 400),
+        'expires_at' => abrin_add_days(14),
+        'created_at' => $now,
+    ];
+    $ui = abrin_index_by_id($db['users'], $userId);
+    if ($ui >= 0) {
+        $db['users'][$ui]['last_login_at'] = $now;
+    }
+    return ['token' => $token, 'csrf' => $csrf];
+}
+
+function abrin_create_admin_session_in(array &$db, int $adminId, string $now): array {
+    $token = bin2hex(random_bytes(32));
+    $csrf = bin2hex(random_bytes(32));
+    $db['admin_sessions'] = array_values(array_filter(
+        $db['admin_sessions'],
+        static fn(array $s): bool => (string)($s['expires_at'] ?? '') > $now
+    ));
+    $db['admin_sessions'][] = [
+        'id' => abrin_next_id($db, 'admin_sessions'),
+        'admin_id' => $adminId,
+        'token_hash' => hash('sha256', $token),
+        'csrf_token' => $csrf,
+        'ip_address' => abrin_ip(),
+        'user_agent' => substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 400),
+        'expires_at' => abrin_add_days(3),
+        'created_at' => $now,
+    ];
+    $ai = abrin_index_by_id($db['admin_users'], $adminId);
+    if ($ai >= 0) {
+        $db['admin_users'][$ai]['last_login_at'] = $now;
+    }
+    return ['token' => $token, 'csrf' => $csrf];
+}
+
+function abrin_find_user_session(array $db): ?array {
+    $token = (string)($_COOKIE['abrin_user_sid'] ?? '');
+    if ($token === '') {
+        return null;
+    }
+    $hash = hash('sha256', $token);
     $now = abrin_now();
-    $db = abrin_db();
-    $db->prepare(
-        'INSERT INTO admin_sessions (admin_id, token_hash, csrf_token, ip_address, user_agent, expires_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
-    )->execute([$adminId, hash('sha256', $token), $csrf, abrin_ip(), substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 400), abrin_add_days(3), $now]);
-    $db->prepare('UPDATE admin_users SET last_login_at = ? WHERE id = ?')->execute([$now, $adminId]);
-    abrin_set_cookie('abrin_admin_sid', $token, 3 * 86400);
-    return $csrf;
+    foreach ($db['user_sessions'] as $s) {
+        if ((string)($s['token_hash'] ?? '') === $hash && (string)($s['expires_at'] ?? '') > $now) {
+            $ui = abrin_index_by_id($db['users'], (int)$s['user_id']);
+            if ($ui >= 0) {
+                $row = $db['users'][$ui];
+                $row['sid'] = (int)$s['id'];
+                $row['csrf_token'] = (string)$s['csrf_token'];
+                return $row;
+            }
+        }
+    }
+    return null;
+}
+
+function abrin_find_admin_session(array $db): ?array {
+    $token = (string)($_COOKIE['abrin_admin_sid'] ?? '');
+    if ($token === '') {
+        return null;
+    }
+    $hash = hash('sha256', $token);
+    $now = abrin_now();
+    foreach ($db['admin_sessions'] as $s) {
+        if ((string)($s['token_hash'] ?? '') === $hash && (string)($s['expires_at'] ?? '') > $now) {
+            $ai = abrin_index_by_id($db['admin_users'], (int)$s['admin_id']);
+            if ($ai >= 0 && !empty($db['admin_users'][$ai]['is_active'])) {
+                $row = $db['admin_users'][$ai];
+                $row['sid'] = (int)$s['id'];
+                $row['csrf_token'] = (string)$s['csrf_token'];
+                return $row;
+            }
+        }
+    }
+    return null;
 }
 
 function abrin_current_user(): ?array {
-    $token = $_COOKIE['abrin_user_sid'] ?? '';
-    if (!$token) return null;
-    $stmt = abrin_db()->prepare(
-        'SELECT s.id AS sid, s.csrf_token, u.* FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?'
-    );
-    $stmt->execute([hash('sha256', $token), abrin_now()]);
-    $row = $stmt->fetch();
-    return $row ?: null;
+    return abrin_find_user_session(abrin_read());
 }
 
 function abrin_current_admin(): ?array {
-    $token = $_COOKIE['abrin_admin_sid'] ?? '';
-    if (!$token) return null;
-    $stmt = abrin_db()->prepare(
-        'SELECT s.id AS sid, s.csrf_token, a.id, a.username, a.email, a.full_name, a.role, a.is_active
-         FROM admin_sessions s JOIN admin_users a ON a.id = s.admin_id
-         WHERE s.token_hash = ? AND s.expires_at > ? AND a.is_active = 1'
-    );
-    $stmt->execute([hash('sha256', $token), abrin_now()]);
-    $row = $stmt->fetch();
-    return $row ?: null;
+    return abrin_find_admin_session(abrin_read());
 }
 
 function abrin_require_user(): array {
     $u = abrin_current_user();
-    if (!$u) abrin_json(['error' => 'UNAUTHENTICATED', 'message' => 'لطفاً ابتدا وارد حساب کاربری شوید.'], 401);
-    if (!empty($u['is_banned'])) abrin_json(['error' => 'BANNED', 'message' => $u['ban_reason'] ?: 'حساب شما مسدود است.'], 403);
-    $m = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    if ($u === null) {
+        abrin_fail('UNAUTHENTICATED', 'لطفاً ابتدا وارد حساب کاربری شوید.', 401);
+    }
+    if (!empty($u['is_banned'])) {
+        abrin_fail('BANNED', (string)($u['ban_reason'] ?: 'حساب شما مسدود است.'), 403);
+    }
+    $m = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
     if (!in_array($m, ['GET', 'HEAD', 'OPTIONS'], true)) {
         if (!hash_equals((string)$u['csrf_token'], abrin_header('X-CSRF-Token'))) {
-            abrin_json(['error' => 'CSRF_INVALID', 'message' => 'نشست امنیتی نامعتبر است. صفحه را رفرش کنید.'], 403);
+            abrin_fail('CSRF_INVALID', 'نشست امنیتی نامعتبر است. صفحه را رفرش کنید.', 403);
         }
     }
     return $u;
@@ -270,24 +404,31 @@ function abrin_require_user(): array {
 
 function abrin_require_admin(): array {
     $a = abrin_current_admin();
-    if (!$a) abrin_json(['error' => 'ADMIN_UNAUTHENTICATED', 'message' => 'ورود مدیر الزامی است.'], 401);
-    $m = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    if ($a === null) {
+        abrin_fail('ADMIN_UNAUTHENTICATED', 'ورود مدیر الزامی است.', 401);
+    }
+    $m = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
     if (!in_array($m, ['GET', 'HEAD', 'OPTIONS'], true)) {
         if (!hash_equals((string)$a['csrf_token'], abrin_header('X-CSRF-Token'))) {
-            abrin_json(['error' => 'CSRF_INVALID', 'message' => 'توکن امنیتی نامعتبر است.'], 403);
+            abrin_fail('CSRF_INVALID', 'توکن امنیتی نامعتبر است.', 403);
         }
     }
     return $a;
 }
 
-function abrin_audit(?array $admin, string $action, string $targetType, string $targetId, string $details = ''): void {
-    abrin_db()->prepare(
-        'INSERT INTO audit_logs (admin_id, admin_username, action, target_type, target_id, details, ip_address, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    )->execute([$admin['id'] ?? null, $admin['username'] ?? '', $action, $targetType, $targetId, $details, abrin_ip(), abrin_now()]);
-}
-
-function abrin_origin(): string {
-    $proto = abrin_is_https() ? 'https' : 'http';
-    return $proto . '://' . ($_SERVER['HTTP_HOST'] ?? 'unlimited313.site');
+function abrin_audit_add(array &$db, ?array $admin, string $action, string $targetType, string $targetId, string $details = ''): void {
+    $db['audit_logs'][] = [
+        'id' => abrin_next_id($db, 'audit_logs'),
+        'admin_id' => $admin !== null ? (int)($admin['id'] ?? 0) : null,
+        'admin_username' => $admin !== null ? (string)($admin['username'] ?? '') : '',
+        'action' => $action,
+        'target_type' => $targetType,
+        'target_id' => $targetId,
+        'details' => $details,
+        'ip_address' => abrin_ip(),
+        'created_at' => abrin_now(),
+    ];
+    if (count($db['audit_logs']) > 1000) {
+        $db['audit_logs'] = array_slice($db['audit_logs'], -1000);
+    }
 }
