@@ -34,6 +34,7 @@
   #status.ok   { color: var(--ok);   border-color: #1d5c44; } #status.ok .dot   { background: var(--ok); }
   #status.busy { color: var(--warn); border-color: #6b5520; } #status.busy .dot { background: var(--warn); animation: pulse 1s infinite; }
   #status.bad  { color: var(--err);  border-color: #6b2a35; } #status.bad .dot  { background: var(--err); }
+  #status.warn { color: var(--warn); border-color: #6b5520; } #status.warn .dot { background: var(--warn); }
   @keyframes pulse { 50% { opacity: .35; } }
   button {
     font-family: inherit; cursor: pointer; border: 1px solid var(--line);
@@ -235,7 +236,7 @@ function openaiPath(p) { return (state.host === "runtime" ? "openai/v1/" : "v1/"
 
 function setStatus(kind, text) {
   const el = $("#status");
-  el.className = kind === "ok" ? "ok" : kind === "busy" ? "busy" : kind === "bad" ? "bad" : "";
+  el.className = ["ok", "busy", "bad", "warn"].includes(kind) ? kind : "";
   $("#status-text").textContent = text;
 }
 function banner(kind, html) {
@@ -298,6 +299,25 @@ async function bfetch(path, { method = "GET", body, signal } = {}) {
 }
 
 /* ---------- models ---------- */
+const FALLBACK_MODELS = [
+  "anthropic.claude-sonnet-4-6", "anthropic.claude-opus-4-8",
+  "us.anthropic.claude-sonnet-4-6", "global.anthropic.claude-opus-5",
+  "openai.gpt-5.5", "openai.gpt-5.6-sol", "openai.gpt-oss-120b",
+  "google.gemma-4-31b", "amazon.ergo-1.0", "xai.grok-4.3",
+];
+
+function seedFallbackModels() {
+  const sel = $("#model");
+  const prev = state.model;
+  sel.innerHTML = `<optgroup label="پیشنهادی (لیست مدل‌ها نیامد)">` +
+    FALLBACK_MODELS.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join("") + `</optgroup>`;
+  if (prev && FALLBACK_MODELS.includes(prev)) sel.value = prev;
+  else { sel.selectedIndex = 0; state.model = sel.value; }
+  $("#model-list").innerHTML = FALLBACK_MODELS.map(id => `<option value="${esc(id)}">`).join("");
+  state.models = FALLBACK_MODELS.slice();
+  updateChip(); saveState();
+}
+
 async function fetchModels() {
   if (!state.token) {
     setStatus("bad", "توکن تنظیم نشده");
@@ -307,38 +327,56 @@ async function fetchModels() {
   setStatus("busy", "دریافت مدل‌ها…");
   banner("");
   const originalHost = state.host;
-  const hostsToTry = state.mode === "proxy" ? [originalHost] : [originalHost, originalHost === "mantle" ? "runtime" : "mantle"];
+  const hostsToTry = state.mode === "proxy" ? [originalHost]
+    : [originalHost, originalHost === "mantle" ? "runtime" : "mantle"];
   let lastErr = null;
   for (const host of hostsToTry) {
     state.host = host; $("#host").value = host;
-    try {
-      const resp = await bfetch(openaiPath("models"));
-      const data = await resp.json();
-      const ids = (data.data || data.models || []).map(m => m.id || m.name).filter(Boolean);
-      if (!ids.length) throw new Error("لیست مدل‌ها خالی بود");
-      state.models = ids;
-      const sel = $("#model");
-      const prev = state.model;
-      sel.innerHTML = ids.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join("");
-      if (prev && ids.includes(prev)) sel.value = prev;
-      else if (!prev) { sel.selectedIndex = 0; state.model = sel.value; }
-      $("#model-list").innerHTML = ids.map(id => `<option value="${esc(id)}">`).join("");
-      setStatus("ok", `متصل · ${ids.length} مدل`);
-      banner("info", `اتصال برقرار شد. یک مدل انتخاب کنید و چت کنید.`);
-      setTimeout(() => banner(""), 4000);
-      updateChip(); saveState();
-      return;
-    } catch (e) {
-      lastErr = e;
+    const paths = host === "runtime" ? ["openai/v1/models", "v1/models"] : ["v1/models", "models"];
+    for (const p of paths) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
+      try {
+        const resp = await bfetch(p, { signal: ctrl.signal });
+        const text = await resp.text();
+        let data;
+        try { data = JSON.parse(text); }
+        catch { throw new Error(`پاسخ غیر-JSON (HTTP ${resp.status}) ← ${text.slice(0, 400)}`); }
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} ← ${text.slice(0, 400)}`);
+        const arr = Array.isArray(data) ? data : (data.data || data.models || data.items || []);
+        const ids = arr.map(m => (typeof m === "string" ? m : m && (m.id || m.name))).filter(Boolean);
+        if (!ids.length) throw new Error(`لیست خالی ← ${text.slice(0, 400)}`);
+        state.models = ids;
+        const sel = $("#model");
+        const prev = state.model;
+        sel.innerHTML = ids.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join("");
+        if (prev && ids.includes(prev)) sel.value = prev;
+        else if (!prev) { sel.selectedIndex = 0; state.model = sel.value; }
+        $("#model-list").innerHTML = ids.map(id => `<option value="${esc(id)}">`).join("");
+        setStatus("ok", `متصل · ${ids.length} مدل`);
+        banner("info", `اتصال برقرار شد. یک مدل انتخاب کنید و چت کنید.`);
+        setTimeout(() => banner(""), 4000);
+        updateChip(); saveState();
+        return;
+      } catch (e) {
+        lastErr = (e && e.name === "AbortError") ? new Error("timeout 12s") : e;
+      } finally {
+        clearTimeout(timer);
+      }
     }
   }
+  // Models list failed — seed suggestions so chat can still be tried.
   state.host = originalHost; $("#host").value = originalHost;
-  setStatus("bad", "اتصال ناموفق");
+  seedFallbackModels();
+  setStatus("warn", "لیست مدل‌ها نیامد — چت آزمایشی بزن");
+  const detail = esc(String((lastErr && lastErr.message) || lastErr));
   banner("err",
-    `<b>نتوانستم لیست مدل‌ها را بگیرم:</b><div style="direction:ltr;text-align:left;font-size:12px">${esc(String(lastErr && lastErr.message || lastErr))}</div>
-     <div>احتمالاً یکی از این‌هاست: (۱) مرورگر به‌خاطر CORS اجازه‌ی درخواست مستقیم ندارد و پروکسی سرور هم داخل sandbox به AWS دسترسی ندارد، (۲) توکن نامعتبر/منقضی، (۳) منطقه اشتباه است.
-     <button class="small" onclick="document.querySelector('#guidance').classList.toggle('open')">راهنمای اجرای محلی</button>
-     <button class="small" onclick="fetchModels()">تلاش مجدد</button></div>`);
+    `<b>لیست مدل‌ها نیامد، ولی چت ممکن است کار کند.</b> یک مدل پیشنهادی انتخاب شد — یک پیام تستی بفرست؛ خطاها از این به بعد خام نمایش داده می‌شوند.
+     <div style="direction:ltr;text-align:left;font-size:12px;white-space:pre-wrap;margin-top:6px">${detail}</div>
+     <div style="margin-top:6px">
+       <button class="small" onclick="fetchModels()">تلاش مجدد</button>
+       <button class="small" onclick="document.querySelector('#guidance').classList.toggle('open')">راهنمای اجرای محلی</button>
+     </div>`);
 }
 
 /* ---------- SSE ---------- */
@@ -428,35 +466,45 @@ async function runCompletion() {
   setSendState();
 
   const isClaude = /claude/i.test(model);
-  const plan = isClaude ? ["anthropic", "openai"] : ["openai"];
+  const originalHost = state.host;
+  const hostOrder = state.mode === "proxy" ? [originalHost]
+    : [originalHost, originalHost === "mantle" ? "runtime" : "mantle"];
   let lastErr = null;
 
-  for (const ep of plan) {
-    try {
-      const signal = state.abort.signal;
-      if (ep === "anthropic") {
-        const resp = await bfetch("anthropic/v1/messages", { method: "POST", body: buildAnthropicBody(), signal });
-        await readResponse(resp, (t) => { assistant.content += t; renderChat(true); });
-      } else {
-        const resp = await bfetch(openaiPath("chat/completions"), { method: "POST", body: buildOpenAIBody(), signal });
-        await readResponse(resp, (t) => { assistant.content += t; renderChat(true); });
-      }
-      if (!assistant.content) assistant.content = "(پاسخ خالی)";
-      finishAssistant(assistant);
-      return;
-    } catch (e) {
-      if (e.name === "AbortError") {
-        assistant.content = assistant.content || "(متوقف شد)";
+  for (const host of hostOrder) {
+    state.host = host; $("#host").value = host;
+    const plan = isClaude ? ["anthropic", "openai"] : ["openai"];
+    for (const ep of plan) {
+      try {
+        const signal = state.abort.signal;
+        if (ep === "anthropic") {
+          const resp = await bfetch("anthropic/v1/messages", { method: "POST", body: buildAnthropicBody(), signal });
+          await readResponse(resp, (t) => { assistant.content += t; renderChat(true); });
+        } else {
+          const resp = await bfetch(openaiPath("chat/completions"), { method: "POST", body: buildOpenAIBody(), signal });
+          await readResponse(resp, (t) => { assistant.content += t; renderChat(true); });
+        }
+        if (!assistant.content) assistant.content = "(پاسخ خالی)";
+        setStatus("ok", "متصل ✓");
+        banner("");
         finishAssistant(assistant);
         return;
+      } catch (e) {
+        if (e.name === "AbortError") {
+          assistant.content = assistant.content || "(متوقف شد)";
+          finishAssistant(assistant);
+          return;
+        }
+        lastErr = e;
+        assistant.content = "";
+        renderChat(true);
       }
-      lastErr = e;
-      assistant.content = "";
-      renderChat(true);
     }
   }
+  state.host = originalHost; $("#host").value = originalHost;
   state.messages.pop(); // remove failed assistant
-  state.messages.push({ role: "error", content: "❌ " + (lastErr && lastErr.message || String(lastErr)) });
+  const raw = String((lastErr && lastErr.message) || lastErr).slice(0, 800);
+  state.messages.push({ role: "error", content: "❌ " + raw });
   finishAssistant(null);
 }
 
@@ -465,6 +513,7 @@ function finishAssistant(assistant) {
   state.abort = null;
   setSendState();
   saveState();
+  updateChip();
   renderChat(true);
 }
 
