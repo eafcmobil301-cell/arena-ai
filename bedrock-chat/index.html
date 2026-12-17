@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>گپ با Amazon Bedrock</title>
+<style>
+  :root {
+    --bg: #0b1020; --bg2: #111831; --panel: #151d3a; --panel2: #1b2547;
+    --line: #2a3560; --text: #e8ecff; --muted: #93a0c8;
+    --accent: #6ea8ff; --accent2: #8a7dff; --ok: #3ddc97; --err: #ff6b81; --warn: #ffc857;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: Vazirmatn, Tahoma, "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(1200px 600px at 80% -10%, #1a2455 0%, var(--bg) 55%) fixed;
+    color: var(--text); display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 12px 18px;
+    background: rgba(11,16,32,.75); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: .2px; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+  #status {
+    font-size: 12px; padding: 5px 11px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  }
+  #status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  #status.ok   { color: var(--ok);   border-color: #1d5c44; } #status.ok .dot   { background: var(--ok); }
+  #status.busy { color: var(--warn); border-color: #6b5520; } #status.busy .dot { background: var(--warn); animation: pulse 1s infinite; }
+  #status.bad  { color: var(--err);  border-color: #6b2a35; } #status.bad .dot  { background: var(--err); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  button {
+    font-family: inherit; cursor: pointer; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); border-radius: 10px;
+    padding: 7px 13px; font-size: 13px; transition: .15s;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; color: #fff; font-weight: 700; }
+  button.primary:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost { background: transparent; }
+  button.small { padding: 4px 9px; font-size: 12px; border-radius: 8px; }
+
+  /* settings */
+  #settings {
+    display: none; padding: 14px 18px; background: var(--bg2);
+    border-bottom: 1px solid var(--line);
+  }
+  #settings.open { display: block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+  input, select, textarea {
+    font-family: inherit; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font-size: 14px; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .hint { font-size: 11.5px; color: var(--muted); line-height: 1.9; }
+  #guidance { display: none; margin-top: 10px; padding: 12px 14px; background: var(--panel);
+    border: 1px dashed var(--line); border-radius: 12px; }
+  #guidance.open { display: block; }
+  #guidance pre { direction: ltr; text-align: left; background: #0a0f1f; padding: 10px 12px;
+    border-radius: 8px; overflow-x: auto; font-size: 12.5px; color: #b9c7ff; }
+
+  /* banner */
+  #banner { display: none; margin: 12px 18px 0; padding: 12px 15px; border-radius: 12px;
+    font-size: 13px; line-height: 2; border: 1px solid; }
+  #banner.show { display: block; }
+  #banner.err  { background: #2a1420; border-color: #6b2a35; color: #ffb3bd; }
+  #banner.info { background: #14203a; border-color: #2a3560; color: #b9c7ff; }
+
+  /* chat */
+  #chat { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: min(780px, 92%); padding: 12px 15px; border-radius: 16px; line-height: 2;
+    font-size: 14.5px; white-space: pre-wrap; word-break: break-word; position: relative; }
+  .msg.user { align-self: flex-start; background: linear-gradient(135deg, #24407c, #2b3f8f); border: 1px solid #33509c; }
+  .msg.assistant { align-self: flex-end; background: var(--panel); border: 1px solid var(--line); }
+  .msg.error { align-self: flex-end; background: #2a1420; border: 1px solid #6b2a35; color: #ffb3bd; direction: ltr; text-align: left; font-size: 13px; }
+  .meta { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .meta .tag { background: var(--panel2); border: 1px solid var(--line); padding: 1px 8px; border-radius: 999px; }
+  .msg .copy { position: absolute; top: -12px; left: 8px; opacity: 0; transition: .15s; }
+  .msg:hover .copy { opacity: 1; }
+  .cursor { display: inline-block; width: 8px; background: var(--accent); animation: pulse .9s infinite; }
+  #empty { margin: auto; text-align: center; color: var(--muted); line-height: 2.4; }
+  #empty .big { font-size: 40px; }
+
+  /* composer */
+  #composer { padding: 12px 18px 16px; background: linear-gradient(0deg, var(--bg) 60%, transparent); }
+  .composer-inner { max-width: 900px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-end;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 8px; }
+  .composer-inner:focus-within { border-color: var(--accent); }
+  textarea#input { flex: 1; border: none; background: transparent; resize: none; max-height: 180px; line-height: 1.9; padding: 8px 10px; }
+  textarea#input:focus { border: none; }
+  #send { padding: 10px 18px; border-radius: 12px; }
+  #model-chip { font-size: 11px; color: var(--muted); text-align: center; margin-top: 7px; }
+  #model-chip b { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>گپ با Amazon Bedrock</h1>
+    <div class="sub">Bedrock Mantle · سازگار با OpenAI</div>
+  </div>
+  <div class="spacer"></div>
+  <span id="status"><span class="dot"></span><span id="status-text">در حال راه‌اندازی…</span></span>
+  <button class="ghost" id="btn-settings">⚙️ تنظیمات</button>
+  <button class="ghost" id="btn-clear">🗑 پاک کردن</button>
+</header>
+
+<section id="settings">
+  <div class="grid">
+    <label class="field">🔑 توکن (AWS_BEARER_TOKEN_BEDROCK)
+      <div class="row">
+        <input id="token" type="password" placeholder="ABSK…" autocomplete="off" style="flex:1">
+        <button class="small" id="btn-eye" type="button">👁</button>
+      </div>
+    </label>
+    <label class="field">🌍 منطقه (Region)
+      <select id="region">
+        <option>us-east-1</option><option>us-west-2</option>
+        <option>eu-west-1</option><option>eu-central-1</option>
+        <option>ap-southeast-1</option><option>ap-northeast-1</option>
+      </select>
+    </label>
+    <label class="field">🔌 مسیر اتصال (Endpoint)
+      <select id="host">
+        <option value="mantle">bedrock-mantle (پیشنهادی)</option>
+        <option value="runtime">bedrock-runtime (OpenAI-compatible)</option>
+      </select>
+    </label>
+    <label class="field">🧭 حالت ارسال
+      <select id="mode">
+        <option value="auto">خودکار (اول مستقیم، بعد پروکسی)</option>
+        <option value="direct">مستقیم از مرورگر</option>
+        <option value="proxy">از طریق پروکسی سرور</option>
+      </select>
+    </label>
+    <label class="field">🤖 مدل
+      <div class="row">
+        <select id="model" style="flex:1"><option value="">— دریافت مدل‌ها —</option></select>
+        <button class="small" id="btn-models" title="دریافت مدل‌ها">🔄</button>
+      </div>
+    </label>
+    <label class="field">✏️ یا شناسه‌ی مدل دستی
+      <input id="model-manual" list="model-list" placeholder="anthropic.claude-…">
+      <datalist id="model-list"></datalist>
+    </label>
+  </div>
+  <div class="hint" style="margin-top:8px">
+    توکن از <code>.env</code> کنار سرور خوانده می‌شود؛ در صورت نیاز اینجا هم می‌توانید عوضش کنید (در مرورگر شما ذخیره می‌شود).
+    اگر «متصل» نشد، دلیل آن معمولاً محدودیت CORS یا فیلتر شبکه است —
+    <button class="small ghost" id="btn-guide" type="button"> راهنمای اجرای محلی</button>
+  </div>
+  <div id="guidance">
+    <b>اجرا روی سیستم خودتان (قطعی‌ترین راه):</b>
+    <pre>1) پوشه bedrock-chat را کپی کنید
+2) فایل .env با محتوای زیر بسازید (کنار server.py):
+   AWS_BEARER_TOKEN_BEDROCK=***
+   python3 server.py
+   # سپس مرورگر: http://localhost:8000</pre>
+    <div class="hint">در حالت «خودکار»، اگر درخواست مستقیم مرورگر با CORS مسدود شود، خودکار از پروکسی همین سرور استفاده می‌شود.</div>
+  </div>
+</section>
+
+<div id="banner"></div>
+
+<main id="chat">
+  <div id="empty">
+    <div class="big">🤖</div>
+    <div>یک مدل انتخاب کنید و شروع کنید به چت کردن.<br>
+    دریافت خودکار مدل‌ها هنگام باز شدن صفحه انجام می‌شود.</div>
+  </div>
+</main>
+
+<footer id="composer">
+  <div class="composer-inner">
+    <textarea id="input" rows="1" placeholder="پیام خود را بنویسید… (Enter = ارسال، Shift+Enter = خط جدید)"></textarea>
+    <button class="primary" id="send">ارسال ▤</button>
+  </div>
+  <div id="model-chip">مدل: <b id="chip-model">—</b> <span id="chip-endpoint"></span></div>
+</footer>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const LS = {
+  get(k, d) { try { return localStorage.getItem("bc_" + k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("bc_" + k, v); } catch {} },
+};
+
+const state = {
+  token: "",
+  region: "us-east-1",
+  host: "mantle",
+  mode: "auto",
+  model: "",
+  models: [],
+  messages: [],
+  streaming: false,
+  abort: null,
+};
+
+/* ---------- persistence ---------- */
+function saveState() {
+  LS.set("token", state.token); LS.set("region", state.region);
+  LS.set("host", state.host); LS.set("mode", state.mode);
+  LS.set("model", state.model);
+  LS.set("messages", JSON.stringify(state.messages));
+}
+function loadState() {
+  const cfg = window.__BEDROCK_CONFIG__ || {};
+  state.token = LS.get("token", "") || cfg.token || "";
+  state.region = LS.get("region", cfg.region || "us-east-1");
+  state.host = LS.get("host", "mantle");
+  state.mode = LS.get("mode", "auto");
+  state.model = LS.get("model", "");
+  try { state.messages = JSON.parse(LS.get("messages", "[]")) || []; } catch { state.messages = []; }
+}
+
+/* ---------- helpers ---------- */
+function origin() {
+  return state.host === "runtime"
+    ? `https://bedrock-runtime.${state.region}.amazonaws.com`
+    : `https://bedrock-mantle.${state.region}.api.aws`;
+}
+function openaiPath(p) { return (state.host === "runtime" ? "openai/v1/" : "v1/") + p; }
+
+function setStatus(kind, text) {
+  const el = $("#status");
+  el.className = kind === "ok" ? "ok" : kind === "busy" ? "busy" : kind === "bad" ? "bad" : "";
+  $("#status-text").textContent = text;
+}
+function banner(kind, html) {
+  const el = $("#banner");
+  if (!html) { el.className = ""; el.innerHTML = ""; return; }
+  el.className = "show " + kind;
+  el.innerHTML = html;
+}
+function currentModel() {
+  return ($("#model-manual").value || "").trim() || state.model;
+}
+function updateChip() {
+  const m = currentModel();
+  $("#chip-model").textContent = m || "—";
+  $("#chip-endpoint").textContent = m
+    ? `· ${state.host === "runtime" ? "bedrock-runtime" : "bedrock-mantle"} · ${state.region}`
+    : "";
+}
+
+/* ---------- core request with auto fallback (direct → proxy) ---------- */
+async function bfetch(path, { method = "GET", body, signal } = {}) {
+  const payload = body ? JSON.stringify(body) : undefined;
+  const baseHeaders = {
+    "Authorization": "Bearer " + state.token,
+    "x-api-key": state.token,
+    "anthropic-version": "2023-06-01",
+  };
+  if (payload) baseHeaders["Content-Type"] = "application/json";
+
+  const attempts = [];
+  if (state.mode !== "proxy") {
+    attempts.push(() => fetch(origin() + "/" + path, {
+      method, body: payload, headers: baseHeaders, signal,
+    }));
+  }
+  // The same-origin proxy only exists when our own server.py is serving the page
+  // (localhost / e2b preview). On static hosts like GitHub Pages it is skipped.
+  const canProxy = location.hostname === "localhost" || location.hostname === "127.0.0.1"
+    || location.hostname.endsWith(".e2b.app");
+  if (state.mode !== "direct" && canProxy) {
+    attempts.push(() => fetch("/proxy/" + path, {
+      method, body: payload, signal,
+      headers: { ...baseHeaders, "X-Bedrock-Region": state.region, "X-Bedrock-Host": state.host },
+    }));
+  }
+
+  let lastErr = null;
+  for (const attempt of attempts) {
+    try {
+      const resp = await attempt();
+      // A real HTTP answer from AWS (even 4xx) is returned to the caller.
+      if (resp.ok || resp.status < 500) return resp;
+      lastErr = new Error(`HTTP ${resp.status}: ${(await resp.text()).slice(0, 300)}`);
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error("اتصال ناموفق بود");
+}
+
+/* ---------- models ---------- */
+async function fetchModels() {
+  if (!state.token) {
+    setStatus("bad", "توکن تنظیم نشده");
+    $("#settings").classList.add("open");
+    return;
+  }
+  setStatus("busy", "دریافت مدل‌ها…");
+  banner("");
+  const originalHost = state.host;
+  const hostsToTry = state.mode === "proxy" ? [originalHost] : [originalHost, originalHost === "mantle" ? "runtime" : "mantle"];
+  let lastErr = null;
+  for (const host of hostsToTry) {
+    state.host = host; $("#host").value = host;
+    try {
+      const resp = await bfetch(openaiPath("models"));
+      const data = await resp.json();
+      const ids = (data.data || data.models || []).map(m => m.id || m.name).filter(Boolean);
+      if (!ids.length) throw new Error("لیست مدل‌ها خالی بود");
+      state.models = ids;
+      const sel = $("#model");
+      const prev = state.model;
+      sel.innerHTML = ids.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join("");
+      if (prev && ids.includes(prev)) sel.value = prev;
+      else if (!prev) { sel.selectedIndex = 0; state.model = sel.value; }
+      $("#model-list").innerHTML = ids.map(id => `<option value="${esc(id)}">`).join("");
+      setStatus("ok", `متصل · ${ids.length} مدل`);
+      banner("info", `اتصال برقرار شد. یک مدل انتخاب کنید و چت کنید.`);
+      setTimeout(() => banner(""), 4000);
+      updateChip(); saveState();
+      return;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  state.host = originalHost; $("#host").value = originalHost;
+  setStatus("bad", "اتصال ناموفق");
+  banner("err",
+    `<b>نتوانستم لیست مدل‌ها را بگیرم:</b><div style="direction:ltr;text-align:left;font-size:12px">${esc(String(lastErr && lastErr.message || lastErr))}</div>
+     <div>احتمالاً یکی از این‌هاست: (۱) مرورگر به‌خاطر CORS اجازه‌ی درخواست مستقیم ندارد و پروکسی سرور هم داخل sandbox به AWS دسترسی ندارد، (۲) توکن نامعتبر/منقضی، (۳) منطقه اشتباه است.
+     <button class="small" onclick="document.querySelector('#guidance').classList.toggle('open')">راهنمای اجرای محلی</button>
+     <button class="small" onclick="fetchModels()">تلاش مجدد</button></div>`);
+}
+
+/* ---------- SSE ---------- */
+async function readResponse(resp, onDelta) {
+  if (!resp.ok) {
+    const t = await resp.text();
+    throw new Error(`HTTP ${resp.status}: ${t.slice(0, 500)}`);
+  }
+  const ctype = (resp.headers.get("content-type") || "").toLowerCase();
+  if (ctype.includes("application/json")) {
+    const j = await resp.json();
+    const text =
+      (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) ||
+      (j.content && j.content[0] && j.content[0].text) || "";
+    if (text) onDelta(text);
+    if (j.error) throw new Error(JSON.stringify(j.error).slice(0, 500));
+    return;
+  }
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 1);
+      if (!line || !line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return;
+      let obj;
+      try { obj = JSON.parse(data); } catch { continue; }
+      if (obj.error) throw new Error(JSON.stringify(obj.error).slice(0, 500));
+      const oa = obj.choices && obj.choices[0] && obj.choices[0].delta && obj.choices[0].delta.content;
+      if (typeof oa === "string" && oa) { onDelta(oa); continue; }
+      if (obj.type === "content_block_delta" && obj.delta && typeof obj.delta.text === "string") {
+        onDelta(obj.delta.text); continue;
+      }
+      if (obj.type === "message" && Array.isArray(obj.content)) {
+        const t = obj.content.map(b => b.text || "").join("");
+        if (t) onDelta(t);
+      }
+    }
+  }
+}
+
+/* ---------- completion ---------- */
+function buildOpenAIBody() {
+  return {
+    model: currentModel(),
+    stream: true,
+    messages: state.messages
+      .filter(m => m.role === "user" || m.role === "assistant")
+      .map(m => ({ role: m.role, content: m.content })),
+  };
+}
+function buildAnthropicBody() {
+  const system = state.messages.filter(m => m.role === "system").map(m => m.content).join("\n\n");
+  const body = {
+    model: currentModel(),
+    stream: true,
+    max_tokens: 8192,
+    messages: state.messages
+      .filter(m => m.role === "user" || m.role === "assistant")
+      .map(m => ({ role: m.role, content: m.content })),
+  };
+  if (system) body.system = system;
+  return body;
+}
+
+async function runCompletion() {
+  const model = currentModel();
+  if (!model) {
+    $("#settings").classList.add("open");
+    banner("info", "ابتدا یک مدل انتخاب کنید (دکمه 🔄 یا شناسه‌ی دستی).");
+    return;
+  }
+  if (!state.token) { $("#settings").classList.add("open"); setStatus("bad", "توکن تنظیم نشده"); return; }
+
+  const assistant = { role: "assistant", content: "", model };
+  state.messages.push(assistant);
+  state.streaming = true;
+  state.abort = new AbortController();
+  renderChat(true);
+  setSendState();
+
+  const isClaude = /claude/i.test(model);
+  const plan = isClaude ? ["anthropic", "openai"] : ["openai"];
+  let lastErr = null;
+
+  for (const ep of plan) {
+    try {
+      const signal = state.abort.signal;
+      if (ep === "anthropic") {
+        const resp = await bfetch("anthropic/v1/messages", { method: "POST", body: buildAnthropicBody(), signal });
+        await readResponse(resp, (t) => { assistant.content += t; renderChat(true); });
+      } else {
+        const resp = await bfetch(openaiPath("chat/completions"), { method: "POST", body: buildOpenAIBody(), signal });
+        await readResponse(resp, (t) => { assistant.content += t; renderChat(true); });
+      }
+      if (!assistant.content) assistant.content = "(پاسخ خالی)";
+      finishAssistant(assistant);
+      return;
+    } catch (e) {
+      if (e.name === "AbortError") {
+        assistant.content = assistant.content || "(متوقف شد)";
+        finishAssistant(assistant);
+        return;
+      }
+      lastErr = e;
+      assistant.content = "";
+      renderChat(true);
+    }
+  }
+  state.messages.pop(); // remove failed assistant
+  state.messages.push({ role: "error", content: "❌ " + (lastErr && lastErr.message || String(lastErr)) });
+  finishAssistant(null);
+}
+
+function finishAssistant(assistant) {
+  state.streaming = false;
+  state.abort = null;
+  setSendState();
+  saveState();
+  renderChat(true);
+}
+
+/* ---------- rendering ---------- */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function renderChat(stick = false) {
+  const chat = $("#chat");
+  const nearBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 120;
+  if (!state.messages.length) {
+    chat.innerHTML = `<div id="empty"><div class="big">🤖</div>
+      <div>یک مدل انتخاب کنید و شروع کنید به چت کردن.</div></div>`;
+    return;
+  }
+  chat.innerHTML = state.messages.map((m, i) => {
+    if (m.role === "error") return `<div class="msg error">${esc(m.content)}</div>`;
+    const who = m.role === "user" ? "شما" : "دستیار";
+    const tags = m.model ? `<span class="tag">${esc(m.model)}</span>` : "";
+    const cursor = (state.streaming && i === state.messages.length - 1 && !m.content)
+      ? `<span class="cursor">&nbsp;</span>` : "";
+    const cursor2 = (state.streaming && i === state.messages.length - 1 && m.content)
+      ? `<span class="cursor">&nbsp;</span>` : "";
+    const copyBtn = (m.role === "assistant" && m.content)
+      ? `<button class="small copy" onclick="copyMsg(${i})">کپی</button>` : "";
+    return `<div class="msg ${m.role}">${copyBtn}
+      <div class="meta">${who} ${tags}</div>${esc(m.content)}${cursor}${cursor2}</div>`;
+  }).join("");
+  if (stick || nearBottom) chat.scrollTop = chat.scrollHeight;
+}
+window.copyMsg = (i) => {
+  const m = state.messages[i];
+  if (m) { navigator.clipboard && navigator.clipboard.writeText(m.content); }
+};
+function setSendState() {
+  const btn = $("#send");
+  btn.textContent = state.streaming ? "⏹ توقف" : "ارسال ▤";
+  btn.classList.toggle("primary", true);
+}
+function autosize() {
+  const ta = $("#input");
+  ta.style.height = "auto";
+  ta.style.height = Math.min(ta.scrollHeight, 180) + "px";
+}
+
+/* ---------- events ---------- */
+async function onSend() {
+  if (state.streaming) { if (state.abort) state.abort.abort(); return; }
+  const text = $("#input").value.trim();
+  if (!text) return;
+  state.messages.push({ role: "user", content: text });
+  $("#input").value = "";
+  autosize();
+  saveState();
+  renderChat(true);
+  await runCompletion();
+}
+
+$("#send").addEventListener("click", onSend);
+$("#input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onSend(); }
+});
+$("#input").addEventListener("input", autosize);
+
+$("#btn-settings").addEventListener("click", () => $("#settings").classList.toggle("open"));
+$("#btn-guide").addEventListener("click", () => $("#guidance").classList.toggle("open"));
+$("#btn-clear").addEventListener("click", () => {
+  state.messages = []; saveState(); renderChat();
+});
+$("#btn-eye").addEventListener("click", () => {
+  const t = $("#token");
+  t.type = t.type === "password" ? "text" : "password";
+});
+$("#btn-models").addEventListener("click", fetchModels);
+
+for (const id of ["token", "region", "host", "mode"]) {
+  $("#" + id).addEventListener("change", () => {
+    state[id] = $("#" + id).value;
+    saveState(); updateChip();
+    if (id === "region" || id === "host" || id === "mode") fetchModels();
+  });
+}
+$("#token").addEventListener("change", () => { state.token = $("#token").value.trim(); saveState(); });
+$("#model").addEventListener("change", () => {
+  state.model = $("#model").value;
+  $("#model-manual").value = "";
+  saveState(); updateChip();
+});
+$("#model-manual").addEventListener("input", updateChip);
+
+/* ---------- init ---------- */
+function init() {
+  loadState();
+  $("#token").value = state.token;
+  $("#region").value = state.region;
+  $("#host").value = state.host;
+  $("#mode").value = state.mode;
+  if (state.model) $("#model-manual").placeholder = state.model;
+  updateChip();
+  renderChat();
+  setSendState();
+  if (state.token) fetchModels();
+  else { setStatus("bad", "توکن تنظیم نشده"); $("#settings").classList.add("open"); }
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+
+# local secrets
+.env
+secrets/
+
+# runtime-generated (contains the bearer token when server.py runs)
+bedrock-chat/config.js
