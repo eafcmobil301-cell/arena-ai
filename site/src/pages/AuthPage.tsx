@@ -350,7 +350,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           </span>
         </div>
         <div className="relative max-w-md space-y-5">
-          <h2 className="text-3xl font-black leading-snug">خرید VPS آمریکا با ۵۰٪ قیمت کمتر و کنترل کامل</h2>
+          <h2 className="text-3xl font-black leading-snug">خرید VPS آمریکا با ۵۰٪ تخفیف و کنترل کامل</h2>
           <ul className="space-y-3 text-sm text-slate-300">
             {[
               'شروع از ۵۱۲ مگابایت تا ۱۶ گیگابایت رم SSD',

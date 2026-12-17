@@ -41,7 +41,7 @@ function abrin_render_seo(string $pathname): array {
     $keywords = (string)($s['seo_keywords'] ?? 'خرید vps, خرید سرور مجازی آمریکا');
     $robots = 'index, follow, max-image-preview:large, max-snippet:-1';
     $ogType = 'website';
-    $h1 = 'خرید VPS آمریکا با ۵۰٪ قیمت کمتر از میانگین رقبای ابری';
+    $h1 = 'خرید VPS آمریکا با ۵۰٪ تخفیف در تعرفه‌های جدید';
     $intro = $description;
     $postHtml = '';
     $extraSchemas = [];
@@ -68,7 +68,7 @@ function abrin_render_seo(string $pathname): array {
         $title = "خرید VPS لینوکس آمریکا (Ubuntu, Debian, AlmaLinux) | {$brand}";
         $h1 = 'خرید VPS لینوکس آمریکا برای توسعه‌دهندگان، سایت و داکر';
     } elseif ($clean === '/pricing') {
-        $title = "تعرفه و قیمت خرید VPS آمریکا (مقایسه با رقبا) | {$brand}";
+        $title = "تعرفه و قیمت خرید VPS آمریکا | {$brand}";
         $h1 = 'تعرفه‌ها و لیست قیمت خرید VPS آمریکا';
     } elseif ($clean === '/faq') {
         $title = "سوالات متداول خرید VPS و احراز هویت | {$brand}";
@@ -112,8 +112,8 @@ function abrin_render_seo(string $pathname): array {
     }
 
     $prices = array_map(static fn(array $p): int => (int)($p['price_toman'] ?? 0), $plans);
-    $minPrice = $prices !== [] ? min($prices) : 1550000;
-    $maxPrice = $prices !== [] ? max($prices) : 22450000;
+    $minPrice = $prices !== [] ? min($prices) : 775000;
+    $maxPrice = $prices !== [] ? max($prices) : 11225000;
 
     $offers = [];
     foreach ($plans as $p) {

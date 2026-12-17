@@ -15,7 +15,7 @@ export function PublicFooter() {
             <BrandLogo dark brandName={brand} />
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
               ارائه‌دهنده تخصصی <strong className="text-slate-200">خرید VPS آمریکا</strong> با زیرساخت ابری پایدار، حافظه SSD،
-              شبکه Dual-stack (IPv4 + IPv6) و سیستم‌عامل‌های لینوکس و ویندوز سرور؛ با ۵۰٪ قیمت کمتر نسبت به میانگین رقبای ابری.
+              شبکه Dual-stack (IPv4 + IPv6) و سیستم‌عامل‌های لینوکس و ویندوز سرور؛ با ۵۰٪ کاهش قیمت در تعرفه‌های جدید و پشتیبانی ۲۴ ساعته.
             </p>
             <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-300">
               <ShieldCheck className="h-4 w-4 shrink-0" />

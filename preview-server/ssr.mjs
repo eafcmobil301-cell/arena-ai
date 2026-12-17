@@ -41,7 +41,7 @@ export function renderSeoPayload(db, pathname) {
   let keywords = s.seo_keywords || 'خرید vps, خرید سرور مجازی آمریکا';
   let robots = 'index, follow, max-image-preview:large, max-snippet:-1';
   let ogType = 'website';
-  let h1 = 'خرید VPS آمریکا با ۵۰٪ قیمت کمتر از میانگین رقبای ابری';
+  let h1 = 'خرید VPS آمریکا با ۵۰٪ تخفیف در تعرفه‌های جدید';
   let intro = description;
   let extraSchemas = [];
   let postHtml = '';
@@ -52,22 +52,22 @@ export function renderSeoPayload(db, pathname) {
     title = `ناحیه کاربری | ${brand}`;
   } else if (cleanPath === '/vps-usa') {
     title = `خرید VPS آمریکا (سرور مجازی US-East) ارزان و پرسرعت | ${brand}`;
-    description = 'خرید سرور مجازی آمریکا با زیرساخت ابری اوهایو، IPv4 و IPv6 اختصاصی، هارد SSD، ترافیک تا ۶ ترابایت و سیستم‌عامل لینوکس و ویندوز با نصف قیمت رقبای ابری.';
+    description = 'خرید سرور مجازی آمریکا با زیرساخت ابری اوهایو، IPv4 و IPv6 اختصاصی، هارد SSD، ترافیک تا ۶ ترابایت و سیستم‌عامل لینوکس و ویندوز با ۵۰٪ تخفیف در تعرفه‌های جدید.';
     h1 = 'خرید VPS آمریکا با آی‌پی اختصاصی ثابت و ترافیک تا ۶ ترابایت';
     intro = description;
   } else if (cleanPath === '/vps-windows') {
     title = `خرید VPS ویندوز آمریکا (Windows Server 2022/2019/2025) | ${brand}`;
-    description = 'خرید سرور مجازی ویندوز آمریکا با دسترسی کامل Administrator و ریموت دسکتاپ (RDP)، مناسب ترید، مرورگر، متاتریدر و نرم‌افزارهای ویندوزی با ۵۰٪ قیمت کمتر.';
+    description = 'خرید سرور مجازی ویندوز آمریکا با دسترسی کامل Administrator و ریموت دسکتاپ (RDP)، مناسب ترید، مرورگر، متاتریدر و نرم‌افزارهای ویندوزی با ۵۰٪ تخفیف روی تعرفه‌های جدید.';
     h1 = 'خرید VPS ویندوز آمریکا با ریموت دسکتاپ پرسرعت (RDP)';
     intro = description;
   } else if (cleanPath === '/vps-linux') {
     title = `خرید VPS لینوکس آمریکا (Ubuntu, Debian, AlmaLinux) | ${brand}`;
-    description = 'خرید سرور مجازی لینوکس آمریکا با دسترسی Root کامل، نصب Ubuntu 24.04، Debian 12، AlmaLinux 9 و Rocky Linux 9 با هارد SSD و نصف قیمت بازار ابری.';
+    description = 'خرید سرور مجازی لینوکس آمریکا با دسترسی Root کامل، نصب Ubuntu 24.04، Debian 12، AlmaLinux 9 و Rocky Linux 9 با هارد SSD و ۵۰٪ کاهش قیمت در تعرفه‌های جدید.';
     h1 = 'خرید VPS لینوکس آمریکا برای توسعه‌دهندگان، سایت و داکر';
     intro = description;
   } else if (cleanPath === '/pricing') {
-    title = `تعرفه و قیمت خرید VPS آمریکا (مقایسه با رقبا) | ${brand}`;
-    description = 'مشاهده لیست کامل قیمت و تعرفه خرید سرور مجازی آمریکا از ۵۱۲ مگابایت تا ۱۶ گیگابایت رم در ابرین — دقیقاً نصف میانگین شرکت‌های ابری به‌روز ایران.';
+    title = `تعرفه و قیمت خرید VPS آمریکا | ${brand}`;
+    description = 'مشاهده لیست کامل قیمت و تعرفه خرید سرور مجازی آمریکا از ۵۱۲ مگابایت تا ۱۶ گیگابایت رم در ابرین با ۵۰٪ کاهش قیمت در تعرفه‌های جدید.';
     h1 = 'تعرفه‌ها و لیست قیمت خرید VPS آمریکا';
     intro = description;
   } else if (cleanPath === '/faq') {
@@ -113,8 +113,8 @@ export function renderSeoPayload(db, pathname) {
     }
   }
 
-  const minPrice = plans.length ? Math.min(...plans.map((p) => p.price_toman)) : 1550000;
-  const maxPrice = plans.length ? Math.max(...plans.map((p) => p.price_toman)) : 22450000;
+  const minPrice = plans.length ? Math.min(...plans.map((p) => p.price_toman)) : 775000;
+  const maxPrice = plans.length ? Math.max(...plans.map((p) => p.price_toman)) : 11225000;
 
   const schemas = [
     {

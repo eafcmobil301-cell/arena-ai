@@ -286,7 +286,7 @@ export function Hero3DStage() {
           >
             <div className="text-[10px] text-slate-400 font-semibold">شروع قیمت ماهیانه</div>
             <div className="text-sm font-black text-emerald-300 tabular-nums mt-0.5">۱,۵۵۰,۰۰۰ تومان</div>
-            <div className="text-[10px] text-cyan-300 font-bold">۵۰٪ ارزان‌تر از بازار</div>
+            <div className="text-[10px] text-cyan-300 font-bold">۵۰٪ تخفیف ویژه</div>
           </div>
 
           <div

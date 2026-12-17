@@ -122,11 +122,85 @@ function abrin_write_data_file(array $data): void {
     @chmod(ABRIN_DATA_FILE, 0640);
 }
 
+function abrin_apply_migrations_inplace(array &$db): bool {
+    if (!isset($db['settings']) || !is_array($db['settings'])) {
+        $db['settings'] = [];
+    }
+    if (($db['settings']['_mig_half_price_v1'] ?? '') === '1') {
+        return false;
+    }
+    // Save safety snapshot before one-time price halving & copy cleanup
+    if (is_file(ABRIN_DATA_FILE)) {
+        $snap = ABRIN_STORAGE . '/abrin-pre-restore-' . gmdate('Ymd-His') . '.json';
+        if (!is_file($snap)) {
+            @copy(ABRIN_DATA_FILE, $snap);
+            @chmod($snap, 0640);
+        }
+    }
+    $oldToNew = [
+        1550000 => 775000,
+        2300000 => 1150000,
+        3800000 => 1900000,
+        6430000 => 3215000,
+        12330000 => 6165000,
+        22450000 => 11225000,
+    ];
+    foreach ($db['vps_plans'] as &$p) {
+        $cur = (int)($p['price_toman'] ?? 0);
+        if (isset($oldToNew[$cur])) {
+            $p['competitor_price_toman'] = $cur;
+            $p['price_toman'] = $oldToNew[$cur];
+        }
+        $note = (string)($p['competitor_note'] ?? '');
+        if ($note !== '' && (str_contains($note, 'پویا') || str_contains($note, 'پارس') || str_contains($note, 'رقبا'))) {
+            $p['competitor_note'] = 'تعرفه قبلی (۵۰٪ کاهش قیمت)';
+        }
+    }
+    unset($p);
+
+    $seed = abrin_default_data();
+    $seedSettings = is_array($seed['settings'] ?? null) ? $seed['settings'] : [];
+    foreach (['tagline', 'seo_description', 'announcement_text'] as $sk) {
+        $val = (string)($db['settings'][$sk] ?? '');
+        if ($val !== '' && (str_contains($val, 'رقبا') || str_contains($val, 'پویا') || str_contains($val, 'پارس'))) {
+            if (isset($seedSettings[$sk])) {
+                $db['settings'][$sk] = (string)$seedSettings[$sk];
+            }
+        }
+    }
+    foreach ($db['faqs'] as &$f) {
+        $q = (string)($f['question'] ?? '');
+        $a = (string)($f['answer'] ?? '');
+        if (str_contains($q, 'رقبا') || str_contains($q, 'پویا') || str_contains($q, 'پارس') || str_contains($a, 'شرکت‌های ابری')) {
+            $f['question'] = 'چرا قیمت خرید VPS در ابرین این‌قدر اقتصادی و مناسب است؟';
+            $f['answer'] = 'ما با بهینه‌سازی هزینه‌های زیرساخت، تمرکز مستقیم روی سرورهای ابری آمریکا و ارائه پلن‌های استاندارد با منابع شفاف (Dual-stack SSD)، تعرفه‌ها را با ۵۰٪ کاهش قیمت و بدون هیچ هزینه پنهانی تنظیم کرده‌ایم تا بیشترین بازدهی را در ازای هر تومان دریافت کنید.';
+        }
+    }
+    unset($f);
+    foreach ($db['blog_posts'] as &$bp) {
+        if ((string)($bp['slug'] ?? '') === 'complete-guide-buy-vps') {
+            $html = (string)($bp['content_html'] ?? '');
+            if (str_contains($html, 'رقبا') || str_contains($html, 'پویا') || str_contains($html, 'پارس')) {
+                $bp['content_html'] = str_replace(
+                    'قیمت‌ها دقیقاً نصف میانگین رقبای ابری به‌روز تنظیم شده‌اند',
+                    'تعرفه‌ها با ۵۰٪ کاهش قیمت و کاملاً شفاف تنظیم شده‌اند',
+                    $html
+                );
+            }
+        }
+    }
+    unset($bp);
+
+    $db['settings']['_mig_half_price_v1'] = '1';
+    return true;
+}
+
 function abrin_read(): array {
     abrin_init_storage();
     if (!is_file(ABRIN_DATA_FILE)) {
-        abrin_tx(static function (array &$db): void {
+        return abrin_tx(static function (array &$db): array {
             // Auto-creates _storage/abrin-data.json on first request
+            return $db;
         });
     }
     $fp = fopen(ABRIN_LOCK_FILE, 'c+');
@@ -135,11 +209,17 @@ function abrin_read(): array {
     }
     try {
         flock($fp, LOCK_SH);
-        return abrin_decode_data_file();
+        $data = abrin_decode_data_file();
     } finally {
         flock($fp, LOCK_UN);
         fclose($fp);
     }
+    if (($data['settings']['_mig_half_price_v1'] ?? '') !== '1') {
+        return abrin_tx(static function (array &$db): array {
+            return $db;
+        });
+    }
+    return $data;
 }
 
 function abrin_tx(callable $fn): mixed {
@@ -153,6 +233,7 @@ function abrin_tx(callable $fn): mixed {
             throw new RuntimeException('Unable to acquire storage lock.');
         }
         $data = abrin_decode_data_file();
+        abrin_apply_migrations_inplace($data);
         $result = $fn($data);
         abrin_write_data_file($data);
         return $result;

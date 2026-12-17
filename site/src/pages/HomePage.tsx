@@ -23,11 +23,11 @@ const OS_STRIP = [
   'Dual-stack IPv4 + IPv6', 'Full Root SSH', 'Remote Desktop RDP', 'US-East SSD Cloud',
 ];
 
-const COMPARE_DATA = [
-  { ram: '2 GB', label: '۲ گیگابایت رم', abrin: 3800000, pouyasazan: 6695000, parsuptime: 8510000, traffic: '۳ TB در ابرین (۱ TB رقبا)' },
-  { ram: '4 GB', label: '۴ گیگابایت رم', abrin: 6430000, pouyasazan: 12095000, parsuptime: 13620000, traffic: '۴ TB در ابرین (۲ TB رقبا)' },
-  { ram: '8 GB', label: '۸ گیگابایت رم', abrin: 12330000, pouyasazan: 23795000, parsuptime: 25530000, traffic: '۵ TB در ابرین (۳ TB رقبا)' },
-  { ram: '16 GB', label: '۱۶ گیگابایت رم', abrin: 22450000, pouyasazan: 45545000, parsuptime: 44250000, traffic: '۶ TB در ابرین (۴ TB رقبا)' },
+const DEFAULT_COMPARE = [
+  { ramMb: 2048, ram: '2 GB', label: '۲ گیگابایت رم', abrin: 1900000, prev: 3800000, market: 7600000, traffic: '۳ TB ترافیک واقعی ماهانه در ابرین' },
+  { ramMb: 4096, ram: '4 GB', label: '۴ گیگابایت رم', abrin: 3215000, prev: 6430000, market: 12860000, traffic: '۴ TB ترافیک واقعی ماهانه در ابرین' },
+  { ramMb: 8192, ram: '8 GB', label: '۸ گیگابایت رم', abrin: 6165000, prev: 12330000, market: 24660000, traffic: '۵ TB ترافیک واقعی ماهانه در ابرین' },
+  { ramMb: 16384, ram: '16 GB', label: '۱۶ گیگابایت رم', abrin: 11225000, prev: 22450000, market: 44900000, traffic: '۶ TB ترافیک واقعی ماهانه در ابرین' },
 ];
 
 const USE_CASES = [
@@ -53,7 +53,7 @@ const USE_CASES = [
     id: 'bots',
     label: 'ربات و اتوماسیون',
     title: 'اجرای مداوم ربات تلگرام، n8n و اسکریپت‌های هوش مصنوعی',
-    desc: 'دسترسی بدون محدودیت از دیتاسنتر آمریکا به APIهای جهانی (تلگرام، OpenAI، گیت‌هاب، وب‌هوک‌ها و سرویس‌های ابری) با کمترین تاخیر و نصف هزینه رقبا.',
+    desc: 'دسترسی بدون محدودیت از دیتاسنتر آمریکا به APIهای جهانی (تلگرام، OpenAI، گیت‌هاب، وب‌هوک‌ها و سرویس‌های ابری) با کمترین تاخیر و اقتصادی‌ترین تعرفه.',
     bullets: ['پینگ بسیار پایین به سرورهای API بین‌المللی', 'شروع فوق‌اقتصادی از ۵۱۲ مگابایت تا ۴ گیگابایت رم', 'مناسب n8n، کرانجاب‌ها، کرالر و ربات‌های تجاری'],
     recPlan: 'ابرین استارت (1 GB RAM)',
     os: 'linux' as const,
@@ -63,14 +63,14 @@ const USE_CASES = [
     label: 'تیم‌ها و سازمان',
     title: 'زیرساخت مقیاس‌پذیر برای تیم‌های مهندسی و دیتابیس',
     desc: 'پلن‌های ۸ و ۱۶ گیگابایت رم با ۱۶۰ تا ۳۲۰ گیگابایت فضای SSD برای سرورهای چندکاربره ویندوز، محیط‌های Staging، GitLab Runner و پایگاه‌داده‌های پرترافیک.',
-    bullets: ['تا ۳۲۰ گیگابایت SSD و ۶ ترابایت ترافیک', 'تا ۲۲ میلیون تومان صرفه‌جویی ماهانه نسبت به رقبا', 'پشتیبانی مستقیم تیکتی برای ارتقا و پیگیری'],
+    bullets: ['تا ۳۲۰ گیگابایت SSD و ۶ ترابایت ترافیک', '۵۰٪ کاهش قیمت در تعرفه‌های جدید ابرین', 'پشتیبانی مستقیم تیکتی برای ارتقا و پیگیری'],
     recPlan: 'ابرین اسکیل / اولترا (8–16 GB)',
     os: 'all' as const,
   },
 ];
 
 export function HomePage() {
-  const { settings, faqs, posts } = useApp();
+  const { settings, plans, faqs, posts } = useApp();
   const { navigate } = useRouter();
   const [compIdx, setCompIdx] = useState(0);
   const [useCaseId, setUseCaseId] = useState('web');
@@ -88,10 +88,15 @@ export function HomePage() {
     }
   }, [settings, brand]);
 
-  const activeComp = COMPARE_DATA[compIdx];
-  const avgComp = Math.round((activeComp.pouyasazan + activeComp.parsuptime) / 2);
-  const maxBar = Math.max(activeComp.pouyasazan, activeComp.parsuptime);
-  const yearlySave = (avgComp - activeComp.abrin) * 12;
+  const compareRows = DEFAULT_COMPARE.map((row) => {
+    const live = plans.find((p) => Number(p.ram_mb) === row.ramMb);
+    const abrin = live ? Number(live.price_toman) : row.abrin;
+    const prev = live && Number(live.competitor_price_toman) > abrin ? Number(live.competitor_price_toman) : row.prev;
+    return { ...row, abrin, prev };
+  });
+  const activeComp = compareRows[compIdx];
+  const maxBar = Math.max(activeComp.market, activeComp.prev, activeComp.abrin);
+  const yearlySave = Math.max(0, activeComp.prev - activeComp.abrin) * 12;
   const activeUseCase = USE_CASES.find((u) => u.id === useCaseId) || USE_CASES[0];
 
   return (
@@ -136,7 +141,7 @@ export function HomePage() {
                 <h1 className="mt-6 text-4xl sm:text-5xl lg:text-[58px] font-black leading-[1.18] tracking-tight text-white">
                   خرید VPS آمریکا
                   <span className="block mt-2 bg-gradient-to-l from-emerald-300 via-emerald-400 to-cyan-300 bg-clip-text text-transparent">
-                    با نصفِ قیمت رقبای ابری
+                    با ۵۰٪ تخفیف در تعرفه‌های جدید
                   </span>
                 </h1>
               </BlurFade>
@@ -175,7 +180,7 @@ export function HomePage() {
                 <div className="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-6 pt-8 border-t border-white/10">
                   <div>
                     <div className="text-2xl sm:text-3xl font-black text-emerald-400 tabular-nums">۵۰٪</div>
-                    <div className="text-xs text-slate-400 mt-1">ارزان‌تر از رقبای ابری</div>
+                    <div className="text-xs text-slate-400 mt-1">کاهش قیمت تعرفه‌ها</div>
                   </div>
                   <div>
                     <div className="text-2xl sm:text-3xl font-black text-white tabular-nums">۶ TB</div>
@@ -282,7 +287,7 @@ export function HomePage() {
                     تمامی سرورها در دیتاسنتر معتبر <strong className="text-white">اوهایو آمریکا (US-East)</strong> با یک آدرس IPv4 اختصاصی و IPv6 هم‌زمان (Dual-stack) تحویل می‌شوند. اتصال پایدار به سرویس‌های هوش مصنوعی، صرافی‌های مجاز، APIها و شبکه‌های جهانی.
                   </p>
                   <ul className="mt-5 space-y-2.5 text-sm text-slate-300">
-                    {['۱ تا ۶ ترابایت ترافیک واقعی ماهانه (تا ۳ برابر رقبا)', 'آی‌پی اختصاصی ثابت و ثبت‌شده در آمریکا', 'پینگ پایدار و آپتایم تضمین‌شده ۹۹.۹۵٪'].map((item) => (
+                    {['۱ تا ۶ ترابایت ترافیک واقعی ماهانه', 'آی‌پی اختصاصی ثابت و ثبت‌شده در آمریکا', 'پینگ پایدار و آپتایم تضمین‌شده ۹۹.۹۵٪'].map((item) => (
                       <li key={item} className="flex items-center gap-2.5">
                         <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0" />
                         <span>{item}</span>
@@ -338,21 +343,21 @@ export function HomePage() {
         {/* PRICING SECTION */}
         <PricingSection />
 
-        {/* LIVE COMPETITOR PRICE COMPARISON */}
+        {/* PRICE TRANSPARENCY COMPARISON (NO COMPETITOR NAMES) */}
         <section id="compare" className="py-20 bg-white border-y border-slate-200/80">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
               <div className="lg:col-span-5">
-                <span className="text-xs font-bold text-emerald-700 tracking-wide">مقایسه واقعی بازار (آذر ۱۴۰۵)</span>
+                <span className="text-xs font-bold text-emerald-700 tracking-wide">تعرفه‌های جدید ابرین (۵۰٪ کاهش قیمت)</span>
                 <h2 className="mt-2 text-2xl sm:text-3xl font-black text-slate-950 leading-snug">
-                  چرا هر ماه دو برابر پول بدهید؟
+                  همان کیفیت و منابع، با نصف قیمت قبلی
                 </h2>
                 <p className="mt-3 text-sm sm:text-[15px] text-slate-600 leading-relaxed">
-                  میزان رم مورد نظرتان را انتخاب کنید تا قیمت ماهانه <strong>{brand}</strong> را کنار دو ارائه‌دهنده ابری به‌روز بازار ایران ببینید. علاوه بر نصف قیمت، ترافیک ماهانه بیشتری هم دریافت می‌کنید.
+                  میزان رم مورد نظرتان را انتخاب کنید تا تعرفه جدید <strong>{brand}</strong> را در مقایسه با قیمت قبلی و میانگین بازار سرور مجازی آمریکا ببینید.
                 </p>
 
                 <div className="mt-6 flex flex-wrap gap-2">
-                  {COMPARE_DATA.map((item, i) => (
+                  {compareRows.map((item, i) => (
                     <button
                       key={item.ram}
                       onClick={() => setCompIdx(i)}
@@ -368,7 +373,7 @@ export function HomePage() {
                 </div>
 
                 <div className="mt-6 rounded-2xl bg-emerald-50 border border-emerald-200/80 p-4">
-                  <div className="text-xs font-semibold text-emerald-800">صرفه‌جویی سالانه شما در پلن {activeComp.label}:</div>
+                  <div className="text-xs font-semibold text-emerald-800">صرفه‌جویی سالانه شما نسبت به تعرفه قبلی ({activeComp.label}):</div>
                   <div className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
                     {formatToman(yearlySave)} تومان
                   </div>
@@ -379,9 +384,9 @@ export function HomePage() {
               <div className="lg:col-span-7">
                 <div className="rounded-3xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-8 space-y-6">
                   {[
-                    { name: `${brand} (پیشنهاد ما)`, price: activeComp.abrin, highlight: true },
-                    { name: 'پویاسازان (سرور ابری آمریکا)', price: activeComp.pouyasazan, highlight: false },
-                    { name: 'پارس‌آپتایم (سرور ابری آمریکا)', price: activeComp.parsuptime, highlight: false },
+                    { name: `${brand} — تعرفه جدید (پیشنهاد ما)`, price: activeComp.abrin, highlight: true },
+                    { name: `${brand} — تعرفه قبلی`, price: activeComp.prev, highlight: false },
+                    { name: 'میانگین رایج بازار (VPS آمریکا)', price: activeComp.market, highlight: false },
                   ].map((row) => {
                     const pct = Math.max(12, Math.round((row.price / maxBar) * 100));
                     return (
@@ -406,7 +411,7 @@ export function HomePage() {
                     );
                   })}
                   <p className="text-[11px] text-slate-500 pt-2 border-t border-slate-200">
-                    * مبالغ بدون مالیات بر ارزش افزوده و بر اساس استعلام عمومی صفحات تعرفه VPS آمریکا در آبان/آذر ۱۴۰۵ است.
+                    * مبالغ بدون هزینه پنهان و بدون هزینه راه‌اندازی، همراه با ترافیک ماهانه بالا و آی‌پی اختصاصی است.
                   </p>
                 </div>
               </div>
@@ -428,7 +433,7 @@ export function HomePage() {
               {[
                 {
                   icon: Zap,
-                  title: 'نصف قیمت واقعی، بدون هزینه پنهان',
+                  title: 'قیمت منصفانه، بدون هزینه پنهان',
                   desc: 'هزینه راه‌اندازی صفر است و همان عددی که در کارت تعرفه می‌بینید دقیقاً از کیف پولتان کسر می‌شود. همچنین تا ۶ ترابایت ترافیک ماهانه رایگان روی پلن‌ها دارید.',
                 },
                 {
@@ -718,7 +723,7 @@ export function HomePage() {
           </div>
           <div className="absolute inset-0 bg-gradient-to-l from-emerald-500/15 via-transparent to-cyan-500/10 pointer-events-none" />
           <ScrollRise3D distance={60} tilt={10} className="relative max-w-4xl mx-auto px-4 sm:px-6 text-center">
-            <h2 className="text-3xl sm:text-4xl font-black tracking-tight">آماده خرید VPS آمریکا با نصف قیمت هستید؟</h2>
+            <h2 className="text-3xl sm:text-4xl font-black tracking-tight">آماده خرید VPS آمریکا با ۵۰٪ تخفیف هستید؟</h2>
             <p className="mt-4 text-slate-300 max-w-xl mx-auto leading-relaxed">
               همین الان در کمتر از ۳۰ ثانیه با حساب گوگل ثبت‌نام کنید، احراز هویت را انجام دهید و سرور ابری خود را با ویندوز یا لینوکس سفارش دهید.
             </p>

@@ -245,7 +245,7 @@ function saveDemoPng(id, bgHex, label) {
 
     db.prepare(
       `INSERT INTO wallet_deposits (user_id, amount_toman, card_number_snapshot, tracking_code, receipt_file_id, status, paid_at, created_at)
-       VALUES (?, 3800000, '6037-9975-0000-0000', '774129', ?, 'pending', datetime('now', '-2 hours'), datetime('now', '-2 hours'))`
+       VALUES (?, 1900000, '6037-9975-0000-0000', '774129', ?, 'pending', datetime('now', '-2 hours'), datetime('now', '-2 hours'))`
     ).run(u2, rec2);
 
     const corePlan = db.prepare("SELECT * FROM vps_plans WHERE slug='abrin-core-2'").get();
@@ -253,7 +253,7 @@ function saveDemoPng(id, bgHex, label) {
     if (corePlan && ubuntu) {
       db.prepare(
         `INSERT INTO vps_orders (order_code, user_id, plan_id, plan_name_snapshot, ram_mb, vcpu, ssd_gb, transfer_tb, os_id, os_name_snapshot, os_family, billing_months, hostname, amount_toman, status, ip_address, ipv6_address, username, server_password, expires_at, created_at)
-         VALUES ('ABR-482190', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'app.sample.site', 3800000, 'active', '3.142.208.19', '2600:1f16:8a2::4f1', 'ubuntu', 'Sample#Pass92!', datetime('now', '+27 days'), datetime('now', '-3 days'))`
+         VALUES ('ABR-482190', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'app.sample.site', 1900000, 'active', '3.142.208.19', '2600:1f16:8a2::4f1', 'ubuntu', 'Sample#Pass92!', datetime('now', '+27 days'), datetime('now', '-3 days'))`
       ).run(u1, corePlan.id, corePlan.name, corePlan.ram_mb, corePlan.vcpu, corePlan.ssd_gb, corePlan.transfer_tb, ubuntu.id, ubuntu.name, ubuntu.family);
 
       db.prepare(
@@ -262,7 +262,7 @@ function saveDemoPng(id, bgHex, label) {
       ).run(u1);
       db.prepare(
         `INSERT INTO wallet_transactions (user_id, type, amount_toman, balance_after, reference_type, reference_id, description, created_at)
-         VALUES (?, 'purchase', -3800000, 5200000, 'order', 'ABR-482190', 'خرید ابرین کر — 1 ماهه', datetime('now', '-3 days'))`
+         VALUES (?, 'purchase', -1900000, 5200000, 'order', 'ABR-482190', 'خرید ابرین کر — 1 ماهه', datetime('now', '-3 days'))`
       ).run(u1);
     }
 
@@ -1452,6 +1452,21 @@ app.get('/unlimited313-cpanel-deploy.zip', (_req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'no-store');
   res.download(zipPath, 'unlimited313-cpanel-deploy.zip');
+});
+
+app.get('/abrin-instagram-logo.png', (_req, res) => {
+  const p = path.join(ROOT, 'assets', 'abrin-instagram-logo.png');
+  if (!fs.existsSync(p)) return res.status(404).end();
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Disposition', 'inline; filename="abrin-instagram-logo.png"');
+  res.sendFile(p);
+});
+app.get('/abrin-logo-transparent.png', (_req, res) => {
+  const p = path.join(ROOT, 'assets', 'abrin-logo-transparent.png');
+  if (!fs.existsSync(p)) return res.status(404).end();
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Disposition', 'inline; filename="abrin-logo-transparent.png"');
+  res.sendFile(p);
 });
 
 // Register backup/restore routes before parameterized /export/:entity, then extended admin routes

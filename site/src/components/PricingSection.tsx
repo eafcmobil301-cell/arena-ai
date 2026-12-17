@@ -12,7 +12,7 @@ type OsFilter = 'all' | 'linux' | 'windows';
 export function PricingSection({
   initialOs = 'all',
   title = 'تعرفه‌های شفاف خرید VPS آمریکا',
-  subtitle = 'دقیقاً نصف میانگین شرکت‌های ابری به‌روز بازار ایران — همراه با ترافیک بالا و آی‌پی اختصاصی Dual-stack.',
+  subtitle = 'تعرفه‌های جدید با ۵۰٪ کاهش قیمت نسبت به قبل — همراه با ترافیک بالا و آی‌پی اختصاصی Dual-stack.',
   onSelectPlan,
 }: {
   initialOs?: OsFilter;
@@ -58,7 +58,7 @@ export function PricingSection({
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="max-w-2xl mx-auto text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1 text-xs font-bold text-emerald-800 mb-4">
-            ۵۰٪ ارزان‌تر از میانگین رقبای ابری
+            ۵۰٪ تخفیف روی همه پلن‌ها
           </span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-950 tracking-tight leading-tight">{title}</h2>
           <p className="mt-3 text-slate-600 text-[15px] sm:text-base leading-relaxed">{subtitle}</p>
@@ -167,7 +167,7 @@ export function PricingSection({
                         </span>
                         {savePct > 0 && (
                           <span className="rounded-md bg-emerald-500/15 text-emerald-500 px-1.5 py-0.5 text-[11px] font-bold tabular-nums">
-                            {toFa(savePct)}٪ ارزان‌تر
+                            {toFa(savePct)}٪ تخفیف
                           </span>
                         )}
                       </div>
@@ -265,7 +265,7 @@ export function PricingSection({
         <div className="mt-8 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-xs text-slate-600 flex items-start gap-2.5 max-w-4xl mx-auto">
           <Info className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            <strong>شفافیت قیمت‌گذاری:</strong> قیمت مرجع خط‌خورده برای پلن‌های ۲ تا ۱۶ گیگابایت رم بر اساس میانگین لیست قیمت منتشرشده رقبای ابری به‌روز بازار ایران (پویاسازان و پارس‌آپتایم در آبان/آذر ۱۴۰۵) محاسبه شده و پلن‌های ۵۱۲ مگابایت و ۱ گیگابایت به‌صورت متناسب با همان رده برآورد شده‌اند. برای استفاده روان از ویندوز سرور (RDP)، پلن‌های ۲ گیگابایت رم به بالا پیشنهاد می‌شود.
+            <strong>شفافیت قیمت‌گذاری:</strong> قیمت خط‌خورده در بالای هر پلن، تعرفه قبلی ابرین است که اکنون با ۵۰٪ کاهش قیمت عرضه می‌شود. هزینه راه‌اندازی صفر است و تمام مبالغ بدون هزینه پنهان هستند. برای استفاده روان از ویندوز سرور (RDP)، پلن‌های ۲ گیگابایت رم به بالا پیشنهاد می‌شود.
           </p>
         </div>
       </div>

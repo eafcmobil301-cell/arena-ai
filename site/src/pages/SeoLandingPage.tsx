@@ -27,9 +27,9 @@ export function SeoLandingPage({ mode, slug }: { mode: 'pricing' | 'vps-usa' | '
 
   useEffect(() => {
     const map: Record<string, { title: string; desc: string; path: string }> = {
-      pricing: { title: `تعرفه و قیمت خرید VPS آمریکا | ${brand}`, desc: 'لیست کامل قیمت خرید سرور مجازی آمریکا از ۵۱۲ مگابایت تا ۱۶ گیگابایت رم با ۵۰٪ قیمت کمتر.', path: '/pricing' },
+      pricing: { title: `تعرفه و قیمت خرید VPS آمریکا | ${brand}`, desc: 'لیست کامل قیمت خرید سرور مجازی آمریکا از ۵۱۲ مگابایت تا ۱۶ گیگابایت رم با ۵۰٪ کاهش قیمت در تعرفه‌های جدید.', path: '/pricing' },
       'vps-usa': { title: `خرید VPS آمریکا (US-East) ارزان و پرسرعت | ${brand}`, desc: 'سرور مجازی آمریکا با SSD، ترافیک تا ۶ ترابایت و Dual-stack IPv4/IPv6.', path: '/vps-usa' },
-      'vps-windows': { title: `خرید VPS ویندوز آمریکا (Windows Server 2022/2019/2025) | ${brand}`, desc: 'سرور مجازی ویندوز آمریکا با ریموت دسکتاپ RDP و نصف قیمت رقبا.', path: '/vps-windows' },
+      'vps-windows': { title: `خرید VPS ویندوز آمریکا (Windows Server 2022/2019/2025) | ${brand}`, desc: 'سرور مجازی ویندوز آمریکا با ریموت دسکتاپ RDP و ۵۰٪ کاهش قیمت در تعرفه‌های جدید.', path: '/vps-windows' },
       'vps-linux': { title: `خرید VPS لینوکس آمریکا (Ubuntu, Debian, AlmaLinux) | ${brand}`, desc: 'سرور مجازی لینوکس آمریکا با دسترسی Root کامل و هارد SSD.', path: '/vps-linux' },
       faq: { title: `سوالات متداول خرید VPS | ${brand}`, desc: 'پاسخ کامل سوالات درباره خرید VPS، احراز هویت و شارژ کیف پول.', path: '/faq' },
       blog: { title: `مجله و راهنمای خرید VPS | ${brand}`, desc: 'مقالات تخصصی درباره سرور مجازی، ویندوز و لینوکس.', path: '/blog' },
@@ -62,13 +62,13 @@ export function SeoLandingPage({ mode, slug }: { mode: 'pricing' | 'vps-usa' | '
                 </h1>
                 <p className="mt-4 text-slate-300 max-w-2xl mx-auto leading-relaxed">
                   {mode === 'vps-windows'
-                    ? 'مناسب ترید، متاتریدر، مرورگر دسکتاپ و نرم‌افزارهای ویندوزی با دسترسی کامل Administrator و نصف قیمت رقبای ابری.'
+                    ? 'مناسب ترید، متاتریدر، مرورگر دسکتاپ و نرم‌افزارهای ویندوزی با دسترسی کامل Administrator و ۵۰٪ تخفیف روی تعرفه‌های جدید.'
                     : mode === 'vps-linux'
                     ? 'ایده‌آل برای توسعه‌دهندگان، میزبانی سایت، داکر، Node.js، Python و ربات‌ها با اتصال SSH سریع و ترافیک تا ۶ ترابایت.'
                     : 'زیرساخت ابری آمریکا با حافظه SSD، ۲ تا ۴ هسته پردازنده، IPv4 و IPv6 ثابت و پشتیبانی از هر دو سیستم‌عامل لینوکس و ویندوز.'}
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-slate-300">
-                  {['۵۰٪ ارزان‌تر از رقبای ابری', 'آی‌پی تمیز با احراز هویت', 'ترافیک تا ۶ ترابایت', 'پشتیبانی تیکتی ۲۴ ساعته'].map((b) => (
+                  {['۵۰٪ تخفیف تعرفه‌های جدید', 'آی‌پی تمیز با احراز هویت', 'ترافیک تا ۶ ترابایت', 'پشتیبانی تیکتی ۲۴ ساعته'].map((b) => (
                     <span key={b} className="inline-flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4 text-emerald-400" /> {b}
                     </span>
@@ -151,7 +151,7 @@ export function SeoLandingPage({ mode, slug }: { mode: 'pricing' | 'vps-usa' | '
                 <p className="mt-4 text-slate-600 text-base leading-relaxed pb-6 border-b border-slate-100">{post.excerpt}</p>
                 <div className="seo-prose mt-6" dangerouslySetInnerHTML={{ __html: post.content_html || '' }} />
                 <div className="mt-10 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <span className="text-sm font-bold text-slate-800">آماده خرید VPS آمریکا با ۵۰٪ قیمت کمتر هستید؟</span>
+                  <span className="text-sm font-bold text-slate-800">آماده خرید VPS آمریکا با ۵۰٪ تخفیف هستید؟</span>
                   <Link to="/pricing" className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-5 py-2.5 text-sm font-extrabold">
                     مشاهده تعرفه‌ها
                   </Link>

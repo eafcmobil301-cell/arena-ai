@@ -14,7 +14,7 @@ interface WalletData {
   transactions: Array<{ id: number; type: string; amount_toman: number; balance_after: number; description: string; created_at: string }>;
 }
 
-const QUICK_AMOUNTS = [1550000, 2300000, 3800000, 6430000, 12330000];
+const QUICK_AMOUNTS = [775000, 1150000, 1900000, 3215000, 6165000];
 
 export function WalletPage() {
   const { refreshAuth } = useApp();
@@ -104,7 +104,7 @@ export function WalletPage() {
                     inputMode="numeric"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder="مثلاً 3800000"
+                    placeholder="مثلاً 1900000"
                     className="w-full rounded-2xl border-2 border-slate-200 focus:border-emerald-500 outline-none px-4 py-3.5 text-lg font-black tabular-nums ltr text-left"
                   />
                   {numericAmount > 0 && (

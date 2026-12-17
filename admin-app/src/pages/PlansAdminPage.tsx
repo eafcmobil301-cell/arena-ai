@@ -146,7 +146,7 @@ export function PlansAdminPage({ notify }: { notify: (t: string, ok?: boolean) =
               <th className="px-4 py-3 font-bold">پلن</th>
               <th className="px-4 py-3 font-bold">مشخصات</th>
               <th className="px-4 py-3 font-bold">قیمت ما (تومان)</th>
-              <th className="px-4 py-3 font-bold">مرجع رقیب</th>
+              <th className="px-4 py-3 font-bold">قیمت قبل از تخفیف</th>
               <th className="px-4 py-3 font-bold">ویندوز</th>
               <th className="px-4 py-3 font-bold">وضعیت</th>
               <th className="px-4 py-3 font-bold">عملیات</th>
@@ -220,7 +220,7 @@ export function PlansAdminPage({ notify }: { notify: (t: string, ok?: boolean) =
               <div><label className="font-bold block mb-1">فضای SSD (GB)</label><input type="number" value={editPlan.ssd_gb} onChange={(e) => setEditPlan({ ...editPlan, ssd_gb: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 ltr" /></div>
               <div><label className="font-bold block mb-1">ترافیک (TB)</label><input type="number" value={editPlan.transfer_tb} onChange={(e) => setEditPlan({ ...editPlan, transfer_tb: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 ltr" /></div>
               <div><label className="font-bold block mb-1">قیمت ماهانه ما (تومان)</label><input type="number" value={editPlan.price_toman} onChange={(e) => setEditPlan({ ...editPlan, price_toman: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 ltr" /></div>
-              <div><label className="font-bold block mb-1">قیمت مرجع رقیب (تومان)</label><input type="number" value={editPlan.competitor_price_toman} onChange={(e) => setEditPlan({ ...editPlan, competitor_price_toman: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 ltr" /></div>
+              <div><label className="font-bold block mb-1">قیمت قبل از تخفیف (تومان)</label><input type="number" value={editPlan.competitor_price_toman} onChange={(e) => setEditPlan({ ...editPlan, competitor_price_toman: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 ltr" /></div>
               <div><label className="font-bold block mb-1">مازاد ویندوز (تومان/ماه)</label><input type="number" value={editPlan.windows_extra_toman} onChange={(e) => setEditPlan({ ...editPlan, windows_extra_toman: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 ltr" /></div>
               <div><label className="font-bold block mb-1">ترتیب نمایش</label><input type="number" value={editPlan.sort_order} onChange={(e) => setEditPlan({ ...editPlan, sort_order: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 ltr" /></div>
               <div className="col-span-2"><label className="font-bold block mb-1">لوکیشن</label><input value={editPlan.location} onChange={(e) => setEditPlan({ ...editPlan, location: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" /></div>
