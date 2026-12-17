@@ -1,0 +1,6 @@
+# خروجی‌های تولیدشده
+reports/
+uploads/
+*.pyc
+__pycache__/
+.venv/
