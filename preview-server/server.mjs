@@ -1469,6 +1469,52 @@ app.get('/abrin-logo-transparent.png', (_req, res) => {
   res.sendFile(p);
 });
 
+// --- Preview-only Instagram Reels #1 Motion-Graphics Studio & Video Exporter ---
+app.get('/reel-01', (_req, res) => {
+  const p = path.join(ROOT, 'assets', 'reel-01-motion.html');
+  if (!fs.existsSync(p)) return res.status(404).end();
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(p);
+});
+app.get('/reel-assets/audio/s:num.mp3', (req, res) => {
+  const n = String(req.params.num || '');
+  if (!/^[1-6]$/.test(n)) return res.status(400).end();
+  const p = path.join(ROOT, 'assets', `reel-01-s${n}.mp3`);
+  if (!fs.existsSync(p)) return res.status(404).end();
+  res.setHeader('Content-Type', 'audio/mpeg');
+  res.sendFile(p);
+});
+app.get('/reel-assets/img/:file', (req, res) => {
+  const map = {
+    'logo.svg': path.join(ROOT, 'site', 'public', 'logo-abrin.svg'),
+    '3d-shield-core.webp': path.join(ROOT, 'site', 'public', '3d-shield-core.webp'),
+    '3d-globe-network.webp': path.join(ROOT, 'site', 'public', '3d-globe-network.webp'),
+    '3d-server-cube.webp': path.join(ROOT, 'site', 'public', '3d-server-cube.webp'),
+  };
+  const p = map[req.params.file];
+  if (!p || !fs.existsSync(p)) return res.status(404).end();
+  res.sendFile(p);
+});
+app.get('/reel-assets/fonts/:file', (req, res) => {
+  const map = {
+    'ar-400.woff2': 'vazirmatn-arabic-400-normal.woff2',
+    'ar-600.woff2': 'vazirmatn-arabic-600-normal.woff2',
+    'ar-700.woff2': 'vazirmatn-arabic-700-normal.woff2',
+    'ar-800.woff2': 'vazirmatn-arabic-800-normal.woff2',
+    'ar-900.woff2': 'vazirmatn-arabic-900-normal.woff2',
+    'la-700.woff2': 'vazirmatn-latin-700-normal.woff2',
+    'la-900.woff2': 'vazirmatn-latin-900-normal.woff2',
+  };
+  const fname = map[req.params.file];
+  if (!fname) return res.status(404).end();
+  const p = path.join(ROOT, 'site', 'node_modules', '@fontsource', 'vazirmatn', 'files', fname);
+  if (!fs.existsSync(p)) return res.status(404).end();
+  res.setHeader('Content-Type', 'font/woff2');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(p);
+});
+
 // Register backup/restore routes before parameterized /export/:entity, then extended admin routes
 registerBackupRoutes(app, { db, requireAdmin, getAdminPermissions, getSettingsMap, logAudit, STORAGE_DIR: DATA_DIR, DATA_FILE: DB_PATH });
 registerExtraRoutes(app, { db, requireUser, requireAdmin, inTransaction, hashPassword, logAudit, getSettingsMap, STORAGE_DIR: DATA_DIR, DATA_FILE: DB_PATH });
