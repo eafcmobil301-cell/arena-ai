@@ -11,6 +11,7 @@ import { Marquee } from '../components/magicui/marquee';
 import { MagicCard } from '../components/magicui/magic-card';
 import { DotPattern } from '../components/magicui/dot-pattern';
 import { BlurFade } from '../components/magicui/blur-fade';
+import { Hero3DStage, ScrollFloatImage3D, ScrollRise3D, Tilt3DCard } from '../components/Scroll3D';
 import { Link, useRouter } from '../lib/router';
 import { useApp } from '../lib/auth';
 import { formatToman, toFa } from '../lib/format';
@@ -98,25 +99,34 @@ export function HomePage() {
       <PublicHeader darkHero />
 
       <main className="flex-1">
-        {/* HERO SECTION */}
+        {/* HERO SECTION — 3D Obsidian Flagship */}
         <section className="relative bg-[#070B12] text-white overflow-hidden">
-          <div className="absolute inset-0 bg-arch-grid opacity-80 pointer-events-none" />
-          {/* Full-bleed bespoke hero image positioned left for RTL balance */}
+          <div className="absolute inset-0 bg-arch-grid opacity-55 pointer-events-none" />
+          {/* Animated 3D Perspective Grid Floor */}
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] overflow-hidden">
+            <div className="hero-grid-3d w-full h-full" />
+          </div>
+          {/* Fast WebP backdrop + rich ambient gradients */}
           <div className="absolute inset-0 pointer-events-none">
             <img
-              src="/hero-datacenter.png"
+              src="/hero-datacenter.webp"
               alt="زیرساخت سرور مجازی و دیتاسنتر ابری آمریکا در ابرین"
-              className="w-full h-full object-cover object-left opacity-70 lg:opacity-85"
+              className="w-full h-full object-cover object-left opacity-35 lg:opacity-45"
               fetchPriority="high"
             />
-            <div className="absolute inset-0 bg-gradient-to-l from-[#070B12] via-[#070B12]/88 lg:via-[#070B12]/72 to-[#070B12]/25" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#070B12] via-transparent to-[#070B12]/40" />
+            <div className="absolute inset-0 bg-gradient-to-l from-[#070B12] via-[#070B12]/82 to-[#070B12]/55" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#070B12] via-transparent to-[#070B12]/60" />
+            <div
+              className="absolute -top-32 left-1/4 w-[620px] h-[420px] rounded-full blur-3xl opacity-30"
+              style={{ background: 'radial-gradient(circle, rgba(16,185,129,0.55), rgba(6,182,212,0.22) 55%, transparent 75%)' }}
+            />
           </div>
 
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-16 pb-20 sm:pt-24 sm:pb-28 lg:pt-28 lg:pb-32">
-            <div className="max-w-2xl">
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-18 sm:pb-24 lg:pt-22 lg:pb-28">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
+              <div className="lg:col-span-7">
               <BlurFade delay={0.05}>
-                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 backdrop-blur-sm">
+                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 backdrop-blur-md shadow-[0_0_25px_rgba(16,185,129,0.2)]">
                   <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                   زیرساخت ابری آمریکا (US-East) • Dual-stack SSD
                 </div>
@@ -181,11 +191,17 @@ export function HomePage() {
                   </div>
                 </div>
               </BlurFade>
+              </div>
+
+              {/* Interactive Scroll-Rising 3D Centerpiece */}
+              <div className="lg:col-span-5">
+                <Hero3DStage />
+              </div>
             </div>
           </div>
 
           {/* Subtle clean OS marquee ticker */}
-          <div className="relative border-t border-white/10 bg-[#05080E]/80 py-3.5" dir="ltr">
+          <div className="relative border-t border-white/10 bg-[#05080E]/85 py-3.5" dir="ltr">
             <Marquee pauseOnHover className="[--duration:34s] [--gap:2.5rem]">
               {OS_STRIP.map((item) => (
                 <span key={item} className="inline-flex items-center gap-2 text-xs font-medium tracking-wide text-slate-400">
@@ -195,6 +211,128 @@ export function HomePage() {
               ))}
             </Marquee>
           </div>
+        </section>
+
+        {/* 3D SCROLL-RISE SHOWCASE BAND */}
+        <section className="relative bg-[#070B12] text-white py-20 sm:py-28 overflow-hidden border-t border-white/5">
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-arch-grid opacity-30" />
+          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 space-y-24 sm:space-y-32">
+            <ScrollRise3D distance={60} tilt={10} className="text-center max-w-2xl mx-auto">
+              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-bold text-emerald-300">
+                معماری نسل جدید {brand}
+              </span>
+              <h2 className="mt-4 text-3xl sm:text-4xl font-black tracking-tight leading-snug">
+                زیرساختی که همگام با رشد شما
+                <span className="bg-gradient-to-l from-emerald-300 to-cyan-300 bg-clip-text text-transparent"> اوج می‌گیرد</span>
+              </h2>
+              <p className="mt-3 text-sm sm:text-base text-slate-400 leading-relaxed">
+                هر لایه از سرورهای مجازی اَبرین با تمرکز روی سرعت واقعی، پایداری شبکه آمریکا و امنیت آی‌پی طراحی شده است.
+              </p>
+            </ScrollRise3D>
+
+            {/* Chapter 1: 3D Server Cube */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              <div className="lg:col-span-6 order-2 lg:order-1">
+                <ScrollRise3D distance={75} tilt={12}>
+                  <div className="text-xs font-extrabold text-emerald-400 tracking-wider ltr text-right">۰۱ / COMPUTE &amp; NVME SSD</div>
+                  <h3 className="mt-3 text-2xl sm:text-3xl font-black leading-snug">
+                    قدرت پردازش واقعی و دیسک SSD فوق‌سریع
+                  </h3>
+                  <p className="mt-4 text-sm sm:text-[15px] text-slate-300 leading-[1.95]">
+                    حتی روی اقتصادی‌ترین پلن ۵۱۲ مگابایتی، <strong className="text-white">۲ هسته پردازنده vCPU</strong> دریافت می‌کنید.
+                    از اجرای وب‌سایت و بات‌های تلگرام گرفته تا ترید، ریموت دسکتاپ ویندوز و داکر — بدون افت سرعت و افت منابع.
+                  </p>
+                  <div className="mt-6 grid grid-cols-3 gap-3">
+                    {[['تا ۱۶ GB', 'حافظه رم'], ['۲ تا ۴', 'هسته vCPU'], ['تا ۳۲۰ GB', 'فضای SSD']].map(([v, l]) => (
+                      <div key={l} className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 text-center backdrop-blur-sm">
+                        <div className="text-base sm:text-lg font-black text-emerald-300 tabular-nums">{v}</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">{l}</div>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollRise3D>
+              </div>
+              <div className="lg:col-span-6 order-1 lg:order-2">
+                <ScrollFloatImage3D
+                  src="/3d-server-cube.webp"
+                  alt="مکعب سخت‌افزاری سرور ابری سه‌بعدی"
+                  glowColor="rgba(16, 185, 129, 0.42)"
+                  direction="left"
+                />
+              </div>
+            </div>
+
+            {/* Chapter 2: 3D Globe Network */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              <div className="lg:col-span-6">
+                <ScrollFloatImage3D
+                  src="/3d-globe-network.webp"
+                  alt="شبکه جهانی دیتاسنتر آمریکای شرقی سه‌بعدی"
+                  glowColor="rgba(6, 182, 212, 0.42)"
+                  direction="right"
+                />
+              </div>
+              <div className="lg:col-span-6">
+                <ScrollRise3D distance={75} tilt={12}>
+                  <div className="text-xs font-extrabold text-cyan-300 tracking-wider ltr text-right">۰۲ / US-EAST GLOBAL NETWORK</div>
+                  <h3 className="mt-3 text-2xl sm:text-3xl font-black leading-snug">
+                    لوکیشن آمریکا با تا ۶ ترابایت ترافیک ماهانه
+                  </h3>
+                  <p className="mt-4 text-sm sm:text-[15px] text-slate-300 leading-[1.95]">
+                    تمامی سرورها در دیتاسنتر معتبر <strong className="text-white">اوهایو آمریکا (US-East)</strong> با یک آدرس IPv4 اختصاصی و IPv6 هم‌زمان (Dual-stack) تحویل می‌شوند. اتصال پایدار به سرویس‌های هوش مصنوعی، صرافی‌های مجاز، APIها و شبکه‌های جهانی.
+                  </p>
+                  <ul className="mt-5 space-y-2.5 text-sm text-slate-300">
+                    {['۱ تا ۶ ترابایت ترافیک واقعی ماهانه (تا ۳ برابر رقبا)', 'آی‌پی اختصاصی ثابت و ثبت‌شده در آمریکا', 'پینگ پایدار و آپتایم تضمین‌شده ۹۹.۹۵٪'].map((item) => (
+                      <li key={item} className="flex items-center gap-2.5">
+                        <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollRise3D>
+              </div>
+            </div>
+
+            {/* Chapter 3: 3D Shield Core */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              <div className="lg:col-span-6 order-2 lg:order-1">
+                <ScrollRise3D distance={75} tilt={12}>
+                  <div className="text-xs font-extrabold text-emerald-400 tracking-wider ltr text-right">۰۳ / CLEAN IP &amp; VERIFIED SECURITY</div>
+                  <h3 className="mt-3 text-2xl sm:text-3xl font-black leading-snug">
+                    امنیت واقعی و آی‌پی تمیز دور از لیست سیاه
+                  </h3>
+                  <p className="mt-4 text-sm sm:text-[15px] text-slate-300 leading-[1.95]">
+                    با احراز هویت سریع و یک‌باره در پنل کاربری، رنج آی‌پی‌های {brand} از اسپمرها و فعالیت‌های مخرب محافظت می‌شود. دسترسی کامل Root/Administrator، رمزنگاری نشست‌ها و مدارک هویتی محرمانه در فضای ایزوله نگهداری می‌شوند.
+                  </p>
+                  <div className="mt-6 flex flex-wrap gap-3">
+                    <Link
+                      to="/register"
+                      className="inline-flex items-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-5 py-3 text-sm font-extrabold transition-colors"
+                    >
+                      شروع احراز هویت و خرید
+                      <ArrowLeft className="h-4 w-4" />
+                    </Link>
+                    <a
+                      href="#pricing"
+                      className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-white px-5 py-3 text-sm font-bold transition-colors"
+                    >
+                      مقایسه پلن‌ها
+                    </a>
+                  </div>
+                </ScrollRise3D>
+              </div>
+              <div className="lg:col-span-6 order-1 lg:order-2">
+                <ScrollFloatImage3D
+                  src="/3d-shield-core.webp"
+                  alt="سپر امنیتی و احراز هویت سه‌بعدی"
+                  glowColor="rgba(52, 211, 153, 0.38)"
+                  direction="left"
+                />
+              </div>
+            </div>
+          </div>
+          {/* Smooth gradient transition into porcelain light pricing */}
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#F7F9FC] to-transparent" />
         </section>
 
         {/* PRICING SECTION */}
@@ -318,23 +456,26 @@ export function HomePage() {
                   title: 'پرداخت ریالی و پشتیبانی تیکتی',
                   desc: 'بدون دردسر دلار و پی‌پال، کیف پولتان را کارت‌به‌کارت شارژ کنید، وضعیت رسید و سفارش را زنده ببینید و هر زمان نیاز بود با پشتیبانی در ارتباط باشید.',
                 },
-              ].map((feat) => {
+              ].map((feat, i) => {
                 const Icon = feat.icon;
                 return (
-                  <MagicCard
-                    key={feat.title}
-                    className="rounded-3xl border border-slate-200/90 bg-white p-7"
-                    gradientColor="#10B981"
-                    gradientOpacity={0.08}
-                    gradientFrom="#10B981"
-                    gradientTo="#06B6D4"
-                  >
-                    <div className="h-11 w-11 rounded-2xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center mb-5">
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <h3 className="text-lg font-extrabold text-slate-950">{feat.title}</h3>
-                    <p className="mt-2.5 text-sm text-slate-600 leading-[1.85]">{feat.desc}</p>
-                  </MagicCard>
+                  <ScrollRise3D key={feat.title} delay={i % 3} distance={65} tilt={12} className="h-full">
+                    <Tilt3DCard maxTilt={6} className="h-full rounded-3xl">
+                      <MagicCard
+                        className="h-full rounded-3xl border border-slate-200/90 bg-white p-7"
+                        gradientColor="#10B981"
+                        gradientOpacity={0.08}
+                        gradientFrom="#10B981"
+                        gradientTo="#06B6D4"
+                      >
+                        <div className="h-11 w-11 rounded-2xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center mb-5">
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <h3 className="text-lg font-extrabold text-slate-950">{feat.title}</h3>
+                        <p className="mt-2.5 text-sm text-slate-600 leading-[1.85]">{feat.desc}</p>
+                      </MagicCard>
+                    </Tilt3DCard>
+                  </ScrollRise3D>
                 );
               })}
             </div>
@@ -571,9 +712,12 @@ export function HomePage() {
         </section>
 
         {/* FINAL CTA */}
-        <section className="py-20 bg-[#070B12] text-white relative overflow-hidden">
+        <section className="py-24 bg-[#070B12] text-white relative overflow-hidden">
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[70%] overflow-hidden opacity-60">
+            <div className="hero-grid-3d w-full h-full" />
+          </div>
           <div className="absolute inset-0 bg-gradient-to-l from-emerald-500/15 via-transparent to-cyan-500/10 pointer-events-none" />
-          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 text-center">
+          <ScrollRise3D distance={60} tilt={10} className="relative max-w-4xl mx-auto px-4 sm:px-6 text-center">
             <h2 className="text-3xl sm:text-4xl font-black tracking-tight">آماده خرید VPS آمریکا با نصف قیمت هستید؟</h2>
             <p className="mt-4 text-slate-300 max-w-xl mx-auto leading-relaxed">
               همین الان در کمتر از ۳۰ ثانیه با حساب گوگل ثبت‌نام کنید، احراز هویت را انجام دهید و سرور ابری خود را با ویندوز یا لینوکس سفارش دهید.
@@ -591,7 +735,7 @@ export function HomePage() {
                 </span>
               </ShimmerButton>
             </div>
-          </div>
+          </ScrollRise3D>
         </section>
       </main>
 

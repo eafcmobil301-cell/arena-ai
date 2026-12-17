@@ -36,9 +36,24 @@ export function AdminDashboard({ onNav }: { onNav: (tab: string) => void }) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black text-slate-950">داشبورد مدیریت</h1>
-        <p className="text-xs text-slate-500 mt-1">نمای لحظه‌ای فروش، رسیدهای پرداخت، احراز هویت‌ها و وضعیت سرورها</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-slate-950">داشبورد مدیریت</h1>
+          <p className="text-xs text-slate-500 mt-1">نمای لحظه‌ای فروش، رسیدهای پرداخت، احراز هویت‌ها و وضعیت سرورها</p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs font-bold">
+          {[
+            ['orders', '+ سفارش دستی'],
+            ['coupons', '+ کد تخفیف'],
+            ['notifications', 'ارسال اعلان'],
+            ['users', 'کاربران'],
+            ['admins', 'مدیران و دسترسی‌ها'],
+          ].map(([id, label]) => (
+            <button key={id} onClick={() => onNav(id)} className="rounded-xl bg-white border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/60 text-slate-800 px-3 py-2 transition-colors cursor-pointer">
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* KPI Row */}

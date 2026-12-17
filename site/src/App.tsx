@@ -1,5 +1,5 @@
 import { RouterProvider, useRouter, Link } from './lib/router';
-import { AppProvider } from './lib/auth';
+import { AppProvider, useApp } from './lib/auth';
 import { ToastProvider } from './components/ui/Toast';
 import { HomePage } from './pages/HomePage';
 import { SeoLandingPage } from './pages/SeoLandingPage';
@@ -14,6 +14,24 @@ import { ProfilePage } from './pages/ProfilePage';
 
 function Routes() {
   const { path } = useRouter();
+  const { settings } = useApp();
+
+  if (settings?.maintenance_mode === '1') {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#070B12] text-white p-6 text-center">
+        <div className="h-16 w-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-3xl mb-5">🛠️</div>
+        <h1 className="text-2xl sm:text-3xl font-black">{settings.brand_name || 'ابرین'} در حال بروزرسانی است</h1>
+        <p className="mt-3 text-sm sm:text-base text-slate-300 max-w-md leading-relaxed">
+          {settings.maintenance_message || 'سایت در حال بروزرسانی کوتاه است. لطفاً چند دقیقه دیگر دوباره سر بزنید.'}
+        </p>
+        {settings.support_telegram && (
+          <a href={settings.support_telegram} target="_blank" rel="noreferrer" className="mt-6 rounded-xl bg-emerald-500 text-slate-950 px-5 py-2.5 text-xs font-extrabold">
+            ارتباط با پشتیبانی
+          </a>
+        )}
+      </div>
+    );
+  }
 
   if (path === '/') return <HomePage />;
   if (path === '/pricing') return <SeoLandingPage mode="pricing" />;

@@ -58,11 +58,17 @@ export interface PublicSettings {
   seo_title: string;
   seo_description: string;
   seo_keywords: string;
+  seo_ga_id?: string;
   announcement_enabled: string;
   announcement_text: string;
   maintenance_mode: string;
+  maintenance_message?: string;
+  registration_enabled?: string;
+  kyc_required_for_purchase?: string;
+  national_code_strict?: string;
   support_telegram: string;
   support_whatsapp: string;
+  support_instagram?: string;
   support_phone: string;
   support_email: string;
   support_hours: string;

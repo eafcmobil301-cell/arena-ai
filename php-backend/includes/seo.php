@@ -207,7 +207,14 @@ function abrin_render_seo(string $pathname): array {
     if (!empty($s['seo_gsc_verification'])) {
         $headParts[] = '<meta name="google-site-verification" content="' . abrin_esc((string)$s['seo_gsc_verification']) . '" />';
     }
+    if (!empty($s['seo_ga_id']) && preg_match('/^[A-Za-z0-9\-]{4,30}$/', (string)$s['seo_ga_id'])) {
+        $ga = abrin_esc((string)$s['seo_ga_id']);
+        $headParts[] = '<script async src="https://www.googletagmanager.com/gtag/js?id=' . $ga . '"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config","' . $ga . '");</script>';
+    }
     $headParts[] = '<script type="application/ld+json">' . $jsonLd . '</script>';
+    if (!empty($s['custom_head_html']) && !$isNoindex) {
+        $headParts[] = (string)$s['custom_head_html'];
+    }
 
     $rowsHtml = '';
     foreach ($plans as $p) {

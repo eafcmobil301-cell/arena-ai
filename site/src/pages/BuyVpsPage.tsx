@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Lock, Monitor, Terminal, Check, Wallet, ShoppingCart, ShieldAlert, ArrowLeft } from 'lucide-react';
+import { Lock, Monitor, Terminal, Check, Wallet, ShoppingCart, ShieldAlert, ArrowLeft, Tag } from 'lucide-react';
 import { DashboardShell } from '../components/layout/DashboardShell';
 import { Link, useRouter } from '../lib/router';
 import { useApp } from '../lib/auth';
@@ -55,11 +55,39 @@ export function BuyVpsPage() {
     }
   }, [compatibleOs, selectedOsId]);
 
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount_toman: number } | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+
   const discPct = months === 3 ? Number(settings?.discount_3m || 5) : months === 6 ? Number(settings?.discount_6m || 10) : months === 12 ? Number(settings?.discount_12m || 15) : 0;
   const monthlyPrice = plan ? Number(plan.price_toman) + (osFamily === 'windows' ? Number(plan.windows_extra_toman || 0) : 0) : 0;
-  const totalPrice = Math.round((monthlyPrice * months * (100 - discPct)) / 100);
-  const kycApproved = user?.kyc_status === 'approved';
+  const subtotalPrice = Math.round((monthlyPrice * months * (100 - discPct)) / 100);
+  const couponDiscount = appliedCoupon ? Math.min(subtotalPrice, appliedCoupon.discount_toman) : 0;
+  const totalPrice = Math.max(0, subtotalPrice - couponDiscount);
+  const kycRequired = settings?.kyc_required_for_purchase !== '0';
+  const kycApproved = !kycRequired || user?.kyc_status === 'approved';
   const hasBalance = (user?.wallet_balance || 0) >= totalPrice;
+
+  const applyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponBusy(true);
+    try {
+      const r = await apiFetch<{ coupon: { code: string }; discount_toman: number }>('/api/coupons/validate', {
+        method: 'POST',
+        json: { code, subtotal_toman: subtotalPrice },
+      });
+      setAppliedCoupon({ code: r.coupon.code, discount_toman: r.discount_toman });
+      push('success', `کد تخفیف ${r.coupon.code} اعمال شد (${formatToman(r.discount_toman)} تومان تخفیف).`);
+    } catch (e) {
+      setAppliedCoupon(null);
+      push('error', e instanceof ApiError ? e.message : 'کد تخفیف نامعتبر است.');
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  useEffect(() => { setAppliedCoupon(null); }, [selectedPlanId, months, osFamily]);
 
   const handlePurchase = async () => {
     if (!plan || !selectedOsId || !kycApproved) return;
@@ -67,7 +95,13 @@ export function BuyVpsPage() {
     try {
       await apiFetch('/api/orders', {
         method: 'POST',
-        json: { plan_id: plan.id, os_id: selectedOsId, billing_months: months, hostname },
+        json: {
+          plan_id: plan.id,
+          os_id: selectedOsId,
+          billing_months: months,
+          hostname,
+          coupon_code: appliedCoupon?.code || undefined,
+        },
       });
       await refreshAuth();
       push('success', 'سفارش VPS شما با موفقیت ثبت شد! در حال انتقال به سرویس‌های من...');
@@ -247,6 +281,32 @@ export function BuyVpsPage() {
                 <div className="flex justify-between"><span className="text-slate-400">ترافیک:</span><span className="ltr font-semibold">{plan.transfer_tb} TB</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">سیستم‌عامل:</span><span className="ltr text-xs font-semibold">{osImages.find((o) => o.id === selectedOsId)?.name || '—'}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">دوره:</span><span className="font-semibold">{toFa(months)} ماهه</span></div>
+                {/* Coupon Code Box */}
+                <div className="pt-3 border-t border-white/10">
+                  <label className="text-[11px] text-slate-400 font-bold mb-1.5 flex items-center gap-1"><Tag className="h-3 w-3 text-emerald-400" /> کد تخفیف (اختیاری)</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder="مثلاً ABRIN20"
+                      className="flex-1 min-w-0 rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs text-white ltr text-left font-mono outline-none focus:border-emerald-400"
+                    />
+                    <button
+                      type="button"
+                      disabled={couponBusy || !couponInput.trim()}
+                      onClick={applyCoupon}
+                      className="rounded-xl bg-white/15 hover:bg-emerald-500 hover:text-slate-950 text-white px-3 py-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      اعمال
+                    </button>
+                  </div>
+                  {appliedCoupon && (
+                    <div className="mt-1.5 flex items-center justify-between text-xs text-emerald-300 font-bold">
+                      <span>کد {appliedCoupon.code}:</span>
+                      <span>−{formatToman(couponDiscount)} تومان</span>
+                    </div>
+                  )}
+                </div>
                 <div className="flex justify-between pt-3 border-t border-white/10">
                   <span className="text-slate-400">مبلغ قابل پرداخت:</span>
                   <span className="text-xl font-black text-emerald-400 tabular-nums">{formatToman(totalPrice)} <span className="text-xs">تومان</span></span>

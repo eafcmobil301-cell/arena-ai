@@ -8,6 +8,7 @@ export interface AdminUser {
   email: string;
   full_name: string;
   role: string;
+  permissions?: string[];
 }
 
 export function AdminLoginPage({ onLogin, needsSetup = false }: { onLogin: (a: AdminUser) => void; needsSetup?: boolean }) {

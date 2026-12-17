@@ -342,7 +342,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
       {/* Left decorative dark panel */}
       <div className="hidden lg:flex lg:col-span-6 relative bg-[#070B12] text-white flex-col justify-between p-14 overflow-hidden">
-        <img src="/hero-datacenter.png" alt="" className="absolute inset-0 w-full h-full object-cover opacity-45" />
+        <img src="/hero-datacenter.webp" alt="" className="absolute inset-0 w-full h-full object-cover opacity-45" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#070B12] via-[#070B12]/70 to-[#070B12]/50" />
         <div className="relative">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-bold text-emerald-300">

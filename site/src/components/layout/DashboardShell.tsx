@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   Menu, X, LayoutDashboard, ShoppingCart, Server, Wallet, ShieldCheck,
-  LifeBuoy, UserCog, LogOut, ExternalLink, AlertTriangle, CheckCircle2, Clock,
+  LifeBuoy, UserCog, LogOut, ExternalLink, AlertTriangle, CheckCircle2, Clock, Bell,
 } from 'lucide-react';
 import { BrandLogo } from '../BrandLogo';
 import { Link, useRouter } from '../../lib/router';
 import { useApp } from '../../lib/auth';
-import { formatToman, KYC_LABELS } from '../../lib/format';
+import { apiFetch } from '../../lib/api';
+import { formatToman, KYC_LABELS, toFa } from '../../lib/format';
 import { updateDocumentSeo } from '../../lib/seo';
 
 const MENU_ITEMS = [
@@ -23,7 +24,21 @@ export function DashboardShell({ title, children }: { title: string; children: R
   const { user, authLoading, logout, settings } = useApp();
   const { path, navigate } = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifs, setNotifs] = useState<Array<{ id: number; title: string; body: string; level: string; is_read: boolean; created_at: string }>>([]);
   const brand = settings?.brand_name || 'ابرین';
+
+  useEffect(() => {
+    if (user?.id) {
+      apiFetch<{ notifications: typeof notifs }>('/api/notifications').then((r) => setNotifs(r.notifications || [])).catch(() => {});
+    }
+  }, [user?.id, path]);
+
+  const unreadCount = notifs.filter((n) => !n.is_read).length;
+  const markRead = async (id: number) => {
+    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+    await apiFetch(`/api/notifications/${id}/read`, { method: 'POST' }).catch(() => {});
+  };
 
   useEffect(() => {
     updateDocumentSeo({ title: `${title} | پنل کاربری ${brand}`, noindex: true });
@@ -73,6 +88,51 @@ export function DashboardShell({ title, children }: { title: string; children: R
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* In-app Notifications Bell */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                aria-label="اعلان‌ها"
+                className="relative h-9 w-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 flex items-center justify-center cursor-pointer"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">
+                    {toFa(unreadCount)}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
+                  <div className="absolute left-0 mt-2 w-80 max-w-[90vw] rounded-2xl bg-white border border-slate-200 shadow-2xl z-40 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                      <span className="text-xs font-black text-slate-900">اعلان‌ها و پیام‌های مدیریت</span>
+                      {unreadCount > 0 && <span className="text-[10px] font-bold text-emerald-700">{toFa(unreadCount)} خوانده‌نشده</span>}
+                    </div>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                      {!notifs.length && <div className="p-6 text-center text-xs text-slate-400">اعلانی وجود ندارد.</div>}
+                      {notifs.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => markRead(n.id)}
+                          className={`w-full text-right p-3.5 hover:bg-slate-50 transition-colors cursor-pointer ${n.is_read ? 'opacity-70' : 'bg-emerald-50/40'}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold text-slate-900">{n.title}</span>
+                            {!n.is_read && <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-1 leading-relaxed whitespace-pre-wrap">{n.body}</p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
             <Link
               to="/dashboard/kyc"
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${kycInfo.tone}`}

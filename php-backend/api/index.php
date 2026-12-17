@@ -198,6 +198,9 @@ try {
                 }
             }
             if ($idx < 0) {
+                if (((string)($db['settings']['registration_enabled'] ?? '1')) === '0') {
+                    abrin_fail('REG_DISABLED', 'ثبت‌نام کاربر جدید موقتاً غیرفعال است.', 403);
+                }
                 $uid = abrin_next_id($db, 'users');
                 $db['users'][] = [
                     'id' => $uid,
@@ -273,6 +276,9 @@ try {
             abrin_fail('WEAK_PASSWORD', 'رمز عبور حداقل ۶ کاراکتر باشد.', 400);
         }
         $res = abrin_tx(static function (array &$db) use ($email, $name, $pw, $now): array {
+            if (((string)($db['settings']['registration_enabled'] ?? '1')) === '0') {
+                abrin_fail('REG_DISABLED', 'ثبت‌نام کاربر جدید موقتاً توسط مدیریت غیرفعال شده است.', 403);
+            }
             foreach ($db['users'] as $u) {
                 if (strtolower((string)$u['email']) === $email) {
                     abrin_fail('EMAIL_EXISTS', 'این ایمیل قبلاً ثبت شده است.', 409);
@@ -455,22 +461,24 @@ try {
         $uid = (int)$u['id'];
         $fn = trim((string)($_POST['first_name'] ?? ''));
         $ln = trim((string)($_POST['last_name'] ?? ''));
-        $mob = abrin_only_digits((string)($_POST['mobile'] ?? ''));
+        $mob = abrin_normalize_iran_mobile((string)($_POST['mobile'] ?? ''));
         $nc = abrin_only_digits((string)($_POST['national_code'] ?? ''));
-        $bd = trim(abrin_ascii_digits((string)($_POST['birth_date'] ?? '')));
+        $bd = str_replace(['-', '.'], '/', trim(abrin_ascii_digits((string)($_POST['birth_date'] ?? ''))));
         $dt = ((string)($_POST['doc_type'] ?? '')) === 'shenasnameh' ? 'shenasnameh' : 'national_card';
+        $dbRead = abrin_read();
+        $strictNc = ((string)($dbRead['settings']['national_code_strict'] ?? '0')) === '1';
 
         if (abrin_str_len($fn) < 2 || abrin_str_len($ln) < 2) {
             abrin_fail('INVALID_NAME', 'نام و نام خانوادگی را کامل وارد کنید.', 400);
         }
         if (!abrin_valid_iran_mobile($mob)) {
-            abrin_fail('INVALID_MOBILE', 'شماره موبایل معتبر نیست.', 400);
+            abrin_fail('INVALID_MOBILE', 'شماره موبایل معتبر وارد کنید (مثال: 09123456789).', 400);
         }
-        if (!abrin_valid_iran_national_code($nc)) {
-            abrin_fail('INVALID_NC', 'کد ملی ۱۰ رقمی معتبر نیست.', 400);
+        if (!abrin_valid_iran_national_code($nc, $strictNc)) {
+            abrin_fail('INVALID_NC', $strictNc ? 'کد ملی ۱۰ رقمی معتبر نیست (بررسی رقم کنترل فعال است).' : 'کد ملی باید دقیقاً ۱۰ رقم باشد.', 400);
         }
         if (!preg_match('/^\d{4}\/\d{1,2}\/\d{1,2}$/', $bd)) {
-            abrin_fail('INVALID_BD', 'تاریخ تولد را به فرمت شمسی وارد کنید.', 400);
+            abrin_fail('INVALID_BD', 'تاریخ تولد را به فرمت شمسی وارد کنید (مثال: 1375/06/15).', 400);
         }
 
         $fileRec = abrin_receive_upload('document', $uid, 'kyc');
@@ -605,6 +613,87 @@ try {
         abrin_json(['orders' => $orders]);
     }
 
+    if ($method === 'POST' && $path === '/coupons/validate') {
+        $u = abrin_require_user();
+        $b = abrin_body();
+        $code = strtoupper(trim((string)($b['code'] ?? '')));
+        $subtotal = max(0, (int)($b['subtotal_toman'] ?? 0));
+        if ($code === '') {
+            abrin_fail('INVALID_COUPON', 'کد تخفیف را وارد کنید.', 400);
+        }
+        $db = abrin_read();
+        $found = null;
+        foreach ($db['coupons'] as $c) {
+            if (strtoupper((string)$c['code']) === $code) {
+                $found = $c;
+                break;
+            }
+        }
+        if ($found === null || empty($found['is_active'])) {
+            abrin_fail('INVALID_COUPON', 'کد تخفیف نامعتبر یا غیرفعال است.', 404);
+        }
+        if (!empty($found['expires_at']) && strcmp((string)$found['expires_at'], $now) < 0) {
+            abrin_fail('COUPON_EXPIRED', 'مهلت استفاده از این کد تخفیف به پایان رسیده است.', 400);
+        }
+        if ((int)($found['max_uses'] ?? 0) > 0 && (int)($found['used_count'] ?? 0) >= (int)$found['max_uses']) {
+            abrin_fail('COUPON_EXHAUSTED', 'ظرفیت استفاده از این کد تخفیف تکمیل شده است.', 400);
+        }
+        if ((int)($found['min_order_toman'] ?? 0) > 0 && $subtotal < (int)$found['min_order_toman']) {
+            abrin_fail('MIN_ORDER', 'حداقل مبلغ سفارش برای این کد ' . number_format((int)$found['min_order_toman']) . ' تومان است.', 400);
+        }
+        $discAmt = (string)$found['type'] === 'fixed'
+            ? min($subtotal, (int)$found['value'])
+            : (int)round($subtotal * min(100, (int)$found['value']) / 100);
+        if ((int)($found['max_discount_toman'] ?? 0) > 0) {
+            $discAmt = min($discAmt, (int)$found['max_discount_toman']);
+        }
+        abrin_json([
+            'coupon' => ['code' => $found['code'], 'type' => $found['type'], 'value' => (int)$found['value']],
+            'discount_toman' => $discAmt,
+            'final_toman' => max(0, $subtotal - $discAmt),
+        ]);
+    }
+
+    if ($method === 'GET' && $path === '/notifications') {
+        $u = abrin_require_user();
+        $uid = (int)$u['id'];
+        $db = abrin_read();
+        $rows = [];
+        foreach ($db['notifications'] as $n) {
+            if ($n['user_id'] !== null && (int)$n['user_id'] !== $uid) {
+                continue;
+            }
+            $readBy = is_array($n['read_by'] ?? null) ? array_map('intval', $n['read_by']) : [];
+            $rows[] = [
+                'id' => (int)$n['id'],
+                'title' => (string)$n['title'],
+                'body' => (string)$n['body'],
+                'level' => (string)($n['level'] ?? 'info'),
+                'is_read' => in_array($uid, $readBy, true),
+                'created_at' => (string)$n['created_at'],
+            ];
+        }
+        usort($rows, static fn(array $a, array $b): int => (int)$b['id'] <=> (int)$a['id']);
+        abrin_json(['notifications' => array_slice($rows, 0, 40)]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/notifications/(\d+)/read$#', $path, $m)) {
+        $u = abrin_require_user();
+        $uid = (int)$u['id'];
+        $nid = (int)$m[1];
+        abrin_tx(static function (array &$db) use ($uid, $nid): void {
+            $ni = abrin_index_by_id($db['notifications'], $nid);
+            if ($ni >= 0) {
+                $rb = is_array($db['notifications'][$ni]['read_by'] ?? null) ? array_map('intval', $db['notifications'][$ni]['read_by']) : [];
+                if (!in_array($uid, $rb, true)) {
+                    $rb[] = $uid;
+                    $db['notifications'][$ni]['read_by'] = $rb;
+                }
+            }
+        });
+        abrin_json(['ok' => true]);
+    }
+
     if ($method === 'POST' && $path === '/orders') {
         $u = abrin_require_user();
         $uid = (int)$u['id'];
@@ -615,10 +704,12 @@ try {
         $months = in_array($rawMonths, [1, 3, 6, 12], true) ? $rawMonths : 1;
         $hostClean = substr((string)preg_replace('/[^a-zA-Z0-9.\-]/', '', (string)($b['hostname'] ?? '')), 0, 120);
         $host = $hostClean !== '' ? $hostClean : 'vps.unlimited313.site';
+        $couponCode = strtoupper(trim((string)($b['coupon_code'] ?? '')));
 
-        $res = abrin_tx(static function (array &$db) use ($uid, $planId, $osId, $months, $host, $now): array {
+        $res = abrin_tx(static function (array &$db) use ($uid, $planId, $osId, $months, $host, $couponCode, $now): array {
             $ui = abrin_index_by_id($db['users'], $uid);
-            if ($ui < 0 || $db['users'][$ui]['kyc_status'] !== 'approved') {
+            $kycRequired = ((string)($db['settings']['kyc_required_for_purchase'] ?? '1')) !== '0';
+            if ($ui < 0 || ($kycRequired && $db['users'][$ui]['kyc_status'] !== 'approved')) {
                 abrin_fail('KYC_REQUIRED', 'تا زمانی که احراز هویت شما تأیید نشود، امکان خرید VPS وجود ندارد.', 403);
             }
             $pi = abrin_index_by_id($db['vps_plans'], $planId);
@@ -651,6 +742,39 @@ try {
             }
             $monthly = (int)$plan['price_toman'] + ($osImg['family'] === 'windows' ? (int)($plan['windows_extra_toman'] ?? 0) : 0);
             $total = (int)round($monthly * $months * (100 - $disc) / 100);
+            $couponDisc = 0;
+            $appliedCoupon = '';
+            if ($couponCode !== '') {
+                $ci = -1;
+                foreach ($db['coupons'] as $idxC => $c) {
+                    if (strtoupper((string)$c['code']) === $couponCode) {
+                        $ci = (int)$idxC;
+                        break;
+                    }
+                }
+                if ($ci < 0 || empty($db['coupons'][$ci]['is_active'])) {
+                    abrin_fail('INVALID_COUPON', 'کد تخفیف نامعتبر یا غیرفعال است.', 400);
+                }
+                $cp = $db['coupons'][$ci];
+                if (!empty($cp['expires_at']) && strcmp((string)$cp['expires_at'], $now) < 0) {
+                    abrin_fail('COUPON_EXPIRED', 'کد تخفیف منقضی شده است.', 400);
+                }
+                if ((int)($cp['max_uses'] ?? 0) > 0 && (int)($cp['used_count'] ?? 0) >= (int)$cp['max_uses']) {
+                    abrin_fail('COUPON_EXHAUSTED', 'ظرفیت کد تخفیف تکمیل شده است.', 400);
+                }
+                if ((int)($cp['min_order_toman'] ?? 0) > 0 && $total < (int)$cp['min_order_toman']) {
+                    abrin_fail('MIN_ORDER', 'مبلغ سفارش به حداقل مجاز کد تخفیف نرسیده است.', 400);
+                }
+                $couponDisc = (string)$cp['type'] === 'fixed'
+                    ? min($total, (int)$cp['value'])
+                    : (int)round($total * min(100, (int)$cp['value']) / 100);
+                if ((int)($cp['max_discount_toman'] ?? 0) > 0) {
+                    $couponDisc = min($couponDisc, (int)$cp['max_discount_toman']);
+                }
+                $total = max(0, $total - $couponDisc);
+                $db['coupons'][$ci]['used_count'] = (int)($cp['used_count'] ?? 0) + 1;
+                $appliedCoupon = (string)$cp['code'];
+            }
             $bal = (int)$db['users'][$ui]['wallet_balance'];
             if ($bal < $total) {
                 abrin_fail('INSUFFICIENT_BALANCE', 'موجودی کیف پول کافی نیست.', 402, ['required' => $total, 'balance' => $bal]);
@@ -677,6 +801,8 @@ try {
                 'billing_months' => $months,
                 'hostname' => $host,
                 'amount_toman' => $total,
+                'coupon_code' => $appliedCoupon,
+                'discount_toman' => $couponDisc,
                 'status' => 'pending',
                 'ip_address' => '',
                 'ipv6_address' => '',
@@ -976,6 +1102,49 @@ try {
     if (str_starts_with($path, '/admin/')) {
         $admin = abrin_require_admin();
 
+        // Central RBAC permission gate for all admin route prefixes
+        $permMap = [
+            '/admin/deposits' => 'deposits',
+            '/admin/kyc' => 'kyc',
+            '/admin/orders' => 'orders',
+            '/admin/plans' => 'plans',
+            '/admin/os' => 'plans',
+            '/admin/users' => 'users',
+            '/admin/tickets' => 'tickets',
+            '/admin/transactions' => 'transactions',
+            '/admin/coupons' => 'coupons',
+            '/admin/notifications' => 'notifications',
+            '/admin/blog' => 'seo',
+            '/admin/faqs' => 'seo',
+            '/admin/admins' => 'admins',
+            '/admin/audit-logs' => 'logs',
+            '/admin/backup' => 'backup',
+            '/admin/settings' => 'settings',
+            '/admin/system' => 'settings',
+            '/admin/sessions' => 'settings',
+        ];
+        foreach ($permMap as $prefix => $perm) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                $perms = abrin_admin_permissions($admin);
+                if ($prefix === '/admin/settings' && $method === 'GET' && in_array('seo', $perms, true)) {
+                    break;
+                }
+                if (($prefix === '/admin/users' || $prefix === '/admin/plans') && $method === 'GET' && (in_array('orders', $perms, true) || in_array('notifications', $perms, true))) {
+                    break;
+                }
+                if ($prefix === '/admin/backup' && $path === '/admin/backup/restore') {
+                    abrin_require_perm($admin, 'backup');
+                    break;
+                }
+                abrin_require_perm($admin, $perm);
+                break;
+            }
+        }
+
+        // Dispatch extended admin superpower routes
+        require_once __DIR__ . '/../includes/admin-extra.php';
+        abrin_handle_admin_extra($method, $path, $admin, $now);
+
         if ($method === 'POST' && $path === '/admin/auth/change-password') {
             $b = abrin_body();
             $cur = (string)($b['current_password'] ?? '');
@@ -1130,14 +1299,16 @@ try {
         }
 
         if ($method === 'POST' && preg_match('#^/admin/deposits/(\d+)/review$#', $path, $m)) {
+            abrin_require_perm($admin, 'deposits');
             $id = (int)$m[1];
             $b = abrin_body();
             $dec = (string)($b['decision'] ?? '');
             $note = trim((string)($b['admin_note'] ?? ''));
+            $overrideAmt = isset($b['amount_toman']) && $b['amount_toman'] !== '' ? (int)round((float)$b['amount_toman']) : null;
             if (!in_array($dec, ['approve', 'reject'], true)) {
                 abrin_fail('INVALID', 'تصمیم نامعتبر است.', 400);
             }
-            abrin_tx(static function (array &$db) use ($id, $dec, $note, $admin, $now): void {
+            abrin_tx(static function (array &$db) use ($id, $dec, $note, $overrideAmt, $admin, $now): void {
                 $di = abrin_index_by_id($db['wallet_deposits'], $id);
                 if ($di < 0 || $db['wallet_deposits'][$di]['status'] !== 'pending') {
                     abrin_fail('INVALID', 'رسید قبلاً بررسی شده است.', 409);
@@ -1148,7 +1319,9 @@ try {
                     if ($ui < 0) {
                         abrin_fail('NOT_FOUND', 'کاربر یافت نشد.', 404);
                     }
-                    $nb = (int)$db['users'][$ui]['wallet_balance'] + (int)$dep['amount_toman'];
+                    $finalAmt = ($overrideAmt !== null && $overrideAmt >= 1000) ? $overrideAmt : (int)$dep['amount_toman'];
+                    $db['wallet_deposits'][$di]['amount_toman'] = $finalAmt;
+                    $nb = (int)$db['users'][$ui]['wallet_balance'] + $finalAmt;
                     $db['users'][$ui]['wallet_balance'] = $nb;
                     $db['users'][$ui]['updated_at'] = $now;
                     $db['wallet_deposits'][$di]['status'] = 'approved';
@@ -1160,14 +1333,14 @@ try {
                         'id' => abrin_next_id($db, 'wallet_transactions'),
                         'user_id' => (int)$dep['user_id'],
                         'type' => 'deposit',
-                        'amount_toman' => (int)$dep['amount_toman'],
+                        'amount_toman' => $finalAmt,
                         'balance_after' => $nb,
                         'reference_type' => 'deposit',
                         'reference_id' => (string)$id,
                         'description' => 'تأیید شارژ کیف پول کارت‌به‌کارت',
                         'created_at' => $now,
                     ];
-                    abrin_audit_add($db, $admin, 'deposit.approve', 'deposit', (string)$id, (string)$dep['amount_toman'] . ' تومان');
+                    abrin_audit_add($db, $admin, 'deposit.approve', 'deposit', (string)$id, (string)$finalAmt . ' تومان');
                 } else {
                     $db['wallet_deposits'][$di]['status'] = 'rejected';
                     $db['wallet_deposits'][$di]['admin_note'] = $note !== '' ? $note : 'رسید رد شد.';
@@ -1431,6 +1604,9 @@ try {
                 $db['vps_orders'][$oi]['username'] = trim((string)($b['username'] ?? ''));
                 $db['vps_orders'][$oi]['server_password'] = trim((string)($b['server_password'] ?? ''));
                 $db['vps_orders'][$oi]['console_url'] = trim((string)($b['console_url'] ?? ''));
+                if (isset($b['hostname'])) {
+                    $db['vps_orders'][$oi]['hostname'] = trim((string)$b['hostname']);
+                }
                 $db['vps_orders'][$oi]['admin_notes'] = trim((string)($b['admin_notes'] ?? ''));
                 $db['vps_orders'][$oi]['expires_at'] = $exp;
                 $db['vps_orders'][$oi]['updated_at'] = $now;
@@ -1585,7 +1761,15 @@ try {
             $u = $users[(string)$t['user_id']] ?? [];
             $t['display_name'] = (string)($u['display_name'] ?? '');
             $t['email'] = (string)($u['email'] ?? '');
-            $msgs = array_values(array_filter($db['ticket_messages'], static fn(array $msg): bool => (int)$msg['ticket_id'] === $tid));
+            $files = abrin_map_by_id($db['stored_files']);
+            $msgs = array_values(array_map(static function (array $msg) use ($files): array {
+                $fid = (string)($msg['attachment_file_id'] ?? '');
+                if ($fid !== '' && isset($files[$fid])) {
+                    $msg['original_name'] = (string)($files[$fid]['original_name'] ?? '');
+                    $msg['mime_type'] = (string)($files[$fid]['mime_type'] ?? '');
+                }
+                return $msg;
+            }, array_filter($db['ticket_messages'], static fn(array $msg): bool => (int)$msg['ticket_id'] === $tid)));
             usort($msgs, static fn(array $a, array $b): int => strcmp((string)$a['created_at'], (string)$b['created_at']));
             abrin_json(['ticket' => $t, 'messages' => $msgs]);
         }

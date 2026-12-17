@@ -3,7 +3,7 @@ import { ShieldCheck, Clock, AlertTriangle, Upload, CheckCircle2, FileText } fro
 import { DashboardShell } from '../components/layout/DashboardShell';
 import { apiFetch, ApiError } from '../lib/api';
 import { useApp } from '../lib/auth';
-import { formatJalali, isValidIranMobile, isValidIranNationalCode, toAsciiDigits } from '../lib/format';
+import { formatJalali, isValidIranMobile, isValidIranNationalCode, normalizeIranMobile, toAsciiDigits, toFa } from '../lib/format';
 import { useToast } from '../components/ui/Toast';
 import { Link } from '../lib/router';
 
@@ -52,9 +52,12 @@ export function KycPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isValidIranMobile(mobile)) return push('error', 'شماره موبایل معتبر وارد کنید (مثال: 09123456789).');
-    if (!isValidIranNationalCode(nationalCode)) return push('error', 'کد ملی ۱۰ رقمی معتبر نیست.');
-    if (!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(toAsciiDigits(birthDate).trim())) {
+    const normMobile = normalizeIranMobile(mobile);
+    const normNc = toAsciiDigits(nationalCode).replace(/\D/g, '');
+    const normBirth = toAsciiDigits(birthDate).trim().replace(/[-.]/g, '/');
+    if (!isValidIranMobile(normMobile)) return push('error', 'شماره موبایل معتبر وارد کنید (مثال: 09123456789).');
+    if (!isValidIranNationalCode(normNc, false)) return push('error', 'کد ملی باید دقیقاً ۱۰ رقم باشد.');
+    if (!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(normBirth)) {
       return push('error', 'تاریخ تولد را به فرمت شمسی وارد کنید (مثال: 1375/06/15).');
     }
     if (!file) return push('error', 'لطفاً تصویر کارت ملی یا شناسنامه را بارگذاری کنید.');
@@ -64,9 +67,9 @@ export function KycPage() {
       const fd = new FormData();
       fd.append('first_name', firstName.trim());
       fd.append('last_name', lastName.trim());
-      fd.append('mobile', toAsciiDigits(mobile).replace(/\D/g, ''));
-      fd.append('national_code', toAsciiDigits(nationalCode).replace(/\D/g, ''));
-      fd.append('birth_date', toAsciiDigits(birthDate).trim());
+      fd.append('mobile', normMobile);
+      fd.append('national_code', normNc);
+      fd.append('birth_date', normBirth);
       fd.append('doc_type', docType);
       fd.append('document', file);
       await apiFetch('/api/kyc', { method: 'POST', body: fd });
@@ -140,11 +143,23 @@ export function KycPage() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">شماره موبایل *</label>
-                <input required value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="09123456789" className="w-full rounded-xl border border-slate-300 focus:border-emerald-500 outline-none px-4 py-3 text-sm ltr text-left" />
+                <input required inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="09123456789" className="w-full rounded-xl border border-slate-300 focus:border-emerald-500 outline-none px-4 py-3 text-sm ltr text-left" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">کد ملی (۱۰ رقمی) *</label>
-                <input required maxLength={10} value={nationalCode} onChange={(e) => setNationalCode(e.target.value)} placeholder="0012345678" className="w-full rounded-xl border border-slate-300 focus:border-emerald-500 outline-none px-4 py-3 text-sm ltr text-left" />
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700">کد ملی (۱۰ رقمی) *</label>
+                  <span className={`text-[11px] font-bold tabular-nums ${toAsciiDigits(nationalCode).replace(/\D/g, '').length === 10 ? 'text-emerald-600' : 'text-slate-400'}`}>
+                    {toFa(toAsciiDigits(nationalCode).replace(/\D/g, '').length)} / ۱۰ رقم
+                  </span>
+                </div>
+                <input
+                  required
+                  inputMode="numeric"
+                  value={nationalCode}
+                  onChange={(e) => setNationalCode(toAsciiDigits(e.target.value).replace(/\D/g, '').slice(0, 10))}
+                  placeholder="0012345678"
+                  className="w-full rounded-xl border border-slate-300 focus:border-emerald-500 outline-none px-4 py-3 text-sm ltr text-left font-mono tracking-wider"
+                />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">تاریخ تولد (شمسی — سال/ماه/روز) *</label>

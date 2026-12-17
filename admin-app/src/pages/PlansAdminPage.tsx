@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Percent, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Percent, X, Copy } from 'lucide-react';
 import { adminFetch, AdminApiError } from '../lib/api';
 import { fmtRam, fmtToman } from '../lib/format';
 
@@ -100,6 +100,25 @@ export function PlansAdminPage({ notify }: { notify: (t: string, ok?: boolean) =
     load();
   };
 
+  const delOs = async (o: OsItem) => {
+    if (!o.id || !confirm(`سیستم‌عامل «${o.name}» حذف شود؟`)) return;
+    await adminFetch(`/api/admin/os/${o.id}`, { method: 'DELETE' });
+    notify('سیستم‌عامل حذف شد.');
+    load();
+  };
+
+  const duplicatePlan = (p: Plan) => {
+    setEditPlan({
+      ...p,
+      id: undefined,
+      slug: `${p.slug}-copy`,
+      name: `${p.name} (کپی)`,
+      is_popular: false,
+      windows_supported: Boolean(p.windows_supported),
+      is_active: true,
+    });
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -145,9 +164,10 @@ export function PlansAdminPage({ notify }: { notify: (t: string, ok?: boolean) =
                 <td className="px-4 py-3 text-slate-500 tabular-nums">{fmtToman(p.competitor_price_toman)}</td>
                 <td className="px-4 py-3">{p.windows_supported ? `بله${Number(p.windows_extra_toman) ? ' (+' + fmtToman(p.windows_extra_toman) + ')' : ''}` : 'فقط لینوکس'}</td>
                 <td className="px-4 py-3">{p.is_active ? <span className="text-emerald-700 font-bold">فعال</span> : <span className="text-slate-400">غیرفعال</span>}</td>
-                <td className="px-4 py-3 flex items-center gap-2">
-                  <button onClick={() => setEditPlan({ ...p, windows_supported: Boolean(p.windows_supported), is_popular: Boolean(p.is_popular), is_active: Boolean(p.is_active) })} className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 cursor-pointer"><Pencil className="h-3.5 w-3.5" /></button>
-                  <button onClick={() => p.id && delPlan(p.id)} className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /></button>
+                <td className="px-4 py-3 flex items-center gap-1.5">
+                  <button onClick={() => setEditPlan({ ...p, windows_supported: Boolean(p.windows_supported), is_popular: Boolean(p.is_popular), is_active: Boolean(p.is_active) })} title="ویرایش" className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 cursor-pointer"><Pencil className="h-3.5 w-3.5" /></button>
+                  <button onClick={() => duplicatePlan(p)} title="کپی / تکثیر پلن" className="p-1.5 rounded-lg border border-slate-200 hover:bg-sky-50 text-sky-700 cursor-pointer"><Copy className="h-3.5 w-3.5" /></button>
+                  <button onClick={() => p.id && delPlan(p.id)} title="حذف" className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /></button>
                 </td>
               </tr>
             ))}
@@ -165,9 +185,12 @@ export function PlansAdminPage({ notify }: { notify: (t: string, ok?: boolean) =
                 <div className="font-bold ltr text-right">{o.name}</div>
                 <div className="text-slate-400">{o.family === 'windows' ? 'ویندوز' : 'لینوکس'} • حداقل رم: {fmtRam(o.min_ram_mb)}</div>
               </div>
-              <button onClick={() => toggleOs(o)} className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${o.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
-                {o.is_active ? 'فعال' : 'غیرفعال'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button onClick={() => toggleOs(o)} className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${o.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
+                  {o.is_active ? 'فعال' : 'غیرفعال'}
+                </button>
+                <button onClick={() => delOs(o)} title="حذف OS" className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"><Trash2 className="h-3 w-3" /></button>
+              </div>
             </div>
           ))}
         </div>

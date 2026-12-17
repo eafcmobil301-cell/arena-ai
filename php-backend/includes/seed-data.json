@@ -15,7 +15,9 @@
     "ticket_messages": 0,
     "faqs": 7,
     "blog_posts": 3,
-    "audit_logs": 0
+    "audit_logs": 0,
+    "coupons": 0,
+    "notifications": 0
   },
   "settings": {
     "brand_name": "ابرین",
@@ -47,7 +49,14 @@
     "support_hours": "پشتیبانی ۲۴ ساعته، ۷ روز هفته",
     "discount_3m": "5",
     "discount_6m": "10",
-    "discount_12m": "15"
+    "discount_12m": "15",
+    "maintenance_message": "سایت در حال بروزرسانی کوتاه است. لطفاً چند دقیقه دیگر دوباره سر بزنید.",
+    "registration_enabled": "1",
+    "kyc_required_for_purchase": "1",
+    "national_code_strict": "0",
+    "support_instagram": "",
+    "usd_rate_toman": "287200",
+    "custom_head_html": ""
   },
   "users": [],
   "user_sessions": [],
@@ -427,5 +436,7 @@
       "updated_at": "2026-12-17 00:22:48"
     }
   ],
-  "audit_logs": []
+  "audit_logs": [],
+  "coupons": [],
+  "notifications": []
 }

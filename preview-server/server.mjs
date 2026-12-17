@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { getSettingsMap, renderRobotsTxt, renderSeoPayload, renderSitemapXml } from './ssr.mjs';
+import { getAdminPermissions, registerExtraRoutes } from './extra-routes.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -50,9 +51,10 @@ function toAsciiDigits(str = '') {
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 }
 
-function isValidIranNationalCode(raw) {
+function isValidIranNationalCode(raw, strict = false) {
   const code = toAsciiDigits(raw).replace(/\D/g, '');
   if (!/^\d{10}$/.test(code)) return false;
+  if (!strict) return true;
   if (/^(\d)\1{9}$/.test(code)) return false;
   let sum = 0;
   for (let i = 0; i < 9; i++) sum += Number(code[i]) * (10 - i);
@@ -61,9 +63,16 @@ function isValidIranNationalCode(raw) {
   return rem < 2 ? check === rem : check === 11 - rem;
 }
 
+function normalizeIranMobile(raw) {
+  const d = toAsciiDigits(raw).replace(/\D/g, '');
+  if (d.startsWith('0098') && d.length === 14) return '0' + d.slice(4);
+  if (d.startsWith('98') && d.length === 12) return '0' + d.slice(2);
+  if (d.startsWith('9') && d.length === 10) return '0' + d;
+  return d;
+}
+
 function isValidIranMobile(raw) {
-  const m = toAsciiDigits(raw).replace(/\D/g, '');
-  return /^09\d{9}$/.test(m);
+  return /^09\d{9}$/.test(normalizeIranMobile(raw));
 }
 
 function isValidEmail(email = '') {
@@ -378,7 +387,7 @@ function getAdminAuth(req) {
   const token = req.cookies?.abrin_admin_sid;
   if (!token) return null;
   const row = db.prepare(
-    `SELECT s.id AS sid, s.csrf_token, a.id, a.username, a.email, a.full_name, a.role, a.is_active, a.last_login_at
+    `SELECT s.id AS sid, s.csrf_token, a.id, a.username, a.email, a.full_name, a.role, a.permissions, a.is_active, a.last_login_at
      FROM admin_sessions s
      JOIN admin_users a ON a.id = s.admin_id
      WHERE s.token_hash = ? AND s.expires_at > datetime('now') AND a.is_active = 1`
@@ -418,9 +427,10 @@ function logAudit(req, action, targetType, targetId, details = '') {
 
 const PUBLIC_SETTING_KEYS = [
   'brand_name', 'brand_name_en', 'domain', 'tagline',
-  'seo_title', 'seo_description', 'seo_keywords',
-  'announcement_enabled', 'announcement_text', 'maintenance_mode',
-  'support_telegram', 'support_whatsapp', 'support_phone', 'support_email', 'support_hours',
+  'seo_title', 'seo_description', 'seo_keywords', 'seo_ga_id',
+  'announcement_enabled', 'announcement_text', 'maintenance_mode', 'maintenance_message',
+  'registration_enabled', 'kyc_required_for_purchase', 'national_code_strict',
+  'support_telegram', 'support_whatsapp', 'support_instagram', 'support_phone', 'support_email', 'support_hours',
   'discount_3m', 'discount_6m', 'discount_12m',
   'min_deposit', 'max_deposit', 'google_demo_enabled',
 ];
@@ -685,13 +695,17 @@ app.post('/api/kyc', requireUser, upload.single('document'), (req, res) => {
     if (firstName.length < 2 || lastName.length < 2) {
       return res.status(400).json({ error: 'INVALID_NAME', message: 'نام و نام خانوادگی را به‌طور کامل وارد کنید.' });
     }
-    if (!isValidIranMobile(mobile)) {
+    const normMob = normalizeIranMobile(mobile);
+    const normBd = String(birthDate).replace(/[-.]/g, '/');
+    if (!isValidIranMobile(normMob)) {
       return res.status(400).json({ error: 'INVALID_MOBILE', message: 'شماره موبایل معتبر وارد کنید (مثال: 09123456789).' });
     }
-    if (!isValidIranNationalCode(nationalCode)) {
-      return res.status(400).json({ error: 'INVALID_NATIONAL_CODE', message: 'کد ملی ۱۰ رقمی معتبر نیست.' });
+    const sKyc = getSettingsMap(db);
+    const strictNc = sKyc.national_code_strict === '1';
+    if (!isValidIranNationalCode(nationalCode, strictNc)) {
+      return res.status(400).json({ error: 'INVALID_NATIONAL_CODE', message: strictNc ? 'کد ملی ۱۰ رقمی معتبر نیست.' : 'کد ملی باید دقیقاً ۱۰ رقم باشد.' });
     }
-    if (!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(birthDate)) {
+    if (!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(normBd)) {
       return res.status(400).json({ error: 'INVALID_BIRTH_DATE', message: 'تاریخ تولد را به فرمت شمسی وارد کنید (مثال: 1375/04/18).' });
     }
     if (!req.file) {
@@ -702,7 +716,7 @@ app.post('/api/kyc', requireUser, upload.single('document'), (req, res) => {
       db.prepare(
         `INSERT INTO kyc_submissions (user_id, first_name, last_name, mobile, national_code, birth_date, doc_type, document_file_id, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
-      ).run(req.user.id, firstName, lastName, mobile, nationalCode, birthDate, docType, fileId);
+      ).run(req.user.id, firstName, lastName, normMob, nationalCode, normBd, docType, fileId);
       db.prepare("UPDATE users SET kyc_status = 'pending', updated_at = datetime('now') WHERE id = ?").run(req.user.id);
     });
     res.status(201).json({ ok: true, kyc_status: 'pending', message: 'مدارک احراز هویت با موفقیت ارسال شد و در انتظار تأیید مدیریت است.' });
@@ -805,7 +819,22 @@ app.post('/api/orders', requireUser, (req, res) => {
       const s = getSettingsMap(db);
       const discPct = billingMonths === 3 ? Number(s.discount_3m || 0) : billingMonths === 6 ? Number(s.discount_6m || 0) : billingMonths === 12 ? Number(s.discount_12m || 0) : 0;
       const monthly = Number(plan.price_toman) + (osImg.family === 'windows' ? Number(plan.windows_extra_toman || 0) : 0);
-      const total = Math.round((monthly * billingMonths * (100 - discPct)) / 100);
+      let total = Math.round((monthly * billingMonths * (100 - discPct)) / 100);
+      const couponCode = String(req.body?.coupon_code || '').trim().toUpperCase();
+      let appliedCoupon = '';
+      let couponDisc = 0;
+      if (couponCode) {
+        const cp = db.prepare('SELECT * FROM coupons WHERE UPPER(code) = ?').get(couponCode);
+        if (!cp || !cp.is_active) throw Object.assign(new Error('کد تخفیف نامعتبر یا غیرفعال است.'), { status: 400 });
+        if (cp.expires_at && new Date(cp.expires_at) < new Date()) throw Object.assign(new Error('کد تخفیف منقضی شده است.'), { status: 400 });
+        if (cp.max_uses > 0 && cp.used_count >= cp.max_uses) throw Object.assign(new Error('ظرفیت کد تخفیف تکمیل شده است.'), { status: 400 });
+        if (cp.min_order_toman > 0 && total < cp.min_order_toman) throw Object.assign(new Error('مبلغ سفارش به حداقل مجاز کد تخفیف نرسیده است.'), { status: 400 });
+        couponDisc = cp.type === 'fixed' ? Math.min(total, cp.value) : Math.round((total * Math.min(100, cp.value)) / 100);
+        if (cp.max_discount_toman > 0) couponDisc = Math.min(couponDisc, cp.max_discount_toman);
+        total = Math.max(0, total - couponDisc);
+        db.prepare('UPDATE coupons SET used_count = used_count + 1 WHERE id = ?').run(cp.id);
+        appliedCoupon = cp.code;
+      }
 
       if (Number(user.wallet_balance) < total) {
         throw Object.assign(new Error(`موجودی کیف پول شما کافی نیست. مبلغ سفارش ${total.toLocaleString('fa-IR')} تومان و موجودی فعلی ${Number(user.wallet_balance).toLocaleString('fa-IR')} تومان است.`), {
@@ -821,9 +850,9 @@ app.post('/api/orders', requireUser, (req, res) => {
 
       const code = makeCode('ABR');
       const ordId = db.prepare(
-        `INSERT INTO vps_orders (order_code, user_id, plan_id, plan_name_snapshot, ram_mb, vcpu, ssd_gb, transfer_tb, os_id, os_name_snapshot, os_family, billing_months, hostname, amount_toman, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
-      ).run(code, user.id, plan.id, plan.name, plan.ram_mb, plan.vcpu, plan.ssd_gb, plan.transfer_tb, osImg.id, osImg.name, osImg.family, billingMonths, hostname, total).lastInsertRowid;
+        `INSERT INTO vps_orders (order_code, user_id, plan_id, plan_name_snapshot, ram_mb, vcpu, ssd_gb, transfer_tb, os_id, os_name_snapshot, os_family, billing_months, hostname, amount_toman, coupon_code, discount_toman, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
+      ).run(code, user.id, plan.id, plan.name, plan.ram_mb, plan.vcpu, plan.ssd_gb, plan.transfer_tb, osImg.id, osImg.name, osImg.family, billingMonths, hostname, total, appliedCoupon, couponDisc).lastInsertRowid;
 
       db.prepare(
         `INSERT INTO wallet_transactions (user_id, type, amount_toman, balance_after, reference_type, reference_id, description)
@@ -932,7 +961,7 @@ app.get('/api/admin/files/:id', (req, res) => serveStoredFile(req, res, true));
 app.get('/api/admin/auth/me', (req, res) => {
   const admin = getAdminAuth(req);
   res.json({
-    admin: admin ? { id: admin.id, username: admin.username, email: admin.email, full_name: admin.full_name, role: admin.role } : null,
+    admin: admin ? { id: admin.id, username: admin.username, email: admin.email, full_name: admin.full_name, role: admin.role, permissions: getAdminPermissions(admin) } : null,
     csrfToken: admin?.csrf_token || null,
   });
 });
@@ -948,7 +977,7 @@ app.post('/api/admin/auth/login', (req, res) => {
   req.admin = admin;
   logAudit(req, 'admin.login', 'admin', admin.id, 'ورود موفق به پنل مدیریت');
   res.json({
-    admin: { id: admin.id, username: admin.username, email: admin.email, full_name: admin.full_name, role: admin.role },
+    admin: { id: admin.id, username: admin.username, email: admin.email, full_name: admin.full_name, role: admin.role, permissions: getAdminPermissions(admin) },
     csrfToken,
   });
 });
@@ -1038,7 +1067,10 @@ app.post('/api/admin/deposits/:id/review', requireAdmin, (req, res) => {
 
       if (decision === 'approve') {
         const user = db.prepare('SELECT * FROM users WHERE id = ?').get(dep.user_id);
-        const newBalance = Number(user.wallet_balance) + Number(dep.amount_toman);
+        const override = req.body?.amount_toman !== undefined && req.body?.amount_toman !== '' ? Math.round(Number(req.body.amount_toman)) : null;
+        const finalAmt = override && override >= 1000 ? override : Number(dep.amount_toman);
+        db.prepare('UPDATE wallet_deposits SET amount_toman = ? WHERE id = ?').run(finalAmt, id);
+        const newBalance = Number(user.wallet_balance) + finalAmt;
         db.prepare("UPDATE users SET wallet_balance = ?, updated_at = datetime('now') WHERE id = ?").run(newBalance, dep.user_id);
         db.prepare(
           `UPDATE wallet_deposits SET status='approved', admin_note=?, reviewed_by=?, reviewed_at=datetime('now'), updated_at=datetime('now') WHERE id=?`
@@ -1046,8 +1078,8 @@ app.post('/api/admin/deposits/:id/review', requireAdmin, (req, res) => {
         db.prepare(
           `INSERT INTO wallet_transactions (user_id, type, amount_toman, balance_after, reference_type, reference_id, description)
            VALUES (?, 'deposit', ?, ?, 'deposit', ?, ?)`
-        ).run(dep.user_id, dep.amount_toman, newBalance, String(id), `تأیید شارژ کیف پول کارت‌به‌کارت${dep.tracking_code ? ' (پیگیری: ' + dep.tracking_code + ')' : ''}`);
-        logAudit(req, 'deposit.approve', 'deposit', id, `مبلغ ${dep.amount_toman} تومان برای کاربر #${dep.user_id}`);
+        ).run(dep.user_id, finalAmt, newBalance, String(id), `تأیید شارژ کیف پول کارت‌به‌کارت${dep.tracking_code ? ' (پیگیری: ' + dep.tracking_code + ')' : ''}`);
+        logAudit(req, 'deposit.approve', 'deposit', id, `مبلغ ${finalAmt} تومان برای کاربر #${dep.user_id}`);
       } else {
         db.prepare(
           `UPDATE wallet_deposits SET status='rejected', admin_note=?, reviewed_by=?, reviewed_at=datetime('now'), updated_at=datetime('now') WHERE id=?`
@@ -1423,6 +1455,9 @@ app.get('/unlimited313-cpanel-deploy.zip', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.download(zipPath, 'unlimited313-cpanel-deploy.zip');
 });
+
+// Register extended coupon, notification, RBAC, user 360, manual order, system & CSV routes
+registerExtraRoutes(app, { db, requireUser, requireAdmin, inTransaction, hashPassword, logAudit, getSettingsMap, STORAGE_DIR: DATA_DIR, DATA_FILE: DB_PATH });
 
 // --- Serve Separate Admin Panel at /admin ---
 app.use('/admin/assets', express.static(path.join(ADMIN_HTML, 'assets'), { maxAge: '7d' }));

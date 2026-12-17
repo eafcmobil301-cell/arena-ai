@@ -4,6 +4,7 @@ import { useApp } from '../lib/auth';
 import { useRouter } from '../lib/router';
 import { formatRamShort, formatToman, toFa } from '../lib/format';
 import { BorderBeam } from './magicui/border-beam';
+import { ScrollRise3D, Tilt3DCard } from './Scroll3D';
 import type { VpsPlan } from '../lib/api';
 
 type OsFilter = 'all' | 'linux' | 'windows';
@@ -116,7 +117,7 @@ export function PricingSection({
 
         {/* Grid of 6 exact plans */}
         <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {visiblePlans.map((plan) => {
+          {visiblePlans.map((plan, idx) => {
             const popular = Boolean(plan.is_popular);
             const disc = discounts[months] || 0;
             const winExtra = osFilter === 'windows' ? Number(plan.windows_extra_toman || 0) : 0;
@@ -127,15 +128,16 @@ export function PricingSection({
             const saveToman = Math.max(0, compPrice - monthlyEffective);
 
             return (
-              <div
-                key={plan.id}
-                className={`relative rounded-3xl p-7 flex flex-col justify-between transition-all duration-300 overflow-hidden ${
-                  popular
-                    ? 'bg-[#070B12] text-white border border-emerald-500/50 shadow-2xl shadow-emerald-950/20 lg:-translate-y-1.5'
-                    : 'bg-white text-slate-900 border border-slate-200/90 hover:border-emerald-400/70 hover:shadow-xl hover:shadow-slate-900/5'
-                }`}
-              >
-                {popular && <BorderBeam size={260} duration={9} colorFrom="#34D399" colorTo="#06B6D4" borderWidth={1.8} />}
+              <ScrollRise3D key={plan.id} delay={idx % 3} distance={75} tilt={13} className="h-full">
+                <Tilt3DCard dark={popular} maxTilt={6} className="h-full rounded-3xl">
+                  <div
+                    className={`relative h-full rounded-3xl p-7 flex flex-col justify-between transition-all duration-300 overflow-hidden ${
+                      popular
+                        ? 'bg-[#070B12] text-white border border-emerald-500/50 shadow-2xl shadow-emerald-950/25 lg:-translate-y-1.5'
+                        : 'bg-white text-slate-900 border border-slate-200/90 hover:border-emerald-400/70 hover:shadow-xl hover:shadow-slate-900/5'
+                    }`}
+                  >
+                    {popular && <BorderBeam size={260} duration={9} colorFrom="#34D399" colorTo="#06B6D4" borderWidth={1.8} />}
 
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -253,7 +255,9 @@ export function PricingSection({
                     </p>
                   )}
                 </div>
-              </div>
+                  </div>
+                </Tilt3DCard>
+              </ScrollRise3D>
             );
           })}
         </div>

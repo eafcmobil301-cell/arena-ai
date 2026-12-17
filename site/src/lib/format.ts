@@ -47,9 +47,11 @@ export function formatCardNumber(raw = ''): string {
   return digits.replace(/(\d{4})(?=\d)/g, '$1-');
 }
 
-export function isValidIranNationalCode(raw: string): boolean {
+export function isValidIranNationalCode(raw: string, strict = false): boolean {
   const code = toAsciiDigits(raw).replace(/\D/g, '');
-  if (!/^\d{10}$/.test(code) || /^(\d)\1{9}$/.test(code)) return false;
+  if (!/^\d{10}$/.test(code)) return false;
+  if (!strict) return true;
+  if (/^(\d)\1{9}$/.test(code)) return false;
   let sum = 0;
   for (let i = 0; i < 9; i++) sum += Number(code[i]) * (10 - i);
   const rem = sum % 11;
@@ -57,8 +59,16 @@ export function isValidIranNationalCode(raw: string): boolean {
   return rem < 2 ? check === rem : check === 11 - rem;
 }
 
+export function normalizeIranMobile(raw: string): string {
+  const d = toAsciiDigits(raw).replace(/\D/g, '');
+  if (d.startsWith('0098') && d.length === 14) return '0' + d.slice(4);
+  if (d.startsWith('98') && d.length === 12) return '0' + d.slice(2);
+  if (d.startsWith('9') && d.length === 10) return '0' + d;
+  return d;
+}
+
 export function isValidIranMobile(raw: string): boolean {
-  return /^09\d{9}$/.test(toAsciiDigits(raw).replace(/\D/g, ''));
+  return /^09\d{9}$/.test(normalizeIranMobile(raw));
 }
 
 export const KYC_LABELS: Record<string, { label: string; tone: string }> = {

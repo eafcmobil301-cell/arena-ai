@@ -89,9 +89,15 @@ function abrin_only_digits(string $s): string {
     return (string)preg_replace('/\D/', '', abrin_ascii_digits($s));
 }
 
-function abrin_valid_iran_national_code(string $raw): bool {
+function abrin_valid_iran_national_code(string $raw, bool $strict = false): bool {
     $code = abrin_only_digits($raw);
-    if (!preg_match('/^\d{10}$/', $code) || preg_match('/^(\d)\1{9}$/', $code)) {
+    if (!preg_match('/^\d{10}$/', $code)) {
+        return false;
+    }
+    if (!$strict) {
+        return true;
+    }
+    if (preg_match('/^(\d)\1{9}$/', $code)) {
         return false;
     }
     $sum = 0;
@@ -103,8 +109,22 @@ function abrin_valid_iran_national_code(string $raw): bool {
     return $rem < 2 ? ($check === $rem) : ($check === 11 - $rem);
 }
 
+function abrin_normalize_iran_mobile(string $raw): string {
+    $d = abrin_only_digits($raw);
+    if (str_starts_with($d, '0098') && strlen($d) === 14) {
+        return '0' . substr($d, 4);
+    }
+    if (str_starts_with($d, '98') && strlen($d) === 12) {
+        return '0' . substr($d, 2);
+    }
+    if (str_starts_with($d, '9') && strlen($d) === 10) {
+        return '0' . $d;
+    }
+    return $d;
+}
+
 function abrin_valid_iran_mobile(string $raw): bool {
-    return (bool)preg_match('/^09\d{9}$/', abrin_only_digits($raw));
+    return (bool)preg_match('/^09\d{9}$/', abrin_normalize_iran_mobile($raw));
 }
 
 function abrin_uuid(): string {
@@ -190,9 +210,11 @@ function abrin_http_request(string $url, string $method = 'GET', ?string $body =
 function abrin_public_settings(array $all): array {
     $keys = [
         'brand_name', 'brand_name_en', 'domain', 'tagline',
-        'seo_title', 'seo_description', 'seo_keywords',
-        'announcement_enabled', 'announcement_text', 'maintenance_mode',
-        'support_telegram', 'support_whatsapp', 'support_phone', 'support_email', 'support_hours',
+        'seo_title', 'seo_description', 'seo_keywords', 'seo_ga_id',
+        'announcement_enabled', 'announcement_text',
+        'maintenance_mode', 'maintenance_message',
+        'registration_enabled', 'kyc_required_for_purchase', 'national_code_strict',
+        'support_telegram', 'support_whatsapp', 'support_instagram', 'support_phone', 'support_email', 'support_hours',
         'discount_3m', 'discount_6m', 'discount_12m', 'min_deposit', 'max_deposit', 'google_demo_enabled',
     ];
     $out = [];
@@ -277,6 +299,49 @@ function abrin_sanitize_user(?array $u): ?array {
     ];
 }
 
+function abrin_all_permissions(): array {
+    return [
+        'overview', 'deposits', 'kyc', 'orders', 'plans', 'users',
+        'tickets', 'transactions', 'coupons', 'notifications',
+        'seo', 'settings', 'admins', 'logs', 'backup',
+    ];
+}
+
+function abrin_role_permissions(string $role): array {
+    if ($role === 'superadmin') {
+        return abrin_all_permissions();
+    }
+    if ($role === 'finance') {
+        return ['overview', 'deposits', 'transactions', 'orders', 'coupons'];
+    }
+    if ($role === 'support') {
+        return ['overview', 'tickets', 'users', 'orders', 'notifications'];
+    }
+    if ($role === 'kyc_reviewer') {
+        return ['overview', 'kyc', 'users', 'tickets'];
+    }
+    return ['overview'];
+}
+
+function abrin_admin_permissions(array $a): array {
+    if (((string)($a['role'] ?? '')) === 'superadmin') {
+        return abrin_all_permissions();
+    }
+    if (isset($a['permissions']) && is_array($a['permissions'])) {
+        return array_values(array_intersect(abrin_all_permissions(), array_map('strval', $a['permissions'])));
+    }
+    return abrin_role_permissions((string)($a['role'] ?? ''));
+}
+
+function abrin_require_perm(array $admin, string $perm): void {
+    if (((string)($admin['role'] ?? '')) === 'superadmin') {
+        return;
+    }
+    if (!in_array($perm, abrin_admin_permissions($admin), true)) {
+        abrin_fail('FORBIDDEN', 'شما دسترسی لازم برای این بخش را ندارید.', 403);
+    }
+}
+
 function abrin_sanitize_admin(array $a): array {
     return [
         'id' => (int)$a['id'],
@@ -284,6 +349,10 @@ function abrin_sanitize_admin(array $a): array {
         'email' => (string)$a['email'],
         'full_name' => (string)($a['full_name'] ?? 'مدیر کل'),
         'role' => (string)($a['role'] ?? 'superadmin'),
+        'is_active' => !empty($a['is_active']),
+        'permissions' => abrin_admin_permissions($a),
+        'last_login_at' => $a['last_login_at'] ?? null,
+        'created_at' => $a['created_at'] ?? null,
     ];
 }
 
