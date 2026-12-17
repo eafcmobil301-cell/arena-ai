@@ -711,12 +711,14 @@
     ctx.save();
     if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = glowBlur; }
     ctx.fillStyle = fill;
+    ctx.beginPath();
     ctx.roundRect(x, y, w, h, r);
     ctx.fill();
     ctx.shadowBlur = 0;
     if (lineWidth > 0) {
       ctx.strokeStyle = stroke;
       ctx.lineWidth = lineWidth;
+      ctx.beginPath();
       ctx.roundRect(x, y, w, h, r);
       ctx.stroke();
     }
@@ -832,6 +834,7 @@
       // RTL order from right to left
       const bx = W - pad - (i + 1) * bw - i * gap;
       ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.beginPath();
       ctx.roundRect(bx, by, bw, 7, 4);
       ctx.fill();
       let fill = i < sceneIdx ? 1 : (i === sceneIdx ? clamp(localP) : 0);
@@ -841,6 +844,7 @@
         g.addColorStop(0, '#34d399');
         g.addColorStop(1, '#06b6d4');
         ctx.fillStyle = g;
+        ctx.beginPath();
         ctx.roundRect(bx + bw - fw, by, fw, 7, 4);
         ctx.fill();
       }
