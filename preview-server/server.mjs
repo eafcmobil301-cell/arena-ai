@@ -1413,6 +1413,17 @@ app.get('/robots.txt', (_req, res) => {
   res.send(renderRobotsTxt(db));
 });
 
+// --- Preview-only direct download for the cPanel deploy bundle (not in php-backend) ---
+app.get('/unlimited313-cpanel-deploy.zip', (_req, res) => {
+  const zipPath = path.join(ROOT, 'deploy', 'unlimited313-cpanel-deploy.zip');
+  if (!fs.existsSync(zipPath)) {
+    return res.status(404).send('Deploy zip not found. Run npm run package first.');
+  }
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store');
+  res.download(zipPath, 'unlimited313-cpanel-deploy.zip');
+});
+
 // --- Serve Separate Admin Panel at /admin ---
 app.use('/admin/assets', express.static(path.join(ADMIN_HTML, 'assets'), { maxAge: '7d' }));
 app.get(['/admin', '/admin/*'], (req, res, next) => {
