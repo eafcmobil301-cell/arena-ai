@@ -1970,19 +1970,7 @@ try {
             abrin_json(['ok' => true, 'settings' => $saved]);
         }
 
-        if ($method === 'GET' && $path === '/admin/backup') {
-            abrin_tx(static function (array &$db) use ($admin): void {
-                abrin_audit_add($db, $admin, 'db.backup', 'system', 'backup');
-            });
-            if (is_file(ABRIN_DATA_FILE)) {
-                header('Content-Type: application/json; charset=utf-8');
-                header('Content-Disposition: attachment; filename="abrincloud-backup-' . gmdate('Y-m-d') . '.json"');
-                header('Cache-Control: no-store');
-                readfile(ABRIN_DATA_FILE);
-                exit;
-            }
-            abrin_fail('NOT_FOUND', 'فایل پشتیبان هنوز ایجاد نشده است.', 404);
-        }
+        // /admin/backup* routes are handled by includes/backup-routes.php
     }
 
     abrin_fail('NOT_FOUND', 'مسیر API یافت نشد.', 404);

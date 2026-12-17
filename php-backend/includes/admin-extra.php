@@ -145,35 +145,10 @@ function abrin_handle_admin_extra(string $method, string $path, array $admin, st
         abrin_json(['ok' => true, 'removed' => $removed]);
     }
 
-    // ── Backup Restore & Audit Log Clear ──────────────────────────────────
-    if ($method === 'POST' && $path === '/admin/backup/restore') {
-        abrin_require_perm($admin, 'backup');
-        $b = abrin_body();
-        $payload = isset($b['data']) && is_array($b['data']) ? $b['data'] : $b;
-        foreach (['settings', 'users', 'vps_plans', 'admin_users'] as $req) {
-            if (!isset($payload[$req]) || !is_array($payload[$req])) {
-                abrin_fail('INVALID_BACKUP', 'فایل پشتیبان معتبر نیست (ساختار ناقص است).', 400);
-            }
-        }
-        if (empty($payload['admin_users'])) {
-            abrin_fail('INVALID_BACKUP', 'فایل پشتیبان باید حداقل یک حساب مدیر داشته باشد.', 400);
-        }
-        $normalized = abrin_ensure_tables($payload);
-        abrin_tx(static function (array &$db) use ($normalized, $admin, $now): void {
-            if (is_file(ABRIN_DATA_FILE)) {
-                $stamp = gmdate('Ymd-His');
-                @copy(ABRIN_DATA_FILE, ABRIN_STORAGE . '/abrin-pre-restore-' . $stamp . '.json');
-            }
-            $curAdminSessions = $db['admin_sessions'];
-            $db = $normalized;
-            // Preserve current admin sessions so uploader isn't kicked out unexpectedly if same admin exists
-            if (empty($db['admin_sessions'])) {
-                $db['admin_sessions'] = $curAdminSessions;
-            }
-            $db['settings']['_restored_at'] = $now;
-            abrin_audit_add($db, $admin, 'backup.restore', 'system', '', 'بازگردانی کامل نسخه پشتیبان');
-        });
-        abrin_json(['ok' => true, 'message' => 'نسخه پشتیبان با موفقیت بازگردانی شد (یک کپی ایمنی از وضعیت قبلی در _storage ذخیره گردید).']);
+    // ── Backup & Restore (delegated to backup-routes.php) ─────────────────
+    if (str_starts_with($path, '/admin/backup') || $path === '/admin/export/phones') {
+        require_once __DIR__ . '/backup-routes.php';
+        abrin_handle_backup_routes($method, $path, $admin, $now);
     }
 
     if ($method === 'POST' && $path === '/admin/audit-logs/clear') {

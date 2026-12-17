@@ -33,7 +33,7 @@ const fmtBytes = (b: number) => {
   return `${toFa((b / 1024 / 1024).toFixed(2))} MB`;
 };
 
-export function SettingsPage({ notify }: { notify: (t: string, ok?: boolean) => void }) {
+export function SettingsPage({ notify, onOpenBackup }: { notify: (t: string, ok?: boolean) => void; onOpenBackup?: () => void }) {
   const [tab, setTab] = useState<'billing' | 'site' | 'system' | 'backup' | 'security'>('billing');
   const [s, setS] = useState<Record<string, string>>({});
   const [sys, setSys] = useState<SystemInfo | null>(null);
@@ -87,9 +87,11 @@ export function SettingsPage({ notify }: { notify: (t: string, ok?: boolean) => 
     if (!confirm('آیا مطمئن هستید؟ اطلاعات فعلی با فایل بکاپ جایگزین می‌شود (قبل از آن یک کپی ایمنی خودکار گرفته می‌شود).')) return;
     setRestoring(true);
     try {
-      const txt = await file.text();
-      const parsed = JSON.parse(txt);
-      const r = await adminFetch<{ message: string }>('/api/admin/backup/restore', { method: 'POST', json: { data: parsed } });
+      const fd = new FormData();
+      fd.append('backup', file);
+      fd.append('keep_session', '1');
+      fd.append('restore_uploads', '1');
+      const r = await adminFetch<{ message: string }>('/api/admin/backup/restore', { method: 'POST', body: fd });
       notify(r.message || 'بازگردانی انجام شد.');
     } catch (e) {
       notify(e instanceof AdminApiError ? e.message : 'فایل JSON معتبر نیست.', false);
@@ -257,14 +259,21 @@ export function SettingsPage({ notify }: { notify: (t: string, ok?: boolean) => 
       )}
 
       {tab === 'backup' && (
+        <div className="space-y-4">
+          {onOpenBackup && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="font-bold text-emerald-900">بخش اختصاصی و کامل «دانلود و دادن بکاپ» (همراه با عکس مدارک، خروجی اکسل شماره‌ها و پیش‌نمایش) در منوی اصلی اضافه شده است.</span>
+              <button onClick={onOpenBackup} className="rounded-xl bg-emerald-600 text-white px-4 py-2 font-extrabold cursor-pointer">ورود به بخش دانلود و دادن بکاپ</button>
+            </div>
+          )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
           <div className="rounded-2xl bg-white border border-slate-200 p-6 space-y-3 flex flex-col justify-between">
             <div>
               <h2 className="text-sm font-black flex items-center gap-2"><Download className="h-4 w-4 text-emerald-600" /> دانلود نسخه پشتیبان کامل (JSON)</h2>
-              <p className="text-slate-500 mt-1.5 leading-relaxed">شامل تمام کاربران، مدیران، سفارش‌ها، پلن‌ها، کدهای تخفیف، رسیدها، تیکت‌ها، مقالات و تنظیمات سایت است.</p>
+              <p className="text-slate-500 mt-1.5 leading-relaxed">شامل تمام کاربران، شماره‌ها، مدیران، سفارش‌ها، پلن‌ها، کدهای تخفیف، رسیدها، تیکت‌ها، مقالات، تنظیمات و فایل‌ها است.</p>
             </div>
-            <a href="/api/admin/backup" className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-3 font-extrabold">
-              <Download className="h-4 w-4" /> دانلود فایل بکاپ
+            <a href="/api/admin/backup?full=1" className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-3 font-extrabold">
+              <Download className="h-4 w-4" /> دانلود فایل بکاپ کامل
             </a>
           </div>
           <div className="rounded-2xl bg-white border border-amber-200 p-6 space-y-3 flex flex-col justify-between">
@@ -277,6 +286,7 @@ export function SettingsPage({ notify }: { notify: (t: string, ok?: boolean) => 
               <input type="file" accept=".json,application/json" className="hidden" disabled={restoring} onChange={(e) => handleRestore(e.target.files?.[0] || null)} />
             </label>
           </div>
+        </div>
         </div>
       )}
 

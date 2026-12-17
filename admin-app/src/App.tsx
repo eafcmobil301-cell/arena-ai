@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   LayoutDashboard, Receipt, ShieldCheck, Server, Layers, Users, LifeBuoy,
   ScrollText, Globe, Settings, History, LogOut, ExternalLink, Menu, X,
-  Tag, Bell, UserCog,
+  Tag, Bell, UserCog, DatabaseBackup,
 } from 'lucide-react';
 import { adminFetch, setAdminCsrf } from './lib/api';
 import { AdminLoginPage, type AdminUser } from './pages/AdminLoginPage';
@@ -18,6 +18,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { CouponsPage } from './pages/CouponsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { AdminsPage } from './pages/AdminsPage';
+import { BackupRestorePage } from './pages/BackupRestorePage';
 import { AuditLogsPage, TransactionsPage } from './pages/LedgerAndLogsPage';
 import { toFa } from './lib/format';
 
@@ -89,6 +90,7 @@ export function App() {
       items: [
         { id: 'seo', perm: 'seo', label: 'سئو، وبلاگ و FAQ', icon: Globe },
         { id: 'admins', perm: 'admins', label: 'مدیران و دسترسی‌ها', icon: UserCog },
+        { id: 'backup', perm: 'backup', label: 'دانلود و دادن بکاپ', icon: DatabaseBackup },
         { id: 'settings', perm: 'settings', label: 'تنظیمات و سیستم', icon: Settings },
         { id: 'logs', perm: 'logs', label: 'لاگ عملیات', icon: History },
       ],
@@ -187,7 +189,8 @@ export function App() {
           {tab === 'transactions' && <TransactionsPage />}
           {tab === 'seo' && <ContentSeoPage notify={notify} />}
           {tab === 'admins' && <AdminsPage notify={notify} currentAdminId={admin.id} />}
-          {tab === 'settings' && <SettingsPage notify={notify} />}
+          {tab === 'backup' && <BackupRestorePage notify={notify} onChanged={refreshBadges} />}
+          {tab === 'settings' && <SettingsPage notify={notify} onOpenBackup={() => setTab('backup')} />}
           {tab === 'logs' && <AuditLogsPage />}
         </main>
       </div>

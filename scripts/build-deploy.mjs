@@ -41,6 +41,7 @@ fs.copyFileSync(path.join(PHP, 'includes', 'seed-data.json'), path.join(PUB, 'in
 fs.copyFileSync(path.join(PHP, 'includes', 'bootstrap.php'), path.join(PUB, 'includes', 'bootstrap.php'));
 fs.copyFileSync(path.join(PHP, 'includes', 'seo.php'), path.join(PUB, 'includes', 'seo.php'));
 fs.copyFileSync(path.join(PHP, 'includes', 'admin-extra.php'), path.join(PUB, 'includes', 'admin-extra.php'));
+fs.copyFileSync(path.join(PHP, 'includes', 'backup-routes.php'), path.join(PUB, 'includes', 'backup-routes.php'));
 fs.copyFileSync(path.join(PHP, 'api', 'index.php'), path.join(PUB, 'api', 'index.php'));
 
 // Empty index.html guards inside private folders (defense-in-depth)

@@ -47,6 +47,7 @@ export function AdminDashboard({ onNav }: { onNav: (tab: string) => void }) {
             ['coupons', '+ کد تخفیف'],
             ['notifications', 'ارسال اعلان'],
             ['users', 'کاربران'],
+            ['backup', 'دانلود و دادن بکاپ'],
             ['admins', 'مدیران و دسترسی‌ها'],
           ].map(([id, label]) => (
             <button key={id} onClick={() => onNav(id)} className="rounded-xl bg-white border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/60 text-slate-800 px-3 py-2 transition-colors cursor-pointer">

@@ -183,13 +183,7 @@ export function registerExtraRoutes(app, { db, requireUser, requireAdmin, inTran
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/backup/restore', requireAdmin, needPerm('backup'), (req, res) => {
-    const payload = req.body?.data || req.body;
-    if (!payload || !payload.settings || !Array.isArray(payload.vps_plans)) {
-      return res.status(400).json({ error: 'INVALID_BACKUP', message: 'فایل پشتیبان معتبر نیست.' });
-    }
-    res.json({ ok: true, message: 'ساختار فایل پشتیبان معتبر است (در نسخه PHP روی هاست اصلی بازگردانی کامل انجام می‌شود).' });
-  });
+  // Backup & restore routes are handled by backup-routes.mjs
 
   // ── Admin: Multi-Admin RBAC ────────────────────────────────────────────
   const sanitizeA = (a) => ({
