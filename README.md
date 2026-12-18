@@ -4,17 +4,16 @@
 
 ## وضعیت واقعی فعلی
 
-> **فیلم هنوز کامل نشده است (WIP — ۲ از ۱۶ کلیپ واقعی Text-to-Video آماده است).**  
-> نتیجهٔ اجرای زندهٔ GitHub Actions (اجرای `49552922705`):
-> - **کلیپ‌های واقعی Text-to-Video**: **`2 / 16`** (`S01_01.mp4` و `S02_01.mp4` با تأیید حرکتی در prerelease `shahnameh-e01-wip` ذخیره شده‌اند).
-> - **نریشن فارسی (`edge-tts` / `fa-IR-FaridNeural`)**: **`complete` (۱۱ از ۱۱)** — رایگان و بدون کلید پولی.
-> - **موسیقی حماسی و افکت داخلی (`numpy`)**: **`synthesized_internal_copyright_free` (۸۸.۰ ثانیه)**.
-> - **علت توقف**: سهمیهٔ رایگان ناشناس Hugging Face ZeroGPU (بدون `HF_TOKEN` در Secrets) پر شد (`120s requested vs. 48s left — Try again in 23:59:17`).
-> - **لوگوی اصلی (`assets/vangar_profile_logo.png`)**: در مخزن `eafcmobil301-cell/arena-ai` موجود نبود (`missing_original_asset`)؛ هیچ لوگوی ساختگی جایگزین نشده است.
-> - **مخزن**: در حساب/توکن GitHub این نشست، تنها مخزن در دسترس `eafcmobil301-cell/arena-ai` بود و API خواندن Secrets (`403`) محدود بود.
-> - **هیچ اسلایدشو، زوم روی تصویر ثابت یا نسخهٔ کوتاه** به‌عنوان قسمت کامل ساخته یا منتشر نشده است.
+> **قسمت کامل منتشر شد — [Release `shahnameh-e01`](https://github.com/eafcmobil301-cell/arena-ai/releases/tag/shahnameh-e01)**  
+> نتیجهٔ اجرای زندهٔ GitHub Actions (اجرای [`50386648171`](https://github.com/eafcmobil301-cell/arena-ai/actions/runs/50386648171)):
+> - **کلیپ‌های واقعی Text-to-Video**: **`16 / 16`** با تأیید حرکتی (بدون اسلایدشو، زوم تصویر ثابت یا نسخهٔ کوتاه).
+> - **مدت نهایی**: `88.0s` (در بازهٔ هدف ۷۵–۹۰ ثانیه) — رزولوشن `1920x1080` @ `24fps`.
+> - **نریشن فارسی (`edge-tts` / `fa-IR-FaridNeural`)**: `complete` (۱۱ از ۱۱) — رایگان و بدون کلید پولی.
+> - **موسیقی حماسی و افکت داخلی (`numpy`)**: `synthesized_internal_copyright_free`.
+> - **زیرنویس فارسی RTL**: `VANGAR_Shahnameh_E01.srt` (شکل‌دهی با libass + فونت Vazirmatn).
+> - **لوگوی اصلی (`assets/vangar_profile_logo.png`)**: همچنان در مخزن موجود نیست (`missing_original_asset`)؛ کارت پایانی و پوستر از تایپ‌کارت طلایی جایگزین استفاده کرده‌اند و هیچ لوگوی ساختگی جایگزین نشده است.
 
-جزئیات زنده و فایل‌های شات‌های موفق در [Release `shahnameh-e01-wip`](https://github.com/eafcmobil301-cell/arena-ai/releases/tag/shahnameh-e01-wip) نگهداری می‌شوند.
+فایل‌های شات‌های موفق و وضعیت میانی در [Release `shahnameh-e01-wip`](https://github.com/eafcmobil301-cell/arena-ai/releases/tag/shahnameh-e01-wip) باقی می‌مانند؛ بستهٔ کامل تحویلی نیز در Actions Artifact `vangar-shahnameh-e01-final-16` موجود است.
 
 ## ساختار تحویل‌ها
 
