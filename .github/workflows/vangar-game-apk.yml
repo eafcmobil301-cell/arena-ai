@@ -5,6 +5,11 @@ name: VANGAR Game APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/3c092525-arena-ai]
+    paths:
+      - "game/**"
+      - ".github/workflows/vangar-game-apk.yml"
 
 permissions:
   contents: write
