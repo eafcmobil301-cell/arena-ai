@@ -33,3 +33,5 @@ tmp/
 # Node / game toolchain
 game/node_modules/
 game/dist/
+game/android/
+game/.gradle/
