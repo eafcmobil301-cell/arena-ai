@@ -239,45 +239,57 @@ def synthesize_preview_score(total_dur: float, end_card_start: float, out_wav: P
 
 
 async def _synth_preview_cues(available_scenes: list[dict[str, Any]], scene_windows: dict[int, tuple[float, float]]) -> tuple[list[dict[str, Any]], Path | None]:
-    """Synthesize Persian TTS only for cues matching the real available scenes, timed to preview."""
-    cues_meta: list[dict[str, Any]] = []
-    ok = 0
+    """Synthesize Persian TTS only for cues matching the real available scenes, timed to preview.
+
+    Cues that share one scene window are placed sequentially (equal slots) so multiple
+    lines in the same scene never overlap each other on screen or in the mix.
+    """
+    by_scene: dict[int, list[dict[str, Any]]] = {}
     for cue in available_scenes:
         sc = int(cue["scene"])
-        if sc not in scene_windows:
-            continue
+        if sc in scene_windows:
+            by_scene.setdefault(sc, []).append(cue)
+
+    cues_meta: list[dict[str, Any]] = []
+    ok = 0
+    for sc in sorted(by_scene):
         win_start, win_end = scene_windows[sc]
-        slot = max(1.5, (win_end - win_start) - 0.6)
-        speaker = cue["speaker"]
-        profile = VOICE_PROFILES.get(speaker, VOICE_PROFILES["narrator"])
-        mp3_path = AUDIO_DIR / f"preview_{cue['id']}_{speaker}.mp3"
-        wav_path = AUDIO_DIR / f"preview_{cue['id']}_{speaker}.wav"
-        meta = {
-            "id": cue["id"],
-            "scene": sc,
-            "speaker": speaker,
-            "start_sec": round(win_start + 0.35, 3),
-            "end_sec": round(win_end - 0.25, 3),
-            "subtitle_text": cue["subtitle_text"],
-            "status": "pending",
-            "wav_path": None,
-            "actual_duration_sec": 0.0,
-        }
-        try:
-            await _synth_one(cue["tts_text"], profile, mp3_path)
-            dur = _mp3_to_trimmed_wav(mp3_path, wav_path, target_slot_sec=slot)
-            if dur <= 0.1:
-                raise RuntimeError("empty tts")
-            meta["status"] = "succeeded"
-            meta["wav_path"] = str(wav_path)
-            meta["actual_duration_sec"] = round(dur, 3)
-            meta["end_sec"] = round(min(win_end - 0.15, meta["start_sec"] + dur + 0.15), 3)
-            ok += 1
-            print(f"[wip_preview] TTS OK {cue['id']} (scene {sc}): {dur:.2f}s in window {win_start:.2f}-{win_end:.2f}s")
-        except Exception as exc:
-            print(f"[wip_preview] TTS FAIL {cue['id']}: {redact_secrets(str(exc))[:180]}")
-            meta["status"] = "failed"
-        cues_meta.append(meta)
+        group = by_scene[sc]
+        n = len(group)
+        usable = max(2.0, (win_end - win_start) - 0.7)
+        slot = max(1.5, usable / n)
+        for i, cue in enumerate(group):
+            start = win_start + 0.35 + i * slot
+            speaker = cue["speaker"]
+            profile = VOICE_PROFILES.get(speaker, VOICE_PROFILES["narrator"])
+            mp3_path = AUDIO_DIR / f"preview_{cue['id']}_{speaker}.mp3"
+            wav_path = AUDIO_DIR / f"preview_{cue['id']}_{speaker}.wav"
+            meta = {
+                "id": cue["id"],
+                "scene": sc,
+                "speaker": speaker,
+                "start_sec": round(start, 3),
+                "end_sec": round(min(win_end - 0.2, start + slot - 0.15), 3),
+                "subtitle_text": cue["subtitle_text"],
+                "status": "pending",
+                "wav_path": None,
+                "actual_duration_sec": 0.0,
+            }
+            try:
+                await _synth_one(cue["tts_text"], profile, mp3_path)
+                dur = _mp3_to_trimmed_wav(mp3_path, wav_path, target_slot_sec=max(1.2, slot - 0.2))
+                if dur <= 0.1:
+                    raise RuntimeError("empty tts")
+                meta["status"] = "succeeded"
+                meta["wav_path"] = str(wav_path)
+                meta["actual_duration_sec"] = round(dur, 3)
+                meta["end_sec"] = round(min(win_end - 0.15, start + dur + 0.15), 3)
+                ok += 1
+                print(f"[wip_preview] TTS OK {cue['id']} (scene {sc}): {dur:.2f}s at {start:.2f}s (slot {slot:.2f}s)")
+            except Exception as exc:
+                print(f"[wip_preview] TTS FAIL {cue['id']}: {redact_secrets(str(exc))[:180]}")
+                meta["status"] = "failed"
+            cues_meta.append(meta)
 
     if ok == 0:
         return cues_meta, None
@@ -361,7 +373,9 @@ def build_wip_preview(
         cmd_j = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error"]
         for p in norm_paths:
             cmd_j.extend(["-i", str(p)])
-        fc = [f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps},format=yuv420p[vin{i}]" for i in range(len(norm_paths))]
+        # IMPORTANT: settb must come AFTER fps — the fps filter resets the timebase to
+        # 1/fps, which made chained xfade inputs mismatch (1/1000000 vs 1/24) at >=3 clips.
+        fc = [f"[{i}:v]setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[vin{i}]" for i in range(len(norm_paths))]
         running = clip_durations[0]
         prev = "[vin0]"
         for i in range(1, len(norm_paths)):

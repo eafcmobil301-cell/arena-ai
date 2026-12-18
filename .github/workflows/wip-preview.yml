@@ -54,7 +54,12 @@ jobs:
 
       - name: Build single playable WIP preview MP4 (zero ZeroGPU quota used)
         run: |
-          python scripts/build_wip_preview.py | tee /tmp/preview_meta.json
+          set -euo pipefail
+          if ! python scripts/build_wip_preview.py 2>/tmp/preview_err.log | tee /tmp/preview_meta.json; then
+            echo "::error::build_wip_preview.py failed — traceback:"
+            tail -n 60 /tmp/preview_err.log
+            exit 1
+          fi
           test -s output/VANGAR_Shahnameh_E01_WIP_PREVIEW.mp4
           ls -lh output/VANGAR_Shahnameh_E01_WIP_PREVIEW.mp4
 
@@ -81,8 +86,13 @@ jobs:
           if p.exists():
               txt = p.read_text(encoding="utf-8")
               idx = txt.find("{")
+              d = None
               if idx >= 0:
-                  d = json.loads(txt[idx:])
+                  try:
+                      d = json.loads(txt[idx:])
+                  except Exception:
+                      d = None
+              if d:
                   print("# VANGAR Shahnameh E01 — WIP Preview (NOT full episode)")
                   print("")
                   print(f"- File: `VANGAR_Shahnameh_E01_WIP_PREVIEW.mp4` (`{d['size_bytes']}` bytes)")
