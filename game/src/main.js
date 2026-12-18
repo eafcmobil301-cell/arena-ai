@@ -261,9 +261,11 @@ async function buildGame(sel) {
       }
       audio.update(game.player.rpm, input.throttle, game.player.speedKmh, game.player._drifting);
       if (game.shadowLight) {
+        // DirectionalLight has no setTarget() in Babylon 9 — follow the car by
+        // moving its position; the direction (set at construction) stays fixed,
+        // which keeps the shadow frustum centered near the player.
         const p = game.player.chassis.position;
         game.shadowLight.position.set(p.x + 50, p.y + 110, p.z + 45);
-        game.shadowLight.setTarget(game.player.chassis);
       }
     }
 
