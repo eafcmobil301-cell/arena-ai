@@ -1,76 +1,748 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fa" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>VANGAR — دموی گرافیک و فیزیک</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #05070c; }
-    #renderCanvas {
-      width: 100%; height: 100%; display: block;
-      touch-action: none; outline: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-    #hud {
-      position: fixed; top: 14px; right: 16px; left: 16px;
-      display: flex; justify-content: space-between; align-items: flex-start;
-      pointer-events: none; font-family: "Segoe UI", Tahoma, sans-serif;
-      direction: rtl; z-index: 10;
-    }
-    .card {
-      background: rgba(8, 10, 16, 0.62);
-      border: 1px solid rgba(212, 175, 55, 0.45);
-      border-radius: 12px; padding: 10px 16px;
-      color: #f3e6c3; backdrop-filter: blur(8px);
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
-    }
-    .card h1 { font-size: 17px; font-weight: 700; color: #e8c65a; letter-spacing: 0.5px; }
-    .card p { font-size: 12.5px; opacity: 0.85; margin-top: 3px; }
-    #stats { font-size: 12.5px; line-height: 1.7; text-align: left; direction: ltr; }
-    #stats b { color: #e8c65a; }
-    #hint {
-      position: fixed; bottom: 18px; right: 50%; transform: translateX(50%);
-      background: rgba(8, 10, 16, 0.62); border: 1px solid rgba(212, 175, 55, 0.35);
-      color: #efe3c0; border-radius: 999px; padding: 8px 22px;
-      font-family: "Segoe UI", Tahoma, sans-serif; font-size: 13px;
-      pointer-events: none; z-index: 10; backdrop-filter: blur(8px);
-    }
-    #loading {
-      position: fixed; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 14px;
-      background: #05070c; color: #e8c65a; z-index: 50;
-      font-family: "Segoe UI", Tahoma, sans-serif; font-size: 16px;
-      transition: opacity 0.6s ease;
-    }
-    #loading .ring {
-      width: 54px; height: 54px; border-radius: 50%;
-      border: 3px solid rgba(232, 198, 90, 0.25); border-top-color: #e8c65a;
-      animation: spin 0.9s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    #loading.hide { opacity: 0; pointer-events: none; }
-  </style>
-</head>
-<body>
-  <canvas id="renderCanvas"></canvas>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070d" />
+    <title>VANGAR Night Racing — مسابقهٔ خیابانی شبانه</title>
+    <style>
+      @font-face {
+        font-family: "Vazirmatn";
+        src: url("/fonts/Vazirmatn-Regular.ttf") format("truetype");
+        font-weight: 400;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Vazirmatn";
+        src: url("/fonts/Vazirmatn-Bold.ttf") format("truetype");
+        font-weight: 700;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Vazirmatn";
+        src: url("/fonts/Vazirmatn-Black.ttf") format("truetype");
+        font-weight: 900;
+        font-display: swap;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #05070d;
+        font-family: "Vazirmatn", system-ui, sans-serif;
+        color: #e8eefc;
+        touch-action: none;
+      }
+      #renderCanvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        outline: none;
+        touch-action: none;
+      }
+      .hidden {
+        display: none !important;
+      }
 
-  <div id="loading"><div class="ring"></div><div>در حال بارگذاری موتور گرافیک…</div></div>
+      /* ---------- loading ---------- */
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: radial-gradient(ellipse at 50% 40%, #0b1226 0%, #05070d 70%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+      }
+      #loading .brand {
+        font-size: 46px;
+        font-weight: 900;
+        letter-spacing: 6px;
+        background: linear-gradient(90deg, #38e1ff, #7a5cff, #ff3b7a);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      #loadBar {
+        width: min(320px, 70vw);
+        height: 8px;
+        border-radius: 8px;
+        background: #131a2e;
+        overflow: hidden;
+      }
+      #loadFill {
+        height: 100%;
+        width: 5%;
+        border-radius: 8px;
+        background: linear-gradient(90deg, #38e1ff, #7a5cff);
+        transition: width 0.3s ease;
+      }
+      #loadText {
+        font-size: 14px;
+        color: #8fa3c8;
+      }
 
-  <div id="hud">
-    <div class="card">
-      <h1>VANGAR — دموی گرافیک و فیزیک</h1>
-      <p>Babylon.js 9 · Havok Physics · WebGPU-ready</p>
+      /* ---------- menu ---------- */
+      #menu {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: max(16px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom));
+        background: linear-gradient(180deg, rgba(4, 6, 12, 0.72) 0%, rgba(4, 6, 12, 0) 28%, rgba(4, 6, 12, 0) 55%, rgba(4, 6, 12, 0.85) 100%);
+      }
+      #menu header {
+        text-align: center;
+        pointer-events: none;
+      }
+      #menu .logo {
+        font-size: clamp(30px, 6vw, 54px);
+        font-weight: 900;
+        letter-spacing: 8px;
+        background: linear-gradient(90deg, #38e1ff, #a78bfa, #ff4d8d);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 0 22px rgba(56, 225, 255, 0.35));
+      }
+      #menu .logo span {
+        display: block;
+        font-size: clamp(12px, 2vw, 16px);
+        letter-spacing: 14px;
+        color: #7f95c0;
+        -webkit-text-fill-color: #7f95c0;
+        margin-top: 2px;
+      }
+      #menu .subtitle {
+        margin-top: 6px;
+        font-size: 15px;
+        color: #9fb4dd;
+      }
+
+      #menu .bottom {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        pointer-events: none;
+        max-width: 1080px;
+        margin: 0 auto;
+        width: 100%;
+      }
+      #carSelect {
+        display: flex;
+        gap: 14px;
+        justify-content: center;
+        flex-wrap: wrap;
+        pointer-events: auto;
+      }
+      .carCard {
+        background: rgba(12, 17, 32, 0.78);
+        border: 1px solid rgba(90, 110, 160, 0.35);
+        border-radius: 16px;
+        padding: 12px 20px;
+        min-width: 200px;
+        cursor: pointer;
+        backdrop-filter: blur(8px);
+        transition: all 0.18s ease;
+        text-align: center;
+      }
+      .carCard:hover {
+        border-color: rgba(56, 225, 255, 0.6);
+        transform: translateY(-2px);
+      }
+      .carCard.sel {
+        border-color: #38e1ff;
+        box-shadow: 0 0 24px rgba(56, 225, 255, 0.35), inset 0 0 18px rgba(56, 225, 255, 0.08);
+        background: rgba(14, 24, 44, 0.9);
+      }
+      .carCard h3 {
+        font-size: 20px;
+        font-weight: 900;
+        margin-bottom: 4px;
+      }
+      .carCard .specs {
+        font-size: 12px;
+        color: #8fa3c8;
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+
+      #colorRow {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        pointer-events: auto;
+      }
+      .swatch {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        cursor: pointer;
+        transition: transform 0.15s ease, border-color 0.15s ease;
+      }
+      .swatch:hover {
+        transform: scale(1.12);
+      }
+      .swatch.sel {
+        border-color: #38e1ff;
+        box-shadow: 0 0 14px rgba(56, 225, 255, 0.7);
+        transform: scale(1.15);
+      }
+
+      #modeRow {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+        pointer-events: auto;
+      }
+      .chip {
+        background: rgba(12, 17, 32, 0.8);
+        border: 1px solid rgba(90, 110, 160, 0.35);
+        color: #dfe8ff;
+        border-radius: 14px;
+        padding: 9px 16px;
+        cursor: pointer;
+        font-family: inherit;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 150px;
+        transition: all 0.15s ease;
+      }
+      .chip small {
+        color: #8093b8;
+        font-size: 11px;
+      }
+      .chip.sel {
+        border-color: #7a5cff;
+        box-shadow: 0 0 18px rgba(122, 92, 255, 0.4);
+        background: rgba(24, 20, 52, 0.9);
+      }
+
+      #menu footer {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        align-items: center;
+        pointer-events: auto;
+        flex-wrap: wrap;
+      }
+      #qualitySel {
+        background: rgba(12, 17, 32, 0.9);
+        color: #dfe8ff;
+        border: 1px solid rgba(90, 110, 160, 0.45);
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-family: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .btn {
+        font-family: inherit;
+        font-weight: 700;
+        font-size: 16px;
+        border: none;
+        border-radius: 14px;
+        padding: 13px 30px;
+        cursor: pointer;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+      }
+      .btn:active {
+        transform: scale(0.97);
+      }
+      .btn.primary {
+        background: linear-gradient(90deg, #1fb6ff, #7a5cff);
+        color: white;
+        box-shadow: 0 6px 26px rgba(56, 160, 255, 0.45);
+        font-size: 18px;
+        padding: 15px 44px;
+      }
+      .btn.ghost {
+        background: rgba(20, 26, 44, 0.85);
+        color: #b9c7e8;
+        border: 1px solid rgba(90, 110, 160, 0.4);
+      }
+
+      /* ---------- HUD ---------- */
+      #hud {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        pointer-events: none;
+      }
+      #minimap {
+        position: absolute;
+        top: max(12px, env(safe-area-inset-top));
+        right: 12px;
+        width: 150px;
+        height: 150px;
+        border-radius: 50%;
+        border: 2px solid rgba(56, 225, 255, 0.45);
+        box-shadow: 0 0 18px rgba(0, 0, 0, 0.6);
+      }
+      #topbar {
+        position: absolute;
+        top: max(14px, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 18px;
+        align-items: center;
+        background: rgba(8, 11, 20, 0.72);
+        border: 1px solid rgba(90, 110, 160, 0.3);
+        border-radius: 14px;
+        padding: 8px 20px;
+        font-size: 20px;
+        font-weight: 700;
+        backdrop-filter: blur(6px);
+      }
+      #posInfo {
+        color: #ffd166;
+        font-size: 16px;
+      }
+      #cpInfo {
+        position: absolute;
+        top: calc(max(14px, env(safe-area-inset-top)) + 52px);
+        left: 50%;
+        transform: translateX(-50%);
+        color: #9fd7ff;
+        font-size: 14px;
+        background: rgba(8, 11, 20, 0.6);
+        padding: 4px 14px;
+        border-radius: 10px;
+      }
+      #speedoWrap {
+        position: absolute;
+        bottom: max(16px, env(safe-area-inset-bottom));
+        right: 16px;
+        width: 220px;
+        height: 220px;
+      }
+      #speedo {
+        position: absolute;
+        inset: 0;
+      }
+      #speedVal {
+        position: absolute;
+        top: 58%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 44px;
+        font-weight: 900;
+        color: #fff;
+        text-shadow: 0 0 16px rgba(56, 225, 255, 0.6);
+        font-variant-numeric: tabular-nums;
+      }
+      #speedUnit {
+        position: absolute;
+        top: 74%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 13px;
+        color: #8fa3c8;
+        letter-spacing: 2px;
+      }
+      #gearVal {
+        position: absolute;
+        top: 30%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 30px;
+        font-weight: 900;
+        color: #38e1ff;
+        text-shadow: 0 0 12px rgba(56, 225, 255, 0.7);
+      }
+      #rpmBar {
+        position: absolute;
+        bottom: -6px;
+        left: 12%;
+        width: 76%;
+        height: 7px;
+        background: rgba(20, 26, 44, 0.9);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      #rpmFill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #2f8fff, #38e1ff 60%, #ff3b4e);
+        border-radius: 6px;
+      }
+      #driftBox {
+        position: absolute;
+        bottom: 34%;
+        left: 50%;
+        transform: translateX(-50%) scale(0.8);
+        text-align: center;
+        opacity: 0;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+      #driftBox.show {
+        opacity: 1;
+        transform: translateX(-50%) scale(1);
+      }
+      #driftLabel {
+        display: block;
+        font-size: 22px;
+        font-weight: 900;
+        color: #ffd166;
+        text-shadow: 0 0 18px rgba(255, 209, 102, 0.65);
+      }
+      #driftScore {
+        font-size: 34px;
+        font-weight: 900;
+        color: #fff;
+        text-shadow: 0 0 14px rgba(122, 92, 255, 0.8);
+      }
+      #driftCombo {
+        font-size: 16px;
+        color: #38e1ff;
+      }
+      #camLabel {
+        position: absolute;
+        bottom: max(18px, env(safe-area-inset-bottom));
+        left: 16px;
+        font-size: 13px;
+        color: #8fa3c8;
+        background: rgba(8, 11, 20, 0.65);
+        padding: 6px 12px;
+        border-radius: 10px;
+      }
+
+      /* touch controls (shown only on touch devices) */
+      .ctl {
+        position: absolute;
+        pointer-events: auto;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(18, 24, 42, 0.55);
+        border: 1.5px solid rgba(120, 145, 200, 0.45);
+        color: #dfe8ff;
+        border-radius: 18px;
+        font-family: inherit;
+        font-weight: 700;
+        backdrop-filter: blur(4px);
+        touch-action: none;
+      }
+      body.touch .ctl {
+        display: flex;
+      }
+      .ctl.active {
+        background: rgba(56, 225, 255, 0.3);
+        border-color: #38e1ff;
+      }
+      #ctlSteerL,
+      #ctlSteerR {
+        bottom: max(24px, env(safe-area-inset-bottom));
+        width: 84px;
+        height: 84px;
+        font-size: 30px;
+      }
+      #ctlSteerL {
+        right: 130px;
+      }
+      #ctlSteerR {
+        right: 226px;
+      }
+      #ctlGas,
+      #ctlBrake {
+        bottom: max(24px, env(safe-area-inset-bottom));
+        width: 96px;
+        height: 110px;
+        font-size: 18px;
+      }
+      #ctlGas {
+        left: 24px;
+        border-color: rgba(56, 225, 255, 0.55);
+      }
+      #ctlBrake {
+        left: 132px;
+      }
+      #ctlHB {
+        bottom: calc(max(24px, env(safe-area-inset-bottom)) + 122px);
+        left: 24px;
+        width: 96px;
+        height: 56px;
+        font-size: 15px;
+      }
+      #btnCam,
+      #btnReset,
+      #btnPause {
+        width: 58px;
+        height: 44px;
+        font-size: 12px;
+        top: max(14px, env(safe-area-inset-top));
+      }
+      #btnCam {
+        left: 84px;
+      }
+      #btnReset {
+        left: 16px;
+      }
+      #btnPause {
+        left: 152px;
+      }
+
+      /* ---------- countdown ---------- */
+      #countdown {
+        position: fixed;
+        inset: 0;
+        z-index: 35;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        font-size: clamp(90px, 22vw, 190px);
+        font-weight: 900;
+        color: #fff;
+        text-shadow: 0 0 60px rgba(56, 225, 255, 0.85), 0 0 120px rgba(122, 92, 255, 0.6);
+      }
+      #countdown.pop {
+        animation: pop 0.6s ease;
+      }
+      @keyframes pop {
+        0% {
+          transform: scale(1.7);
+          opacity: 0;
+        }
+        30% {
+          transform: scale(1);
+          opacity: 1;
+        }
+        100% {
+          transform: scale(0.92);
+          opacity: 0.85;
+        }
+      }
+
+      /* ---------- modals ---------- */
+      .modal {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: rgba(3, 5, 10, 0.78);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(6px);
+      }
+      .panel {
+        background: linear-gradient(180deg, #0e1426, #0a0f1d);
+        border: 1px solid rgba(90, 110, 160, 0.45);
+        border-radius: 22px;
+        padding: 30px 34px;
+        width: min(440px, 90vw);
+        text-align: center;
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .panel h2 {
+        font-size: 28px;
+        font-weight: 900;
+        background: linear-gradient(90deg, #38e1ff, #a78bfa);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .panel .row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 15px;
+        color: #b9c7e8;
+        background: rgba(18, 24, 42, 0.7);
+        padding: 10px 16px;
+        border-radius: 12px;
+      }
+      .panel .row b {
+        color: #fff;
+      }
+      .panel .btn {
+        width: 100%;
+      }
+      #credits .panel {
+        text-align: right;
+        font-size: 14px;
+        line-height: 2;
+        color: #b9c7e8;
+      }
+      #credits h3 {
+        text-align: center;
+        color: #fff;
+        font-size: 18px;
+      }
+      #credits a {
+        color: #38e1ff;
+      }
+
+      /* ---------- error ---------- */
+      #errorOverlay {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        background: #14060a;
+        color: #ffd7dc;
+        padding: 30px;
+        font-size: 14px;
+        direction: ltr;
+        overflow: auto;
+        white-space: pre-wrap;
+        font-family: monospace;
+      }
+
+      @media (max-width: 640px) {
+        .carCard {
+          min-width: 150px;
+          padding: 9px 12px;
+        }
+        #speedoWrap {
+          transform: scale(0.82);
+          transform-origin: bottom right;
+        }
+        #minimap {
+          width: 110px;
+          height: 110px;
+        }
+        .chip {
+          min-width: 120px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="renderCanvas"></canvas>
+
+    <!-- LOADING -->
+    <div id="loading">
+      <div class="brand">VANGAR</div>
+      <div id="loadBar"><div id="loadFill"></div></div>
+      <div id="loadText">در حال بارگذاری…</div>
     </div>
-    <div class="card" id="stats">
-      FPS: <b id="fps">–</b><br />
-      اجسام فیزیکی: <b id="bodies">0</b><br />
-      اشیای صحنه: <b id="meshes">0</b>
+
+    <!-- MENU -->
+    <div id="menu" class="hidden">
+      <header>
+        <div class="logo">VANGAR<span>NIGHT RACING</span></div>
+        <div class="subtitle">مسابقهٔ خیابانی شبانه — پژو ۲۰۶ و پژو پارس</div>
+      </header>
+
+      <div class="bottom">
+        <div id="carSelect">
+          <div class="carCard" data-car="206">
+            <h3>پژو ۲۰۶</h3>
+            <div class="specs"><span>۱۱۰ اسب</span><span>۱۰۲۰ کیلو</span><span>۱۸۵ کم/س</span></div>
+          </div>
+          <div class="carCard" data-car="pars">
+            <h3>پژو پارس</h3>
+            <div class="specs"><span>۱۱۶ اسب</span><span>۱۱۲۰ کیلو</span><span>۱۹۵ کم/س</span></div>
+          </div>
+        </div>
+
+        <div id="colorRow"></div>
+        <div id="modeRow"></div>
+
+        <footer>
+          <select id="qualitySel" aria-label="کیفیت گرافیک"></select>
+          <button class="btn ghost" id="btnCredits">کردیت و لایسنس</button>
+          <button class="btn primary" id="btnStart">شروع مسابقه ▶</button>
+        </footer>
+      </div>
     </div>
-  </div>
 
-  <div id="hint">برای ریختن جعبه و توپ جدید، روی صحنه کلیک کن · چرخش: درگ · زوم: اسکرول</div>
+    <!-- CREDITS -->
+    <div id="credits" class="modal hidden">
+      <div class="panel">
+        <h3>کردیت و لایسنس مدل‌ها</h3>
+        <div>
+          <b>پژو ۲۰۶</b> — مدل سه‌بعدی «Peugeot 206» اثر Alvier (Sketchfab)، لایسنس
+          <b>CC Attribution</b>، از مخزن گیت‌هاب <span dir="ltr">cadusr/obd-car-models</span>.
+        </div>
+        <div>
+          <b>پژو پارس</b> — پارس بازطراحی ایران‌خودرو روی پلتفرم پژو ۴۰۵ است؛ مدل «Peugeot 405» از مخزن گیت‌هاب
+          <span dir="ltr">gstn-caruso/tc2k</span> به‌عنوان پایهٔ بصری استفاده شده است.
+        </div>
+        <div>
+          موتور بازی: <span dir="ltr">Babylon.js + Havok Physics</span> — فونت: وزیرمتن (OFL).
+        </div>
+        <div style="text-align: center; margin-top: 8px">
+          <button class="btn ghost" id="btnCreditsClose">بستن</button>
+        </div>
+      </div>
+    </div>
 
-  <script type="module" src="/src/main.js"></script>
-</body>
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <canvas id="minimap" width="180" height="180"></canvas>
+      <div id="topbar"><span id="timer">۰۰:۰۰٫۰۰</span><span id="posInfo"></span></div>
+      <div id="cpInfo"></div>
+      <div id="driftBox"><span id="driftLabel">دریفت!</span><span id="driftScore">۰</span> <span id="driftCombo"></span></div>
+      <div id="speedoWrap">
+        <canvas id="speedo" width="220" height="220"></canvas>
+        <div id="gearVal">۱</div>
+        <div id="speedVal">۰</div>
+        <div id="speedUnit">km/h</div>
+        <div id="rpmBar"><div id="rpmFill"></div></div>
+      </div>
+      <div id="camLabel">دوربین: تعقیبی</div>
+
+      <div class="ctl" id="ctlSteerL">◀</div>
+      <div class="ctl" id="ctlSteerR">▶</div>
+      <div class="ctl" id="ctlGas">گاز</div>
+      <div class="ctl" id="ctlBrake">ترمز</div>
+      <div class="ctl" id="ctlHB">دستی</div>
+      <div class="ctl" id="btnCam">دوربین</div>
+      <div class="ctl" id="btnReset">بازگشت</div>
+      <div class="ctl" id="btnPause">II</div>
+    </div>
+
+    <!-- COUNTDOWN -->
+    <div id="countdown" class="hidden"></div>
+
+    <!-- PAUSE -->
+    <div id="pause" class="modal hidden">
+      <div class="panel">
+        <h2>توقف</h2>
+        <button class="btn primary" id="btnResume">ادامه</button>
+        <button class="btn ghost" id="btnRestart">شروع دوباره</button>
+        <button class="btn ghost" id="btnQuit">بازگشت به منو</button>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="results" class="modal hidden">
+      <div class="panel">
+        <h2 id="resTitle">پایان مسابقه</h2>
+        <div id="resBody"></div>
+        <button class="btn primary" id="btnAgain">مسابقهٔ دوباره</button>
+        <button class="btn ghost" id="btnMenu">بازگشت به منو</button>
+      </div>
+    </div>
+
+    <!-- ERROR -->
+    <div id="errorOverlay" class="hidden"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
 </html>
