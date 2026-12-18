@@ -35,3 +35,4 @@ game/node_modules/
 game/dist/
 game/android/
 game/.gradle/
+game/public/audio/

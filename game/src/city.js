@@ -53,7 +53,7 @@ export function buildCity(scene, qualityKey) {
     { width: extent + 400, height: 2, depth: extent + 400 },
     scene
   );
-  ground.position.y = 0.06 - 1; // top face at y = 0.06 (same as roads)
+  ground.position.y = 0.04 - 1; // top face at y = 0.04 — just below road visuals (avoids z-fighting)
   const groundMat = new PBRMaterial("groundMat", scene);
   groundMat.albedoColor = new Color3(0.03, 0.032, 0.04);
   groundMat.metallic = 0.0;

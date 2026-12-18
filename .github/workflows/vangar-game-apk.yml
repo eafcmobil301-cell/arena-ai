@@ -43,6 +43,10 @@ jobs:
         working-directory: game
         run: npm ci
 
+      - name: Generate music track
+        working-directory: game
+        run: node tools/gen-music.mjs
+
       - name: Build production web bundle
         working-directory: game
         run: npm run build
@@ -50,6 +54,22 @@ jobs:
       - name: Create Android platform
         working-directory: game
         run: npx cap add android
+
+      - name: Lock landscape orientation
+        working-directory: game
+        run: |
+          python3 - <<'PY'
+          import re
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          if "screenOrientation" in s:
+              print("already locked")
+          else:
+              s2 = re.sub(r"<activity\b", '<activity android:screenOrientation="sensorLandscape"', s, count=1)
+              assert s2 != s, "no <activity> found in AndroidManifest.xml"
+              open(p, "w", encoding="utf-8").write(s2)
+              print("locked sensorLandscape")
+          PY
 
       - name: Sync web assets into Android project
         working-directory: game

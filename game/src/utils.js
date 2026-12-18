@@ -38,7 +38,10 @@ export function reparentPreserve(node, parent) {
   const world = node.getWorldMatrix().clone();
   node.parent = parent;
   if (parent) parent.computeWorldMatrix(true);
-  const inv = (parent ? parent.getWorldMatrix() : Matrix.Identity()).invertToNew();
+  // NOTE: Matrix has no invertToNew() in Babylon 9 — invert into a fresh clone of Identity
+  const inv = Matrix.Identity().clone();
+  const src = parent ? parent.getWorldMatrix() : Matrix.Identity();
+  src.invertToRef(inv);
   const local = inv.multiply(world);
   if (node.rotationQuaternion) {
     local.decompose(node.scaling, node.rotationQuaternion, node.position);

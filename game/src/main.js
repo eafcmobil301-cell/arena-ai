@@ -14,6 +14,7 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
+import { GameAudio } from "./audio.js";
 import { buildCity } from "./city.js";
 import { CARS, GRAVITY, QUALITY } from "./config.js";
 import { HUD } from "./hud.js";
@@ -31,6 +32,23 @@ let havokInstance = null;
 let game = null;
 let menu = null;
 let state = "boot"; // boot | menu | countdown | playing | paused | results
+const audio = new GameAudio();
+
+// portrait-orientation hint for touch devices (APK is locked landscape in the manifest)
+const rotateHint = document.getElementById("rotateHint");
+function updateRotateHint() {
+  if (!rotateHint) return;
+  const touch = document.body.classList.contains("touch");
+  const portrait = matchMedia("(orientation: portrait)").matches;
+  rotateHint.classList.toggle("hidden", !(touch && portrait));
+}
+try {
+  matchMedia("(orientation: portrait)").addEventListener("change", updateRotateHint);
+  setInterval(updateRotateHint, 1000);
+  updateRotateHint();
+} catch (e) {
+  /* older browsers: no hint */
+}
 
 // touch detection for on-screen controls
 if (matchMedia("(pointer: coarse)").matches || "ontouchstart" in window) {
@@ -85,6 +103,11 @@ async function boot() {
 }
 
 async function onStart(sel) {
+  try {
+    audio.ensure(); // user gesture — unlock WebAudio
+  } catch (e) {
+    /* silent game is still playable */
+  }
   if (menu) {
     menu.dispose();
     menu = null;
@@ -169,8 +192,8 @@ async function buildGame(sel) {
   pipeline.fxaaEnabled = quality.fxaa;
   pipeline.grainEnabled = quality.grain;
   pipeline.grain.intensity = 6;
-  pipeline.vignetteEnabled = quality.vignette;
-  pipeline.vignetteWeight = 2.4;
+  pipeline.imageProcessing.vignetteEnabled = quality.vignette;
+  pipeline.imageProcessing.vignetteWeight = 2.4;
   pipeline.imageProcessingEnabled = true;
   pipeline.imageProcessing.contrast = 1.28;
   pipeline.imageProcessing.exposure = 1.12;
@@ -201,6 +224,7 @@ async function buildGame(sel) {
     cd.classList.remove("pop");
     void cd.offsetWidth;
     cd.classList.add("pop");
+    audio.beep(i < seq.length - 1 ? 660 : 1100, i < seq.length - 1 ? 0.1 : 0.28);
     i++;
     if (i < seq.length) {
       game.timers.push(setTimeout(step, 800));
@@ -212,7 +236,9 @@ async function buildGame(sel) {
         }, 750)
       );
       game.race.started = true;
+      game._lastCp = game.race.cpIndex;
       state = "playing";
+      audio.playMusic();
     }
   };
   game.timers.push(setTimeout(step, 400));
@@ -228,6 +254,12 @@ async function buildGame(sel) {
       game.player.update(dt, input);
       game.race.updateAI(dt, game.player);
       game.race.checkPlayer(game.player);
+      // checkpoint chime
+      if (game.race.cpIndex !== game._lastCp) {
+        game._lastCp = game.race.cpIndex;
+        audio.beep(1000, 0.09, 0.15);
+      }
+      audio.update(game.player.rpm, input.throttle, game.player.speedKmh, game.player._drifting);
       if (game.shadowLight) {
         const p = game.player.chassis.position;
         game.shadowLight.position.set(p.x + 50, p.y + 110, p.z + 45);
@@ -282,6 +314,9 @@ function showResults(res) {
     .map(([k, v]) => `<div class="row"><span>${k}</span><b>${v}</b></div>`)
     .join("");
   $("results").classList.remove("hidden");
+  audio.beep(880, 0.12, 0.2);
+  setTimeout(() => audio.beep(1100, 0.14, 0.2), 160);
+  setTimeout(() => audio.beep(1320, 0.3, 0.22), 330);
 }
 
 // ---------- session control ----------
@@ -299,6 +334,7 @@ function teardown() {
   game.scene.dispose();
   game = null;
   activeScene = null;
+  audio.stopMusic();
   $("pause").classList.add("hidden");
   $("results").classList.add("hidden");
   $("countdown").classList.add("hidden");
@@ -329,9 +365,11 @@ function togglePause() {
   if (state === "playing") {
     state = "paused";
     $("pause").classList.remove("hidden");
+    audio.muteAll(true);
   } else if (state === "paused") {
     state = "playing";
     $("pause").classList.add("hidden");
+    audio.muteAll(false);
   }
 }
 

@@ -597,6 +597,36 @@
         color: #38e1ff;
       }
 
+      /* ---------- rotate hint (touch, portrait) ---------- */
+      #rotateHint {
+        position: fixed;
+        inset: 0;
+        z-index: 95;
+        background: radial-gradient(ellipse at center, #0b1226 0%, #05070d 75%);
+        color: #e8eefc;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        font-size: 22px;
+        text-align: center;
+        padding: 24px;
+      }
+      #rotateHint .icon {
+        font-size: 68px;
+        animation: rotHint 1.8s ease-in-out infinite;
+      }
+      @keyframes rotHint {
+        0%,
+        100% {
+          transform: rotate(-90deg);
+        }
+        50% {
+          transform: rotate(0deg);
+        }
+      }
+
       /* ---------- error ---------- */
       #errorOverlay {
         position: fixed;
@@ -738,6 +768,12 @@
         <button class="btn primary" id="btnAgain">مسابقهٔ دوباره</button>
         <button class="btn ghost" id="btnMenu">بازگشت به منو</button>
       </div>
+    </div>
+
+    <!-- ROTATE HINT (portrait phones) -->
+    <div id="rotateHint" class="hidden">
+      <div class="icon">📱</div>
+      <div>برای بازی، گوشی را <b>افقی</b> کنید</div>
     </div>
 
     <!-- ERROR -->
