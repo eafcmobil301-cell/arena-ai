@@ -92,6 +92,10 @@ jobs:
               cp /tmp/wip_restore/shotlist.json state/shotlist.json
               echo "Restored state/shotlist.json"
             fi
+            if [ -f /tmp/wip_restore/report.json ]; then
+              cp /tmp/wip_restore/report.json state/report.json
+              echo "Restored state/report.json"
+            fi
             for f in /tmp/wip_restore/S*.mp4; do
               [ -f "$f" ] || continue
               cp "$f" "output/clips/$(basename "$f")"
@@ -121,20 +125,23 @@ jobs:
               attempts = int(data.get("auto_attempts", 0))
               max_runs = 12
               nxt = data.get("next_resume_after_utc")
-              if not pending:
-                  should_run = False
-                  reason = "all_shots_already_succeeded"
-              elif attempts >= max_runs:
+              if attempts >= max_runs:
                   should_run = False
                   reason = f"max_auto_runs_reached ({attempts}/{max_runs})"
+              elif not pending:
+                  # All clips succeeded but final release is missing (final_check already
+                  # verified): assembly must still run — do NOT skip.
+                  reason = "final_assembly_needed"
               elif nxt:
                   try:
                       dt = datetime.fromisoformat(nxt.replace("Z", "+00:00"))
                       if datetime.now(timezone.utc) < dt:
                           should_run = False
                           reason = f"cooldown_until_{nxt}"
+                      else:
+                          reason = "pending_shots_ready"
                   except Exception:
-                      pass
+                      reason = "pending_shots_ready"
               else:
                   reason = "pending_shots_ready"
           print(f"resume_guard: should_run={should_run} reason={reason}")

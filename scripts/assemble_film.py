@@ -21,6 +21,7 @@ from common import (
     DEFAULT_WIDTH,
     FINAL_VIDEO_PATH,
     FONTS_DIR,
+    POSTER_PATH,
     ROOT_DIR,
     SHOTLIST_PATH,
     TARGET_DURATION_MAX_SEC,
