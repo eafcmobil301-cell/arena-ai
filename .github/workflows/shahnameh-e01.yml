@@ -170,7 +170,12 @@ jobs:
           if [ -n "${{ inputs.max_shots }}" ]; then
             EXTRA="--max-shots ${{ inputs.max_shots }}"
           fi
-          python scripts/run_pipeline.py --width "$W" --height "$H" $EXTRA
+          set -uo pipefail
+          if ! python scripts/run_pipeline.py --width "$W" --height "$H" $EXTRA 2>/tmp/pipeline_err.log | tee /tmp/pipeline_out.log; then
+            echo "::error::run_pipeline.py failed — traceback tail:"
+            tail -n 80 /tmp/pipeline_err.log || true
+            exit 1
+          fi
           python - <<'PY'
           import json, os
           from pathlib import Path
@@ -182,7 +187,7 @@ jobs:
           PY
 
       - name: Stage deliverables
-        if: steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
+        if: always() && steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
         run: |
           mkdir -p dist_bundle
           cp docs/VANGAR_Shahnameh_E01-screenplay.md dist_bundle/
@@ -204,7 +209,7 @@ jobs:
           ls -lh dist_bundle/ dist_bundle/clips/ || true
 
       - name: Upload GitHub Actions Artifact
-        if: steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
+        if: always() && steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: vangar-shahnameh-e01-${{ steps.pipeline.outputs.complete == 'true' && 'final' || 'wip' }}-${{ github.run_number }}
@@ -212,7 +217,7 @@ jobs:
           retention-days: 90
 
       - name: Update persistent WIP prerelease (state + succeeded clips + reports)
-        if: steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true' && steps.pipeline.outputs.complete != 'true'
+        if: always() && steps.final_check.outputs.already_complete != 'true' && steps.resume_guard.outputs.should_run == 'true' && steps.pipeline.outputs.complete != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -239,6 +244,17 @@ jobs:
           print("")
           print("> هیچ اسلایدشو، تصویر متحرک‌شده یا نسخهٔ کوتاه به‌جای فیلم کامل منتشر نشده است.")
           PY
+          if [ "${{ steps.pipeline.outcome }}" = "failure" ] && [ -s /tmp/pipeline_err.log ]; then
+            {
+              echo ""
+              echo "<details><summary>خطای pipeline — traceback (آخرین ۶۰ خط، run ${{ github.run_number }})</summary>"
+              echo ""
+              echo '```'
+              tail -n 60 /tmp/pipeline_err.log
+              echo '```'
+              echo "</details>"
+            } >> "$NOTES_FILE"
+          fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --target "${{ github.sha }}" --prerelease --title "VANGAR Shahnameh E01 — WIP (فیلم هنوز کامل نشده)" --notes-file "$NOTES_FILE"
           else

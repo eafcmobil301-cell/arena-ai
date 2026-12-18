@@ -243,10 +243,12 @@ def assemble_episode(
         cmd_join: list[str] = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error"]
         for p in norm_paths:
             cmd_join.extend(["-i", str(p)])
-        # Normalize timebase across ALL inputs & concat outputs so FFmpeg xfade never mismatches
+        # Normalize timebase across ALL inputs & concat outputs so FFmpeg xfade never mismatches.
+        # IMPORTANT: settb must come AFTER fps — the fps filter resets the timebase to 1/fps,
+        # and a leading settb gets overwritten, which breaks chained xfade (1/1000000 vs 1/24).
         fc_parts: list[str] = []
         for i in range(len(norm_paths)):
-            fc_parts.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps},format=yuv420p[vin{i}]")
+            fc_parts.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[vin{i}]")
         running_dur = clip_durations[0]
         prev_label = "[vin0]"
         for i in range(1, len(norm_paths)):
@@ -260,7 +262,7 @@ def assemble_episode(
                 )
                 running_dur = running_dur + clip_durations[i] - xfade_dur
             else:
-                fc_parts.append(f"{prev_label}[vin{i}]concat=n=2:v=1:a=0,settb=AVTB,fps={fps}{out_label}")
+                fc_parts.append(f"{prev_label}[vin{i}]concat=n=2:v=1:a=0,fps={fps},settb=AVTB{out_label}")
                 running_dur = running_dur + clip_durations[i]
             prev_label = out_label
 
