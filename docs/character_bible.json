@@ -1,0 +1,49 @@
+{
+  "episode": "VANGAR_Shahnameh_E01",
+  "title_fa": "کیومرث، نخستین شاه",
+  "label_fa": "شاهنامه | قسمت اول",
+  "world": {
+    "setting": "Mythic ancient Iran, rugged Alborz mountain peaks, windswept rocky passes, ancient misty cypress forests, early tribal dawn.",
+    "palette": {
+      "dawn_gold": "#D4A44A",
+      "ember_amber": "#C96A28",
+      "slate_shadow": "#1F2937",
+      "deep_obsidian": "#0B0D10",
+      "ash_mist": "#7D8590"
+    },
+    "forbidden": [
+      "modern crowns",
+      "European medieval plate armor",
+      "modern objects or buildings",
+      "meaningless text or fake logos",
+      "cartoon or video-game aesthetics",
+      "graphic gore or blood splatter"
+    ]
+  },
+  "characters": {
+    "keyumars": {
+      "name_fa": "کیومرث",
+      "role": "نخستین شاه در جهان اسطوره‌ای ایران",
+      "seed_family": 100100,
+      "prompt_desc": "Keyumars, an elderly dignified mythic ancient Persian first king in his late sixties, long silver-grey beard and windswept shoulder-length grey hair, deeply weathered noble face with calm wise dark eyes, wearing a heavy hand-stitched dark brown wolf-fur and raw ochre leather robe fastened with a hammered bronze pin, no crown and no European armor"
+    },
+    "siyamak": {
+      "name_fa": "سیامک",
+      "role": "پسر جوان و دلاور کیومرث",
+      "seed_family": 200200,
+      "prompt_desc": "Siyamak, a valiant athletic young ancient Persian warrior prince in his late twenties, short dark trimmed beard, fierce noble dark eyes, windblown dark hair tied partially back, wearing consistent mythical Iranian lamellar leather-and-darkened-bronze armor over coarse slate linen, thick charcoal-black fur-trimmed cloak flowing in the wind, bronze-hilted ancient Persian sword, dark bay mountain horse with braided mane"
+    },
+    "dive_siah": {
+      "name_fa": "دیو سیاه",
+      "role": "دشمن عظیم و هراس‌انگیز",
+      "seed_family": 300300,
+      "prompt_desc": "Div-e Siah, a towering terrifying serious mythic ancient Persian dark demon warrior, massive muscular silhouette clad in charred obsidian-ash skin fused with jagged blackened iron ancient plates, two sparse swept-back weathered dark horns, dim ember-red eyes glowing faintly under heavy brow shadows, wielding a heavy jagged dark iron war blade, realistic horror gravitas, not cartoonish"
+    },
+    "hushang": {
+      "name_fa": "هوشنگ",
+      "role": "پسر سیامک و نوهٔ کیومرث",
+      "seed_family": 400400,
+      "prompt_desc": "Hushang, a grieving yet fiercely resolute young ancient Persian prince around twenty years old, faint dark stubble, expressive determined dark eyes, windblown dark hair, wearing a humble ancient woven dark wool tunic, worn leather shoulder guard, and Siyamak's tattered charcoal-black fur-trimmed cloak draped over his shoulders"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+# Python / virtualenvs
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Generated media / large binaries (stored in GitHub Releases & Artifacts, not Git)
+output/*.mp4
+output/*.mov
+output/*.wav
+output/*.mp3
+output/*.jpg
+output/*.png
+output/clips/
+output/audio/
+output/tmp/
+output/branding/
+state/clips/
+state/tmp/
+tmp/
+*.log
+
+# Keep core deliverables tracked cleanly
+!output/VANGAR_Shahnameh_E01.srt
+!docs/VANGAR_Shahnameh_E01-screenplay.md
+!docs/character_bible.json
+!state/shotlist.json
+!state/report.json
+!assets/fonts/*.ttf
+!assets/fonts/*.txt
+!assets/vangar_profile_logo.png
