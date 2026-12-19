@@ -29,3 +29,10 @@ tmp/
 !assets/fonts/*.ttf
 !assets/fonts/*.txt
 !assets/vangar_profile_logo.png
+
+# Game dev workspace (installed dependencies are rebuilt by scripts/setup_gamedev_toolchain.sh)
+node_modules/
+games/**/node_modules/
+games/**/dist/
+.tools/
+*.glb.tmp
