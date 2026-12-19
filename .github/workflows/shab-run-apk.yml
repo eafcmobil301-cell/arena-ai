@@ -17,9 +17,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -32,8 +32,8 @@ jobs:
           git config user.name "simorgh-ci"
           git config user.email "simorgh-ci@users.noreply.github.com"
           mkdir -p shab-run/releases
-          cp build/SHAB-RUN.apk shab-run/releases/SHAB-RUN.apk
-          cp build/SHAB-RUN.apk "shab-run/releases/SHAB-RUN-${GITHUB_SHA::7}.apk"
+          cp shab-run/build/SHAB-RUN.apk shab-run/releases/SHAB-RUN.apk
+          cp shab-run/build/SHAB-RUN.apk "shab-run/releases/SHAB-RUN-${GITHUB_SHA::7}.apk"
           git add shab-run/releases/
           if git diff --cached --quiet; then
             echo "No APK change to commit"
