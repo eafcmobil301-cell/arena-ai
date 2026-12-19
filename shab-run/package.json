@@ -1,0 +1,15 @@
+{
+  "name": "shab-run",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SHAB-RUN / شب‌ران — SIMORGH STUDIO night racing game",
+  "scripts": {
+    "build": "esbuild web/src/main.js --bundle --outfile=web/dist/bundle.js --format=iife --target=es2019",
+    "serve": "python3 -m http.server 8080 --bind 0.0.0.0 --directory web"
+  },
+  "devDependencies": {
+    "esbuild": "*",
+    "three": "*"
+  }
+}

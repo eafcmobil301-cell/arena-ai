@@ -1,0 +1,47 @@
+name: SHAB-RUN Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ arena/2de2cf59-arena-ai ]
+    paths:
+      - 'shab-run/web/**'
+      - 'shab-run/android/**'
+      - 'shab-run/scripts/**'
+      - '.github/workflows/shab-run-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build APK
+        run: bash shab-run/scripts/build-apk.sh
+
+      - name: Commit APK back to branch
+        run: |
+          git config user.name "simorgh-ci"
+          git config user.email "simorgh-ci@users.noreply.github.com"
+          mkdir -p shab-run/releases
+          cp build/SHAB-RUN.apk shab-run/releases/SHAB-RUN.apk
+          cp build/SHAB-RUN.apk "shab-run/releases/SHAB-RUN-${GITHUB_SHA::7}.apk"
+          git add shab-run/releases/
+          if git diff --cached --quiet; then
+            echo "No APK change to commit"
+          else
+            git commit -m "ci: SHAB-RUN APK build ${GITHUB_SHA::7}"
+            if ! git push origin HEAD:arena/2de2cf59-arena-ai; then
+              git fetch --depth=50 origin arena/2de2cf59-arena-ai
+              git rebase FETCH_HEAD
+              git push origin HEAD:arena/2de2cf59-arena-ai
+            fi
+          fi

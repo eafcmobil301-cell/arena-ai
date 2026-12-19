@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
+<meta name="theme-color" content="#0a1226"/>
+<title>شب‌ران | SHAB-RUN — SIMORGH STUDIO</title>
+<style>
+:root{
+  --gold:#f0c96a; --gold2:#c9932f; --gold-d:#8a6414;
+  --navy:#0a1226; --navy2:#050912; --teal:#1fe0d4; --red:#ff5a6a;
+  --glass:rgba(8,14,32,.62); --line:rgba(240,201,106,.28);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--navy2);touch-action:none;overscroll-behavior:none}
+body{font-family:Tahoma,"Segoe UI",system-ui,sans-serif;color:#eae3d2}
+canvas{display:block}
+#gl{position:fixed;inset:0;z-index:0}
+#vfx{position:fixed;inset:0;z-index:2;pointer-events:none}
+.hidden{display:none!important}
+.fade{opacity:0;pointer-events:none!important;transition:opacity .35s}
+.screen{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;background:radial-gradient(ellipse at 50% 35%,rgba(14,26,58,.42),rgba(4,7,16,.94) 78%);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.title{font-size:clamp(34px,9vw,64px);font-weight:800;letter-spacing:3px;background:linear-gradient(180deg,#fdf0c8 8%,var(--gold) 45%,#9d6f16 95%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 22px rgba(240,201,106,.25))}
+.sub{font-size:clamp(10px,2.6vw,13px);letter-spacing:7px;color:#b9a06a;direction:ltr}
+.btn{border:0;cursor:pointer;font-family:inherit;font-weight:700;font-size:clamp(14px,3.6vw,17px);color:#241705;padding:13px 42px;border-radius:999px;background:linear-gradient(180deg,#fbe0a0,#d9a13c 58%,#ad781b);box-shadow:0 0 0 1px rgba(255,235,190,.45) inset,0 8px 26px rgba(217,161,60,.3);transition:transform .12s,box-shadow .2s;min-width:230px}
+.btn:hover{box-shadow:0 0 0 1px rgba(255,235,190,.7) inset,0 8px 40px rgba(240,201,106,.5)}
+.btn:active{transform:scale(.96)}
+.btn.ghost{background:rgba(10,18,40,.72);color:#e9d9ae;box-shadow:0 0 0 1px var(--line) inset}
+.btn.sm{min-width:150px;padding:10px 24px;font-size:14px}
+.logo{width:min(46vw,210px);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.6)}
+.tag{font-size:clamp(12px,3vw,14px);color:#c9c0a8;max-width:560px;line-height:2}
+#loading{z-index:50;background:var(--navy2)}
+#load-bar{width:min(60vw,300px);height:5px;border-radius:99px;background:rgba(240,201,106,.15);overflow:hidden}
+#load-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--gold2),var(--gold));transition:width .3s;border-radius:99px}
+/* settings */
+#settings-panel{display:flex;flex-direction:column;gap:10px;background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:18px 22px;min-width:min(86vw,340px)}
+.set-row{display:flex;justify-content:space-between;align-items:center;gap:14px;font-size:14px;color:#d8cfb4}
+.seg{display:flex;border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.seg button{border:0;background:rgba(255,255,255,.05);color:#cfc6ab;padding:7px 16px;font-family:inherit;font-size:13px;cursor:pointer}
+.seg button.on{background:linear-gradient(180deg,#f3d489,#cf9c36);color:#241705;font-weight:700}
+/* garage */
+#g-name{font-size:clamp(20px,5vw,30px);color:#f4e8c6;font-weight:800}
+#g-en{letter-spacing:4px;color:#9d9madd;color:#9d947c;font-size:12px;direction:ltr}
+.stats{width:min(88vw,420px);display:flex;flex-direction:column;gap:9px;background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:16px 20px}
+.stat{display:grid;grid-template-columns:96px 1fr 44px;gap:10px;align-items:center;font-size:13px;color:#cfc6ab;text-align:right}
+.bar{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--gold2),var(--gold));width:0%;transition:width .4s}
+.stat b{color:var(--gold);font-size:12px;text-align:left;direction:ltr}
+#g-colors{display:flex;gap:12px}
+.dot{width:34px;height:34px;border-radius:50%;cursor:pointer;border:2px solid rgba(255,255,255,.25);box-shadow:0 3px 10px rgba(0,0,0,.5)}
+.dot.on{border-color:var(--gold);transform:scale(1.12)}
+.nav-row{display:flex;gap:14px;align-items:center}
+/* HUD */
+#hud{position:fixed;inset:0;z-index:5;pointer-events:none}
+#hud-top{position:absolute;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:8px}
+.chip{background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:7px 15px;font-size:13px;color:#cfc6ab;backdrop-filter:blur(6px);white-space:nowrap}
+.chip b{color:var(--gold);font-size:15px;margin-inline-start:5px;direction:ltr;display:inline-block}
+#h-speed{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));right:22px;text-align:right;direction:ltr}
+#h-speed .num{font-size:clamp(44px,10vw,64px);font-weight:800;color:#fff;line-height:1;text-shadow:0 0 26px rgba(240,201,106,.45)}
+#h-speed .unit{font-size:13px;color:#9d947c;letter-spacing:3px}
+#h-gear{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom));right:clamp(120px,26vw,170px);font-size:26px;font-weight:800;color:var(--teal);text-shadow:0 0 14px rgba(31,224,212,.5);direction:ltr}
+#minimap{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;background:var(--glass);border:1px solid var(--line);border-radius:14px}
+#h-drift{position:absolute;top:34%;left:50%;transform:translateX(-50%);font-size:clamp(20px,5vw,30px);font-weight:800;color:var(--teal);text-shadow:0 0 18px rgba(31,224,212,.6);opacity:0;transition:opacity .2s;direction:ltr}
+#topbtns{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;display:flex;gap:8px;pointer-events:auto}
+.ibtn{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:#e9d9ae;font-size:17px;cursor:pointer;backdrop-filter:blur(6px)}
+#countdown{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:clamp(90px,24vw,170px);font-weight:900;color:var(--gold);text-shadow:0 0 60px rgba(240,201,106,.6)}
+#toast{position:fixed;top:24%;left:50%;transform:translateX(-50%);z-index:9;background:var(--glass);border:1px solid var(--line);color:#f4e8c6;padding:10px 26px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+/* touch controls */
+#touch{position:fixed;inset:0;z-index:6;pointer-events:none;display:none}
+body.touchmode #touch{display:block}
+.tbtn{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(240,201,106,.4);background:rgba(8,14,32,.5);color:#f3e6c2;font-family:inherit;font-weight:700;backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;touch-action:none}
+.tbtn:active,.tbtn.on{background:rgba(240,201,106,.3);border-color:var(--gold)}
+#t-left{bottom:calc(26px + env(safe-area-inset-bottom));left:20px;width:76px;height:76px;font-size:30px}
+#t-right{bottom:calc(26px + env(safe-area-inset-bottom));left:110px;width:76px;height:76px;font-size:30px}
+#t-gas{bottom:calc(26px + env(safe-area-inset-bottom));right:20px;width:86px;height:86px;font-size:16px;border-color:rgba(31,224,212,.55)}
+#t-brake{bottom:calc(120px + env(safe-area-inset-bottom));right:24px;width:66px;height:66px;font-size:14px;border-color:rgba(255,90,106,.5)}
+#t-hand{bottom:calc(30px + env(safe-area-inset-bottom));right:124px;width:60px;height:60px;font-size:13px}
+/* results */
+#r-pos{font-size:clamp(40px,10vw,60px);font-weight:900;color:var(--gold)}
+.res-rows{display:flex;gap:26px;font-size:15px;color:#cfc6ab}
+.res-rows b{color:#fff;direction:ltr;display:inline-block;margin-inline-start:6px}
+.best-flash{animation:bf 1s ease}
+@keyframes bf{0%,100%{color:var(--gold)}50%{color:#fff;text-shadow:0 0 30px #fff}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="vfx"></canvas>
+
+<div id="loading" class="screen">
+  <img class="logo" src="assets/logo.png" alt="Simorgh Studio"/>
+  <div class="sub">SIMORGH STUDIO</div>
+  <div id="load-bar"><div id="load-fill"></div></div>
+</div>
+
+<div id="menu" class="screen hidden">
+  <img class="logo" src="assets/logo.png" alt="Simorgh Studio"/>
+  <div class="sub">SHAB-RUN · SIMORGH STUDIO</div>
+  <h1 class="title">شب‌ران</h1>
+  <p class="tag">مسابقه شبانه در خیابان‌های شهر — با ماشین‌های ایرانی، باران، نئون و شعله‌های طلایی سیمرغ</p>
+  <button id="btn-race" class="btn">مسابقه ۳ دوره‌ای</button>
+  <button id="btn-time" class="btn ghost">زمان‌سنج (تک‌نفره)</button>
+  <button id="btn-garage" class="btn ghost">گاراژ — انتخاب ماشین</button>
+  <button id="btn-settings" class="btn ghost">تنظیمات</button>
+  <div id="settings-panel" class="hidden">
+    <div class="set-row"><span>کیفیت گرافیک</span>
+      <span class="seg"><button id="q-high" class="on">زیاد</button><button id="q-low">کم</button></span></div>
+    <div class="set-row"><span>صدا</span>
+      <span class="seg"><button id="s-on" class="on">روشن</button><button id="s-off">خاموش</button></span></div>
+    <div class="set-row"><span>باران</span>
+      <span class="seg"><button id="w-on" class="on">بارانی</button><button id="w-off">صاف</button></span></div>
+    <div class="set-row" style="justify-content:center;color:#8e866f;font-size:12px">کیبورد: W/S گاز/ترمز · A/D فرمان · Space دستی · C دوربین · Esc توقف</div>
+  </div>
+</div>
+
+<div id="garage" class="screen hidden">
+  <div class="sub">GARAGE</div>
+  <div id="g-name">—</div>
+  <div id="g-en">—</div>
+  <div class="stats">
+    <div class="stat"><span>نهایت سرعت</span><span class="bar"><i id="g-top"></i></span><b id="g-top-v">—</b></div>
+    <div class="stat"><span>شتاب</span><span class="bar"><i id="g-acc"></i></span><b id="g-acc-v">—</b></div>
+    <div class="stat"><span>چسبندگی</span><span class="bar"><i id="g-grip"></i></span><b id="g-grip-v">—</b></div>
+    <div class="stat"><span>دریفت</span><span class="bar"><i id="g-drift"></i></span><b id="g-drift-v">—</b></div>
+    <div class="stat"><span>وزن</span><span class="bar"><i id="g-mass"></i></span><b id="g-mass-v">—</b></div>
+  </div>
+  <div id="g-colors"></div>
+  <div class="nav-row">
+    <button id="g-prev" class="btn ghost sm">قبلی ›</button>
+    <button id="g-select" class="btn">انتخاب و شروع</button>
+    <button id="g-next" class="btn ghost sm">‹ بعدی</button>
+  </div>
+  <button id="g-back" class="btn ghost sm">بازگشت</button>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="hud-top">
+    <div class="chip">دور <b id="h-lap">1/3</b></div>
+    <div class="chip">مقام <b id="h-pos">1/4</b></div>
+    <div class="chip">زمان <b id="h-time">0:00.0</b></div>
+    <div class="chip">بهترین دور <b id="h-best">—</b></div>
+  </div>
+  <div id="topbtns">
+    <button id="b-pause" class="ibtn">⏸</button>
+    <button id="b-cam" class="ibtn">🎥</button>
+    <button id="b-mute" class="ibtn">🔊</button>
+  </div>
+  <canvas id="minimap" width="150" height="150"></canvas>
+  <div id="h-drift">DRIFT +0</div>
+  <div id="h-gear">N</div>
+  <div id="h-speed"><span class="num" id="h-speed-v">0</span><div class="unit">KM/H</div></div>
+</div>
+
+<div id="countdown" class="hidden">3</div>
+<div id="toast"></div>
+
+<div id="touch">
+  <button id="t-left" class="tbtn">◀</button>
+  <button id="t-right" class="tbtn">▶</button>
+  <button id="t-gas" class="tbtn">گاز</button>
+  <button id="t-brake" class="tbtn">ترمز</button>
+  <button id="t-hand" class="tbtn">دستی</button>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="sub">PAUSED</div>
+  <h1 class="title" style="font-size:clamp(26px,6vw,40px)">توقف</h1>
+  <button id="p-resume" class="btn">ادامه</button>
+  <button id="p-restart" class="btn ghost">شروع مجدد</button>
+  <button id="p-menu" class="btn ghost">خروج به منو</button>
+</div>
+
+<div id="results" class="screen hidden">
+  <div class="sub">RACE OVER</div>
+  <h1 class="title" style="font-size:clamp(24px,5vw,36px)" id="r-title">پایان مسابقه</h1>
+  <div id="r-pos">1st</div>
+  <div class="res-rows">
+    <span>زمان کل <b id="r-time">0:00.0</b></span>
+    <span>بهترین دور <b id="r-best">0:00.0</b></span>
+    <span>رکورد قبلی <b id="r-record">—</b></span>
+  </div>
+  <button id="r-again" class="btn">مسابقه دوباره</button>
+  <button id="r-menu" class="btn ghost">منوی اصلی</button>
+</div>
+
+<div id="errbox" style="display:none;position:fixed;inset:0;z-index:99;background:#05070e;color:#f0c96a;padding:24px;font-family:Tahoma;font-size:14px;direction:rtl;overflow:auto;white-space:pre-wrap"></div>
+<script>
+window.onerror=function(m,s,l,c){var b=document.getElementById('errbox');b.style.display='block';b.textContent='خطای اجرا:\n'+m+'\n'+s+':'+l+':'+c;};
+window.addEventListener('unhandledrejection',function(e){var b=document.getElementById('errbox');b.style.display='block';b.textContent='خطای اجرا:\n'+((e.reason&&e.reason.stack)?e.reason.stack:e.reason);});
+</script>
+<script src="dist/bundle.js"></script>
+</body>
+</html>
