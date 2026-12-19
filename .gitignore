@@ -32,3 +32,4 @@ tmp/
 textures/
 output/*.apk
 node_modules/
+!output/Vangar-Commander-1.0.0.apk
