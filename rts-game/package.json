@@ -1,0 +1,8 @@
+{
+  "name": "world-war-rts-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --no-warnings --experimental-loader ./tests/loader.mjs ./tests/smoke.mjs"
+  }
+}

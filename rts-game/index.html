@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>جنگ جهانی — استراتژی همزمان</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./libs/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="game-container"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <span id="hud-nation">—</span>
+    <span class="res" title="خزانه">💰 <b id="res-treasury">0</b> <small id="res-income">+0</small></span>
+    <span class="res" title="جمعیت">👥 <b id="res-pop">0/0</b></span>
+    <span class="res" title="برق">⚡ <b id="res-power">0/0</b></span>
+    <span class="res" title="ارزش ارتش">⚔️ <b id="res-army">0</b></span>
+    <span class="res" title="شهرهای آزاد">🏙️ <b id="res-cities">0</b></span>
+    <span class="res" title="کشورهای زنده">🌍 <b id="hud-alive">12/12</b></span>
+    <span class="res" title="زمان">⏱️ <b id="hud-clock">0:00</b></span>
+    <span class="spacer"></span>
+    <button id="btn-sound" class="tbtn" title="صدا">🔊</button>
+    <button id="btn-speed" class="tbtn" title="سرعت بازی">1x</button>
+    <button id="btn-pause" class="tbtn" title="توقف (Space)">⏸️</button>
+    <button id="btn-help" class="tbtn" title="راهنما">؟</button>
+    <button id="btn-menu" class="tbtn" title="منوی اصلی">🏠</button>
+  </div>
+
+  <div id="alert"></div>
+
+  <div id="left-panel">
+    <div id="minimap-wrap"><canvas id="minimap" width="220" height="220"></canvas></div>
+    <div id="log"></div>
+  </div>
+
+  <div id="touch-controls">
+    <button id="touch-select">انتخاب</button><button id="touch-all">همهٔ واحدها</button>
+    <button id="touch-move">حرکت</button><button id="touch-attack">حمله</button><button id="touch-cancel">لغو</button>
+  </div>
+  <div id="buildbar"></div>
+</div>
+
+<!-- Start screen -->
+<div id="start-screen">
+  <div class="start-box">
+    <h1>⚔️ جنگ جهانی ⚔️</h1>
+    <p class="subtitle">۱۲ کشور بزرگ — یکی مال توئه، ۱۱ تای دیگه با هوش مصنوعی می‌جنگن</p>
+    <p class="desc">خزانه بساز، موشک و پدافند و جنگنده و پهپاد و ناو هواپیمابر تولید کن، شهرهای آزاد رو بگیر و همه رقبا رو نابود کن.</p>
+    <h3>کشورت رو انتخاب کن:</h3>
+    <div id="nation-grid"></div>
+    <h3>درجه سختی هوش مصنوعی:</h3>
+    <div class="diff-row">
+      <button class="diff-btn" data-diff="easy">آسان 😊</button>
+      <button class="diff-btn sel" data-diff="normal">معمولی ⚔️</button>
+      <button class="diff-btn" data-diff="hard">سخت 🔥</button>
+    </div>
+    <button id="btn-start">🚀 شروع جنگ</button>
+  </div>
+</div>
+
+<!-- Game over -->
+<div id="gameover-screen" class="hidden">
+  <div class="go-box">
+    <h1 id="go-title">پیروزی</h1>
+    <p id="go-text"></p>
+    <div id="go-stats"></div>
+    <button id="btn-restart">🔄 بازی دوباره</button>
+  </div>
+</div>
+
+<!-- Help -->
+<div id="help" class="hidden">
+  <div class="help-box">
+    <h2>📖 راهنمای فرمانده</h2>
+    <div class="help-cols">
+      <div>
+        <h4>کنترل‌ها</h4>
+        <p>لمسی: لمس برای انتخاب، کشیدن برای جابه‌جایی دوربین، دو انگشت برای زوم؛ پس از انتخاب واحد، حرکت یا حمله را بزنید و مقصد را لمس کنید.</p>
+        <ul>
+          <li>کلیک چپ: انتخاب واحد / ساختمان</li>
+          <li>درگ: انتخاب گروهی</li>
+          <li>کلیک راست: حرکت / حمله</li>
+          <li>دابل‌کلیک: انتخاب همه واحدهای هم‌نوع</li>
+          <li>WASD یا لبه صفحه: حرکت دوربین</li>
+          <li>غلتک موس: زوم</li>
+          <li>Space: توقف</li>
+          <li>Esc: لغو</li>
+        </ul>
+      </div>
+      <div>
+        <h4>دستورها</h4>
+        <ul>
+          <li>F: حمله-حرکت (Attack-Move)</li>
+          <li>P: گشت‌زنی (Patrol)</li>
+          <li>X: توقف</li>
+          <li>H: بازگشت به مقر</li>
+          <li>Ctrl+1..9: ذخیره گروه</li>
+          <li>1..9: انتخاب گروه</li>
+          <li>Shift+کلیک: ساخت پیاپی</li>
+        </ul>
+      </div>
+      <div>
+        <h4>ساختمان‌ها (از نوار پایین)</h4>
+        <ul>
+          <li>پادگان — سرباز</li>
+          <li>کارخانه — تانک/توپخانه/پدافند</li>
+          <li>پایگاه هوایی — جنگنده/پهپاد/بالگرد</li>
+          <li>کارخانه کشتی — ناو هواپیمابر</li>
+          <li>سیلوی موشک — موشک بالستیک</li>
+          <li>پدافند هوایی — ضد موشک و هواپیما</li>
+          <li>برجک — دید وسیع</li>
+          <li>آسمان‌خراش — درآمد</li>
+          <li>نیروگاه — برق</li>
+          <li>رادار — کشف هوایی</li>
+          <li>سنگر — دفاع</li>
+          <li>تعمیرگاه — تعمیر</li>
+        </ul>
+      </div>
+      <div>
+        <h4>نکات جنگی</h4>
+        <ul>
+          <li>شهرهای آزاد (🏙️ روی مینی‌مپ) درآمد می‌دن</li>
+          <li>سوخت‌رسان آسیب جنگنده‌های اطراف رو زیاد می‌کنه</li>
+          <li>ناو هواپیمابر جنگنده تولید می‌کنه</li>
+          <li>پدافند، موشک‌های بالستیک رو هم می‌زنه</li>
+          <li>ارتقا (Upgrade) از مقر فرماندهی</li>
+          <li>با نابودی مقر دشمن، کشورش حذف می‌شه</li>
+          <li>آخرین کشور زنده برنده‌ست!</li>
+        </ul>
+      </div>
+    </div>
+    <button id="btn-close-help">بستن</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
