@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>فرماندهی جزیره‌ها — دید ماهواره‌ای</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url('./node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('./node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff2') format('woff2');font-weight:700;font-display:swap}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#060a12;font-family:Vazirmatn,system-ui,sans-serif;color:#dfe9f5;user-select:none;-webkit-user-select:none;touch-action:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#hud button,#hud .panel,#hud .clickable{pointer-events:auto}
+
+/* top bar */
+#topbar{position:absolute;top:0;left:0;right:0;height:38px;display:flex;gap:10px;align-items:center;padding:0 10px;
+  background:linear-gradient(180deg,rgba(6,12,24,.92),rgba(6,12,24,.55));border-bottom:1px solid rgba(90,150,220,.25);font-size:13px}
+#topbar .chip{display:flex;gap:5px;align-items:center;background:rgba(20,40,70,.6);border:1px solid rgba(90,150,220,.3);border-radius:8px;padding:3px 9px;white-space:nowrap}
+#topbar .chip b{color:#7fd0ff;font-weight:700}
+#topbar .grow{flex:1}
+#scoreChip b{color:#ffd166}
+#objChip b{color:#8ef59b}
+
+/* right rail: minimap + buttons */
+#rightRail{position:absolute;top:44px;left:8px;width:168px;display:flex;flex-direction:column;gap:7px;align-items:stretch}
+#minimapWrap{position:relative;background:rgba(8,16,30,.85);border:1px solid rgba(90,150,220,.4);border-radius:10px;padding:5px;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+#minimap{width:156px;height:156px;border-radius:6px;display:block;background:#0a1626}
+#mmLabel{position:absolute;top:8px;right:10px;font-size:10px;color:#9fc3e8;background:rgba(0,0,0,.45);padding:1px 6px;border-radius:6px}
+.railBtns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.railBtns button{background:rgba(18,34,58,.9);border:1px solid rgba(90,150,220,.4);color:#cfe6fb;border-radius:9px;padding:7px 4px;font-family:inherit;font-size:12px;cursor:pointer;min-height:38px}
+.railBtns button:active{background:rgba(40,80,130,.95)}
+
+/* left rail: target + weapon + fire */
+#leftRail{position:absolute;top:44px;right:8px;width:222px;display:flex;flex-direction:column;gap:7px}
+#targetCard{background:rgba(8,16,30,.9);border:1px solid rgba(90,150,220,.4);border-radius:10px;padding:8px 10px;font-size:12px;min-height:74px}
+#targetCard .tTitle{font-size:13px;font-weight:700;color:#7fd0ff;margin-bottom:3px}
+#targetCard .tRow{display:flex;justify-content:space-between;color:#a9c6e4;margin:1px 0}
+#targetCard .tRow b{color:#eaf4ff;font-weight:700}
+#targetCard.none .tTitle{color:#8aa5c0}
+#weaponSel{width:100%;background:rgba(18,34,58,.95);border:1px solid rgba(90,150,220,.45);color:#eaf4ff;border-radius:9px;padding:8px;font-family:inherit;font-size:13px;min-height:40px}
+#tacticSel{width:100%;background:rgba(18,34,58,.95);border:1px solid rgba(90,150,220,.35);color:#cfe6fb;border-radius:9px;padding:7px;font-family:inherit;font-size:12px;min-height:36px}
+#fireBtn{width:100%;min-height:56px;border:none;border-radius:12px;font-family:inherit;font-size:18px;font-weight:700;cursor:pointer;
+  background:linear-gradient(180deg,#ff5f45,#c02613);color:#fff;box-shadow:0 4px 18px rgba(220,60,30,.45);letter-spacing:1px}
+#fireBtn:active{transform:scale(.97)}
+#fireBtn:disabled{filter:grayscale(.8);opacity:.5;box-shadow:none}
+#strikeBtn{width:100%;min-height:44px;border:1px solid rgba(120,200,255,.5);border-radius:10px;background:rgba(24,60,100,.9);color:#bfe6ff;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+#strikeBtn:disabled{opacity:.45}
+#jetBtn{width:100%;min-height:40px;border:1px solid rgba(255,200,90,.5);border-radius:10px;background:rgba(80,58,16,.9);color:#ffe2a0;font-family:inherit;font-size:13px;cursor:pointer}
+#camRow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+#camRow button{background:rgba(18,34,58,.9);border:1px solid rgba(90,150,220,.4);color:#cfe6fb;border-radius:9px;min-height:36px;font-family:inherit;font-size:15px;cursor:pointer}
+#followRow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#followRow button{background:rgba(18,34,58,.9);border:1px solid rgba(140,190,255,.4);color:#cfe6fb;border-radius:9px;min-height:36px;font-family:inherit;font-size:12px;cursor:pointer}
+#followRow button.on{background:rgba(50,110,190,.95);color:#fff}
+
+/* bottom log */
+#logBox{position:absolute;bottom:8px;right:250px;left:190px;max-height:110px;overflow:hidden;display:flex;flex-direction:column;gap:3px;font-size:12px;justify-content:flex-end}
+.logLine{background:rgba(6,12,24,.72);border-right:3px solid #3d78b8;padding:3px 8px;border-radius:6px;opacity:.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logLine.hit{border-color:#ff7a45;color:#ffd9c4}
+.logLine.good{border-color:#3ddc84;color:#c9f7dd}
+.logLine.enemy{border-color:#ff4558;color:#ffd0d6}
+
+/* combo floating label */
+#comboLabel{position:absolute;top:46px;left:50%;transform:translateX(-50%);font-size:15px;font-weight:700;color:#ffe27a;text-shadow:0 2px 8px #000;pointer-events:none}
+
+/* damage vignette */
+#dmgFlash{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 130px rgba(255,40,20,0);transition:box-shadow .25s;z-index:9}
+
+/* ---------- overlays ---------- */
+.overlay{position:fixed;inset:0;background:rgba(4,8,16,.94);display:flex;align-items:center;justify-content:center;z-index:50}
+#startOverlay{background:radial-gradient(ellipse at 50% 30%,#0d1f3a 0%,#05070f 75%)}
+.startCard{text-align:center;max-width:560px;padding:26px}
+.startCard h1{font-size:34px;color:#7fd0ff;letter-spacing:1px;margin-bottom:6px;text-shadow:0 0 24px rgba(60,150,255,.5)}
+.startCard h2{font-size:16px;color:#9fc3e8;font-weight:400;margin-bottom:18px}
+.briefing{background:rgba(12,24,44,.8);border:1px solid rgba(90,150,220,.35);border-radius:14px;padding:16px 22px;text-align:right;font-size:14px;line-height:2.1;color:#cfe0f2;margin-bottom:20px}
+.briefing b{color:#ffd166}
+#startBtn,#restartBtn{background:linear-gradient(180deg,#2e86ff,#134fa8);border:none;color:#fff;font-family:inherit;font-size:20px;font-weight:700;padding:14px 54px;border-radius:14px;cursor:pointer;box-shadow:0 6px 26px rgba(30,110,255,.45)}
+#startBtn:active,#restartBtn:active{transform:scale(.97)}
+#endOverlay .endCard{text-align:center;padding:30px}
+#endTitle{font-size:40px;font-weight:700;margin-bottom:8px}
+#endOverlay.win #endTitle{color:#5dff9a;text-shadow:0 0 30px rgba(60,255,140,.5)}
+#endOverlay.lose #endTitle{color:#ff5f6d;text-shadow:0 0 30px rgba(255,60,80,.5)}
+#endStats{font-size:16px;color:#cfe0f2;line-height:2;margin-bottom:22px}
+
+/* help */
+#helpOverlay .helpCard{max-width:640px;background:rgba(10,20,38,.95);border:1px solid rgba(90,150,220,.4);border-radius:16px;padding:22px 28px;font-size:14px;line-height:2.2}
+#helpOverlay h3{color:#7fd0ff;margin-bottom:8px;font-size:18px}
+#helpOverlay .closeBtn{margin-top:14px;background:#24466e;border:1px solid rgba(120,180,255,.4);color:#dfeaff;border-radius:10px;padding:9px 30px;font-family:inherit;font-size:15px;cursor:pointer}
+
+/* ---------- panels ---------- */
+.panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(9,17,33,.97);border:1px solid rgba(90,150,220,.5);border-radius:16px;z-index:40;width:min(760px,94vw);max-height:86vh;overflow:auto;padding:18px 20px}
+.panel h3{color:#7fd0ff;font-size:17px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.panel .x{cursor:pointer;background:none;border:none;color:#8fb4d8;font-size:20px;font-family:inherit}
+.fRow{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+.fRow button{background:rgba(24,48,82,.9);border:1px solid rgba(90,150,220,.4);color:#cfe6fb;border-radius:9px;padding:7px 13px;font-family:inherit;font-size:13px;cursor:pointer}
+.fRow button.on{background:rgba(56,130,220,.95);border-color:#7fd0ff;color:#fff}
+#physList{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;font-size:13px}
+.pItem{background:rgba(16,30,54,.8);border:1px solid rgba(90,150,220,.3);border-radius:8px;padding:7px 9px}
+.pItem b{color:#ffd166}
+#atkGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.atkCard{background:rgba(16,30,54,.85);border:1px solid rgba(90,150,220,.35);border-radius:10px;padding:9px 11px;cursor:pointer;font-size:13px}
+.atkCard:hover{border-color:#7fd0ff;background:rgba(28,56,96,.95)}
+.atkCard .aName{color:#7fd0ff;font-weight:700;margin-bottom:3px}
+.atkCard .aDesc{color:#a9c6e4;font-size:12px;line-height:1.7}
+#bldGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:7px}
+.bldCard{background:rgba(16,30,54,.85);border:1px solid rgba(90,150,220,.35);border-radius:10px;padding:8px 10px;cursor:pointer;font-size:12px;text-align:center}
+.bldCard .bName{color:#9fe0ff;font-weight:700;font-size:13px;margin-bottom:2px}
+.bldCard .bCost{color:#ffd166}
+.bldCard.on{border-color:#ffd166;background:rgba(60,50,20,.9)}
+
+/* loading */
+#loadBar{position:fixed;left:0;right:0;bottom:0;height:5px;background:rgba(255,255,255,.08);z-index:60}
+#loadFill{height:100%;width:0;background:linear-gradient(90deg,#2e86ff,#7fd0ff);transition:width .2s}
+#loadTxt{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);font-size:12px;color:#9fc3e8;z-index:60;background:rgba(0,0,0,.5);padding:2px 14px;border-radius:8px}
+
+/* joystick hint (touch) */
+#hint{position:absolute;bottom:120px;left:50%;transform:translateX(-50%);font-size:13px;color:rgba(190,220,255,.75);background:rgba(6,12,24,.6);padding:5px 16px;border-radius:20px;pointer-events:none;transition:opacity .6s}
+@media (max-width:900px){
+  #leftRail{width:190px}
+  #rightRail{width:148px}
+  #minimap{width:136px;height:136px}
+  #logBox{right:210px;left:160px;max-height:84px;font-size:11px}
+  .startCard h1{font-size:26px}
+}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="dmgFlash"></div>
+
+<div id="hud">
+  <div id="topbar">
+    <span class="chip">🕛 <b id="clockTxt">12:00</b></span>
+    <span class="chip">🌤 <b id="weatherTxt">آفتابی</b></span>
+    <span class="chip" id="scoreChip">🏅 امتیاز <b id="scoreTxt">0</b></span>
+    <span class="chip">💰 بودجه <b id="moneyTxt">6000</b></span>
+    <span class="chip" id="objChip">🎯 اهداف باقی‌مانده دشمن: <b id="objTxt">—</b></span>
+    <span class="grow"></span>
+    <span class="chip">📡 زوم <b id="zoomTxt">100٪</b></span>
+    <span class="chip">🪖 <b id="statusTxt">آماده</b></span>
+  </div>
+
+  <div id="rightRail">
+    <div id="minimapWrap" class="clickable">
+      <canvas id="minimap" width="156" height="156"></canvas>
+      <span id="mmLabel">ماهواره</span>
+    </div>
+    <div class="railBtns">
+      <button id="helpBtn">❓ راهنما</button>
+      <button id="envBtn">🌤 محیط</button>
+      <button id="physBtn">⚙️ فیزیک</button>
+      <button id="atkBtn">💥 ترکیب حملات</button>
+      <button id="bldBtn">🏗 ساختمان‌سازی</button>
+      <button id="sndBtn">🔊 صدا</button>
+    </div>
+  </div>
+
+  <div id="leftRail">
+    <div id="targetCard" class="panel none">
+      <div class="tTitle" id="tName">🎯 هدفی انتخاب نشده</div>
+      <div class="tRow"><span>نوع</span><b id="tType">—</b></div>
+      <div class="tRow"><span>فاصله</span><b id="tDist">—</b></div>
+      <div class="tRow"><span>سلامت</span><b id="tHp">—</b></div>
+    </div>
+    <select id="weaponSel" class="clickable"></select>
+    <select id="tacticSel" class="clickable"></select>
+    <button id="fireBtn" class="clickable" disabled>🚀 شلیک موشک</button>
+    <button id="strikeBtn" class="clickable" disabled>⚔️ حمله ترکیبی</button>
+    <button id="jetBtn" class="clickable">🛫 پرواز جنگنده</button>
+    <div id="camRow">
+      <button id="zoomInBtn">➕</button>
+      <button id="rotBtn">🔄</button>
+      <button id="zoomOutBtn">➖</button>
+    </div>
+    <div id="followRow">
+      <button id="followBtn">📹 دنبال موشک</button>
+      <button id="homeBtn">🏠 جزیره من</button>
+    </div>
+  </div>
+
+  <div id="logBox"></div>
+  <div id="comboLabel" class="hidden"></div>
+  <div id="hint">برای انتخاب هدف روی نقشه بزنید • درگ = جابجایی • چرخش/زوم با دکمه‌ها یا دو انگشت</div>
+</div>
+
+<div id="startOverlay" class="overlay">
+  <div class="startCard">
+    <h1>🛰 فرماندهی جزیره‌ها</h1>
+    <h2>نمای ماهواره‌ای سه‌بعدی • عملیات ریاست‌جمهوری</h2>
+    <div class="briefing">
+      رئیس‌جمهور عزیز، <b>دو جزیره بزرگ</b> تحت نظارت ماهواره‌ای شماست.<br>
+      روی نقشه <b>لمس/کلیک کنید تا هدف مشخص شود</b>، سپس موشک به‌صورت خودکار از پرتابگر با انیمیشن کامل
+      <b>پرتاب → پرواز → اصابت</b> شلیک می‌شود.<br>
+      جنگنده‌ها را از باند <b>پرواز دهید</b>، از <b>دفاع موشکی</b> استفاده کنید و
+      <b>شهر دشمن را با خاک یکسان کنید</b>!
+    </div>
+    <button id="startBtn">▶ شروع عملیات</button>
+  </div>
+</div>
+
+<div id="endOverlay" class="overlay hidden">
+  <div class="endCard">
+    <div id="endTitle">—</div>
+    <div id="endStats"></div>
+    <button id="restartBtn">🔄 عملیات جدید</button>
+  </div>
+</div>
+
+<div id="helpOverlay" class="overlay hidden">
+  <div class="helpCard">
+    <h3>📖 راهنمای فرماندهی</h3>
+    🎯 <b>انتخاب هدف:</b> روی هر نقطه از نقشه بزنید/کلیک کنید — نشانگر قرمز می‌نشیند.<br>
+    🚀 <b>شلیک:</b> دکمه «شلیک موشک» — موشک از نزدیک‌ترین پرتابگر با انیمیشن کامل شلیک می‌شود.<br>
+    ⚔️ <b>حمله ترکیبی:</b> ترکیب سلاح+تاکتیک انتخابی را یکجا اجرا می‌کند.<br>
+    🛫 <b>جنگنده:</b> از باند فرودگاه شما بلند می‌شود و روی هدف بمب می‌ریزد.<br>
+    📹 <b>دنبال موشک:</b> دوربین ماهواره‌ای موشک در حال پرواز را دنبال می‌کند.<br>
+    🖱 <b>دوربین:</b> درگ/لمس = جابجایی، دکمه 🔄 یا دو انگشت = چرخش، ➕➖ یا pinch = زوم.<br>
+    🏗 <b>ساختمان‌سازی:</b> ساختمان دلخواه را انتخاب و روی جزیره خودی بگذارید.<br>
+    🌤 <b>محیط:</b> ساعت روز، باران، طوفان و ابر را تغییر دهید.<br>
+    <button class="closeBtn" id="helpClose">بستن</button>
+  </div>
+</div>
+
+<div id="physPanel" class="panel hidden">
+  <h3>⚙️ تنظیمات فیزیک <button class="x" data-close="physPanel">✕</button></h3>
+  <div class="fRow" id="physPresets"></div>
+  <div id="physList"></div>
+</div>
+
+<div id="atkPanel" class="panel hidden">
+  <h3>💥 ترکیب حملات (۲۰ عملیات) <button class="x" data-close="atkPanel">✕</button></h3>
+  <div id="atkGrid"></div>
+</div>
+
+<div id="bldPanel" class="panel hidden">
+  <h3>🏗 ساختمان‌سازی روی جزیره شما <button class="x" data-close="bldPanel">✕</button></h3>
+  <div class="fRow">
+    <span style="font-size:13px;color:#a9c6e4">۱) ساختمان را انتخاب کنید ۲) روی جزیره خودی بزنید</span>
+    <button id="bldCancel">انصراف</button>
+  </div>
+  <div id="bldGrid"></div>
+</div>
+
+<div id="envPanel" class="panel hidden">
+  <h3>🌤 محیط و آب‌وهوا <button class="x" data-close="envPanel">✕</button></h3>
+  <div class="fRow" id="envTimes"></div>
+  <div class="fRow" id="envWeathers"></div>
+</div>
+
+<div id="loadBar"><div id="loadFill"></div></div>
+<div id="loadTxt" class="hidden">در حال بارگذاری نقشه ماهواره‌ای…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./node_modules/three/build/three.module.js",
+    "three/addons/": "./node_modules/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

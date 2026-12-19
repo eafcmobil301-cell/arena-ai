@@ -1,0 +1,32 @@
+{
+  "name": "arena-ai",
+  "version": "1.0.0",
+  "description": "خط لولهٔ خودکار تولید فیلم سینمایی **VANGAR ORIGINAL** با استفاده صرفاً از **GitHub Actions** و ابزارهای رایگان بدون کلید پولی.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eafcmobil301-cell/arena-ai.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/eafcmobil301-cell/arena-ai/issues"
+  },
+  "homepage": "https://github.com/eafcmobil301-cell/arena-ai#readme",
+  "dependencies": {
+    "@fontsource/vazirmatn": "^5.3.1",
+    "cannon-es": "^0.20.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "apk_sign_ts": "^1.0.1",
+    "esbuild": "^0.28.2"
+  }
+}
