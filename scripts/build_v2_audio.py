@@ -15,10 +15,10 @@ from pathlib import Path
 
 # v2 voice direction: natural, conversational, Iranian Persian — pitch NEVER shifted.
 V2_PROFILES: dict[str, dict[str, str]] = {
-    "narrator": {"voice": "fa-IR-FaridNeural", "rate": "-4%", "pitch": "0Hz"},
-    "keyumars": {"voice": "fa-IR-FaridNeural", "rate": "-10%", "pitch": "0Hz"},
-    "siyamak": {"voice": "fa-IR-FaridNeural", "rate": "+2%", "pitch": "0Hz"},
-    "hushang": {"voice": "fa-IR-FaridNeural", "rate": "-6%", "pitch": "0Hz"},
+    "narrator": {"voice": "fa-IR-FaridNeural", "rate": "-4%", "pitch": "+0Hz"},
+    "keyumars": {"voice": "fa-IR-FaridNeural", "rate": "-10%", "pitch": "+0Hz"},
+    "siyamak": {"voice": "fa-IR-FaridNeural", "rate": "+2%", "pitch": "+0Hz"},
+    "hushang": {"voice": "fa-IR-FaridNeural", "rate": "-6%", "pitch": "+0Hz"},
 }
 
 MAX_ATTEMPTS = 3
