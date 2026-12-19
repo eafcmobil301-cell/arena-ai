@@ -45,3 +45,11 @@ jobs:
               git push origin HEAD:arena/2de2cf59-arena-ai
             fi
           fi
+
+      - name: Attach APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload shab-run-v0.1 shab-run/build/SHAB-RUN.apk \
+            --clobber --repo "${{ github.repository }}" \
+            || echo "release attach skipped"
