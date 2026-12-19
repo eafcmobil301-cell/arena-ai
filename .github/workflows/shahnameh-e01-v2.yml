@@ -64,15 +64,17 @@ jobs:
             --voice output/audio/voice_track.wav \
             --score output/audio/score.wav \
             --srt output/VANGAR_Shahnameh_E01.srt \
+            --score output/audio/epic_score_sfx.wav \
             --out output/VANGAR_Shahnameh_E01_v2.mp4 \
             > render_stdout.log 2> render_stderr.log
           rc=$?
           cat render_stdout.log
           cat render_stderr.log
           if [ "$rc" -ne 0 ]; then
-            tail -c 700 render_stderr.log | tr '\n' '|' | sed 's/^/::error::RENDER FAILED: /'
+            echo "::error::ERRHEAD: $(head -c 400 render_stderr.log | tr '\n' '|')"
+            tail -c 500 render_stderr.log | tr '\n' '|' | sed 's/^/::error::ERRTAIL: /'
             echo ""
-            echo "::error::SRT bytes=$(wc -c < output/VANGAR_Shahnameh_E01.srt) cues=$(grep -c '-->' output/VANGAR_Shahnameh_E01.srt || true) src=$(stat -c%s output/VANGAR_Shahnameh_E01.mp4) voice=$(stat -c%s output/audio/voice_track.wav) score=$(stat -c%s output/audio/score.wav)"
+            echo "::error::SRT bytes=$(wc -c < output/VANGAR_Shahnameh_E01.srt) src=$(stat -c%s output/VANGAR_Shahnameh_E01.mp4) voice=$(stat -c%s output/audio/voice_track.wav) score=$(stat -c%s output/audio/epic_score_sfx.wav) audiofiles=$(ls output/audio | tr '\n' ',')"
             exit "$rc"
           fi
 
