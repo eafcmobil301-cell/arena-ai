@@ -1,0 +1,98 @@
+name: VANGAR Shahnameh E01 V2 — new voice + motion graphics + enhanced subs
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/3c092525-arena-ai
+    paths:
+      - "scripts/**"
+      - ".github/workflows/shahnameh-e01-v2.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shahnameh-e01-v2
+  cancel-in-progress: true
+
+jobs:
+  v2_render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libass9 fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Download original episode video
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p output
+          gh release download shahnameh-e01 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "VANGAR_Shahnameh_E01.mp4" \
+            --dir output \
+            --clobber
+
+      - name: Tests
+        run: python -m pytest scripts/tests -q
+
+      - name: Build V2 audio (FaridNeural natural voice, no pitch shift)
+        run: python scripts/build_v2_audio.py
+
+      - name: Render V2 (subtitles + motion graphics + mux)
+        run: |
+          python scripts/render_v2.py \
+            --source output/VANGAR_Shahnameh_E01.mp4 \
+            --voice output/audio/voice_track.wav \
+            --score output/audio/score.wav \
+            --srt output/VANGAR_Shahnameh_E01.srt \
+            --out output/VANGAR_Shahnameh_E01_v2.mp4
+
+      - name: Stage final assets
+        run: |
+          mkdir -p dist
+          cp output/VANGAR_Shahnameh_E01_v2.mp4 dist/
+          cp output/VANGAR_Shahnameh_E01.srt dist/
+          cp output/v2_audio_report.json dist/ || true
+          cp output/VANGAR_Shahnameh_E01_v2.report.json dist/ || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shahnameh-e01-v2
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view shahnameh-e01-v2 --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload shahnameh-e01-v2 dist/* --repo "${GITHUB_REPOSITORY}" --clobber
+          else
+            gh release create shahnameh-e01-v2 dist/* \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "VANGAR Shahnameh Episode 1 V2 (new voice + motion graphics)" \
+              --notes "V2: fresh natural fa-IR-FaridNeural narration (flat pitch), ducked score, burned-in RTL subtitles, opening title, chapter chips, end card. Built by push-triggered workflow shahnameh-e01-v2."
+          fi
+          echo "## Shahnameh E01 V2" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release: shahnameh-e01-v2" >> "$GITHUB_STEP_SUMMARY"
+          ls -la dist/ >> "$GITHUB_STEP_SUMMARY"
