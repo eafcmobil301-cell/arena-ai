@@ -49,7 +49,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#060a12;font-family:
 #fireBtn:disabled{filter:grayscale(.8);opacity:.5;box-shadow:none}
 #strikeBtn{width:100%;min-height:44px;border:1px solid rgba(120,200,255,.5);border-radius:10px;background:rgba(24,60,100,.9);color:#bfe6ff;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
 #strikeBtn:disabled{opacity:.45}
-#jetBtn{width:100%;min-height:40px;border:1px solid rgba(255,200,90,.5);border-radius:10px;background:rgba(80,58,16,.9);color:#ffe2a0;font-family:inherit;font-size:13px;cursor:pointer}
+#jetBtn,#droneBtn{width:100%;min-height:40px;border:1px solid rgba(255,200,90,.5);border-radius:10px;background:rgba(80,58,16,.9);color:#ffe2a0;font-family:inherit;font-size:13px;cursor:pointer}
+#droneBtn{border-color:rgba(120,220,255,.45);background:rgba(20,64,84,.9);color:#bfeaff}
 #camRow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
 #camRow button{background:rgba(18,34,58,.9);border:1px solid rgba(90,150,220,.4);color:#cfe6fb;border-radius:9px;min-height:36px;font-family:inherit;font-size:15px;cursor:pointer}
 #followRow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -170,6 +171,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#060a12;font-family:
     <button id="fireBtn" class="clickable" disabled>🚀 شلیک موشک</button>
     <button id="strikeBtn" class="clickable" disabled>⚔️ حمله ترکیبی</button>
     <button id="jetBtn" class="clickable">🛫 پرواز جنگنده</button>
+    <button id="droneBtn" class="clickable">🛩️ پهپاد رزمی</button>
     <div id="camRow">
       <button id="zoomInBtn">➕</button>
       <button id="rotBtn">🔄</button>

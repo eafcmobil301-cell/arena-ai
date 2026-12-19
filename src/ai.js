@@ -33,6 +33,23 @@ export function createAI(ctx) {
         });
       }, i * 2600);
     }
+    // پهپادهای رزمی/انتحاری دشمن
+    const dn = 1 + (st.raidNo > 2 ? 1 : 0);
+    for (let i = 0; i < dn; i++) {
+      const tgt = pickHomeTarget();
+      if (!tgt) break;
+      setTimeout(() => {
+        if (st.over) return;
+        ctx.units.spawnDrone('enemy', { x: tgt.x, z: tgt.z }, (ev, d, p) => {
+          if (ev === 'impact' && p) {
+            ctx.combat.explode({ x: p.x, y: p.y ?? 0, z: p.z }, 70, 1.7, 'enemy', 110, true);
+            ctx.log('💥 پهپاد انتحاری دشمن به هدف برخورد کرد!', 'enemy');
+          }
+          if (ev === 'bomb' && p) ctx.combat.dropBomb(p.x, p.z, 'enemy', 'smart155');
+          if (ev === 'liftoff') ctx.log('🛩️ پهپاد دشمن از باند بلند شد', 'enemy');
+        });
+      }, 1500 + i * 3800);
+    }
     // گاهی موشک کروز دشمن
     if (Math.random() < 0.65) {
       const tgt = pickHomeTarget();

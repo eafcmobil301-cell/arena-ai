@@ -146,27 +146,24 @@ let targetMarker = null;
 
 function makeTargetMarker() {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthTest: false });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(46, 60, 40), mat);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthTest: true });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(30, 38, 40), mat);
   ring.rotation.x = -Math.PI / 2;
   g.add(ring);
-  const ring2 = new THREE.Mesh(new THREE.RingGeometry(96, 104, 40), mat.clone());
-  ring2.material.opacity = 0.5;
+  const ring2 = new THREE.Mesh(new THREE.RingGeometry(58, 63, 40), mat.clone());
+  ring2.material.opacity = 0.45;
   ring2.rotation.x = -Math.PI / 2;
   g.add(ring2);
   for (let i = 0; i < 4; i++) {
-    const tick = new THREE.Mesh(new THREE.PlaneGeometry(10, 46), mat.clone());
+    const tick = new THREE.Mesh(new THREE.PlaneGeometry(7, 28), mat.clone());
     tick.rotation.x = -Math.PI / 2;
     const a = i * Math.PI / 2;
-    tick.position.set(Math.cos(a) * 130, 0, Math.sin(a) * 130);
+    tick.position.set(Math.cos(a) * 82, 0, Math.sin(a) * 82);
     tick.rotation.z = -a;
     g.add(tick);
   }
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 900, 6, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.28, depthTest: false, side: THREE.DoubleSide }));
-  beam.position.y = 450;
-  g.add(beam);
-  g.renderOrder = 999;
+  // بدون پرتو عمودی — نشانگر فقط روی زمین و با عمق‌سنجی
+  g.traverse(o => { if (o.material) { o.material.depthTest = true; o.material.depthWrite = false; } });
   return g;
 }
 
@@ -248,6 +245,7 @@ const ui = createUI({
   fireAt: (t, weaponKey, tacticKey) => fireAt(t, weaponKey, tacticKey),
   comboAttack: (t) => comboAttack(t),
   launchFighter: (t) => launchFighter(t),
+  launchDrone: (t) => launchDrone(t),
   setFollow: (on) => { cam.follow = on; if (on) ui.pushLog('📹 دوربین موشک را دنبال می‌کند'); },
   goHome: () => { const h = ISLANDS[0]; panTo(h.cx, h.cz); },
   zoom: (f) => zoomBy(f),
@@ -293,6 +291,23 @@ function launchFighter(t) {
     }
   });
   ui.pushLog('🛫 جنگنده در حال تاکسی به باند…', 'good');
+}
+
+function launchDrone(t) {
+  const tgt = t && t.building ? { x: t.building.x, z: t.building.z }
+    : t ? { x: t.x, z: t.z }
+      : (() => { const k = cities.enemy.buildings.find(b => b.alive && b.isKey); return k ? { x: k.x, z: k.z } : { x: ISLANDS[1].cx, z: ISLANDS[1].cz }; })();
+  audio.resume();
+  units.spawnDrone('player', tgt, (ev, d, p) => {
+    if (ev === 'liftoff') { ui.pushLog('🛩️ پهپاد رزمی شما از باند بلند شد', 'good'); audio.missile(0.35); }
+    if (ev === 'bomb') {
+      const wk = document.getElementById('weaponSel').value;
+      const w = WEAPON_MAP[wk];
+      combat.dropBomb(p.x, p.z, 'player', w && (w.kind === 'bomb' || w.kind === 'nuke') ? wk : 'smart155');
+    }
+    if (ev === 'impact' && p) combat.explode({ x: p.x, y: p.y ?? 0, z: p.z }, 55, 1.5, 'player', 80, true);
+  });
+  ui.pushLog('🛩️ پهپاد رزمی در حال تاکسی به باند…', 'good');
 }
 
 /* ---------- هوک‌های یگان‌ها ---------- */

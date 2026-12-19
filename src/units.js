@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { FIGHTER } from './config.js';
 import { heightAt, ISLANDS, islandAt } from './world.js';
+import { makeFighterJet, makeReaperDrone, makeKamikazeDrone, makeLauncherTEL, makeSAMTEL, makeSiloComplex } from './models.js';
 
 const V = () => new THREE.Vector3();
 
@@ -13,83 +14,38 @@ new THREE.TextureLoader().load('./textures/metal_plate.png', (tx) => {
   for (const m of _metalMats) { m.map = tx; m.color.multiplyScalar(1.25); m.needsUpdate = true; }
 }, undefined, () => {});
 
-function makeLauncherMesh(color = 0x4a5d4a) {
+function makeLauncherSiteMesh() {
   const g = new THREE.Group();
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(70, 78, 10, 16),
-    new THREE.MeshStandardMaterial({ color: 0x6a6f74, roughness: 0.9 }));
-  pad.position.y = 5; g.add(pad);
-  // سیلو (موشک آماده نمایان)
-  const siloMat = new THREE.MeshStandardMaterial({ color: 0x39424c, roughness: 0.7, metalness: 0.4 });
-  _metalMats.push(siloMat);
-  const silo = new THREE.Mesh(new THREE.CylinderGeometry(26, 30, 46, 12), siloMat);
-  silo.position.y = 30; g.add(silo);
-  const missile = new THREE.Mesh(new THREE.ConeGeometry(16, 70, 10),
-    new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.4, metalness: 0.5 }));
-  missile.position.y = 86; missile.rotation.x = Math.PI; g.add(missile);
-  g.userData.missile = missile;
-  // کامیون TEL
-  const tel = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
-  _metalMats.push(bodyMat);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 90), bodyMat);
-  body.position.y = 14; tel.add(body);
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 80, 8),
-    new THREE.MeshStandardMaterial({ color: 0x556055, roughness: 0.6 }));
-  tube.rotation.x = Math.PI / 2; tube.position.set(0, 30, 0); tel.add(tube);
-  tel.position.set(85, 0, 0); tel.rotation.y = 0.4;
+  // کف بتنی پرتاب
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(95, 105, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0x77797c, roughness: 0.95 }));
+  pad.position.y = 4; pad.receiveShadow = true;
+  g.add(pad);
+  // کامیون TEL واقعی (قابل برافراشتن)
+  const tel = makeLauncherTEL();
+  tel.position.y = 8;
+  tel.rotation.y = Math.PI * 0.15;
   g.add(tel);
+  g.userData.erect = (k) => tel.userData.erect(k);
+  g.userData.canister = tel.userData.canister;
   return g;
 }
 
 function makeSAMMesh() {
   const g = new THREE.Group();
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x556055, roughness: 0.9 });
-  _metalMats.push(baseMat);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(46, 54, 14, 14), baseMat);
-  base.position.y = 7; g.add(base);
-  const turret = new THREE.Group();
-  const launcher = new THREE.Mesh(new THREE.BoxGeometry(56, 18, 74),
-    new THREE.MeshStandardMaterial({ color: 0x3f4f3f, roughness: 0.75 }));
-  launcher.position.y = 24; turret.add(launcher);
-  // ۴ لوله موشک
-  for (let i = 0; i < 4; i++) {
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 62, 8),
-      new THREE.MeshStandardMaterial({ color: 0x8a958a, roughness: 0.5 }));
-    tube.rotation.x = Math.PI / 2 - 0.35;
-    tube.position.set(-18 + (i % 2) * 36, 34, -6 + Math.floor(i / 2) * 26 - 10);
-    turret.add(tube);
-  }
-  // رادار
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(20, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide }));
-  dish.position.y = 62; turret.add(dish);
-  g.add(turret);
-  g.userData.turret = turret; g.userData.dish = dish;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(60, 70, 10, 18),
+    new THREE.MeshStandardMaterial({ color: 0x6a6f68, roughness: 0.95 }));
+  base.position.y = 5; base.receiveShadow = true;
+  g.add(base);
+  const tel = makeSAMTEL();
+  tel.position.y = 10;
+  g.add(tel);
+  g.userData.radar = tel.userData.radar;
   return g;
 }
 
-function makeFighterMesh(color = 0x8fa3b8) {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.55 });
-  _metalMats.push(mat);
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(7, 11, 86, 10), mat);
-  body.rotation.x = Math.PI / 2; g.add(body);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(7, 30, 10), mat);
-  nose.rotation.x = Math.PI / 2; nose.position.z = 56; g.add(nose);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(104, 3, 30), mat);
-  wing.position.z = 4; g.add(wing);
-  const wing2 = new THREE.Mesh(new THREE.BoxGeometry(52, 3, 16), mat);
-  wing2.position.z = -34; g.add(wing2);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(3, 26, 20), mat);
-  fin.position.set(0, 14, -36); g.add(fin);
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(9, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0x183048, roughness: 0.1, metalness: 0.8 }));
-  canopy.scale.set(1, 0.7, 1.9); canopy.position.set(0, 8, 26); g.add(canopy);
-  const glow = new THREE.Mesh(new THREE.CircleGeometry(7, 12),
-    new THREE.MeshBasicMaterial({ color: 0xffa040 }));
-  glow.position.z = -45; glow.rotation.y = Math.PI; g.add(glow);
-  g.userData.glow = glow;
-  return g;
+function makeFighterMesh(side) {
+  return makeFighterJet(side);
 }
 
 /* وضعیت جنگنده: roll(باند) → climb → cruise → (bomb) → exit */
@@ -232,6 +188,121 @@ class Fighter {
   }
 }
 
+/* ───────── پهپاد ───────── */
+class Drone {
+  constructor(scene, side, target, onEvent, rwH, rwE) {
+    this.scene = scene; this.side = side; this.onEvent = onEvent;
+    this.rwHome = rwH; this.rwEnemy = rwE;
+    this.kind = Math.random() < 0.5 ? 'reaper' : 'shahed';
+    this.mesh = this.kind === 'reaper' ? makeReaperDrone() : makeKamikazeDrone();
+    this.state = 'roll';
+    this.t = 0;
+    this.hp = 70;
+    this.target = { x: target.x, z: target.z };
+    this.bombsLeft = this.kind === 'reaper' ? 2 : 0;
+    this.bombTimer = 0;
+    this.orbitT = 0;
+    const rw = side === 'player' ? this.rwHome : this.rwEnemy;   // از ورودی سازنده
+    this.pos = new THREE.Vector3(rw.x + (Math.random() - 0.5) * 60, rw.y, rw.z);
+    this.dir = rw.dir.clone();
+    this.speed = 30;
+    this.mesh.position.copy(this.pos);
+    this.mesh.rotation.y = Math.atan2(this.dir.x, this.dir.z);
+    scene.add(this.mesh);
+    this.smoke = [];
+  }
+  setRunways(h, e) { this.rwHome = h; this.rwEnemy = e; }
+  update(dt, world) {
+    this.t += dt;
+    const m = this.mesh;
+    // چرخ ملخ
+    if (m.userData.prop) m.userData.prop.rotation.z += dt * (this.state === 'roll' ? 18 : 42);
+    if (this.state === 'roll') {
+      const k = Math.min(1, this.t / 3.4);
+      this.speed = 30 + k * k * 210;
+      this.pos.addScaledVector(this.dir, this.speed * dt);
+      m.position.copy(this.pos);
+      if (k >= 1) { this.state = 'climb'; this.t = 0; if (this.onEvent) this.onEvent('liftoff', this); }
+    } else if (this.state === 'climb') {
+      const k = Math.min(1, this.t / 3.5);
+      this.speed = 240 + k * 160;
+      this.pos.addScaledVector(this.dir, this.speed * dt);
+      this.pos.y += (110 + k * 50) * dt;
+      m.position.copy(this.pos);
+      m.rotation.x = -0.3 * (1 - k);
+      if (k > 0.4) this.steer(dt, 1.1);
+      if (k >= 1) { this.state = 'cruise'; this.t = 0; }
+    } else if (this.state === 'cruise') {
+      this.speed = this.kind === 'reaper' ? 420 : 520;
+      this.steer(dt, 1.2);
+      this.pos.addScaledVector(this.dir, this.speed * dt);
+      const ground = world.heightAt(this.pos.x, this.pos.z);
+      const want = Math.max(ground + 500, 900);
+      this.pos.y += (want - this.pos.y) * Math.min(1, dt * 0.7);
+      m.position.copy(this.pos);
+      const look = this.pos.clone().add(this.dir.clone().multiplyScalar(80));
+      m.lookAt(look);
+      const d = Math.hypot(this.pos.x - this.target.x, this.pos.z - this.target.z);
+      if (this.kind === 'shahed' && d < 700) {
+        this.state = 'dive'; this.t = 0;
+        if (this.onEvent) this.onEvent('diveStart', this);
+      } else if (this.kind === 'reaper' && d < 1300) {
+        this.state = 'orbit'; this.t = 0; this.orbitT = 0;
+      } else if (this.t > 40) this.state = 'exit';
+    } else if (this.state === 'orbit') {
+      this.orbitT += dt;
+      // دایره‌زنی دور هدف
+      const ang = Math.atan2(this.pos.z - this.target.z, this.pos.x - this.target.x) + dt * 0.55;
+      const R = 1200;
+      const nx = this.target.x + Math.cos(ang) * R;
+      const nz = this.target.z + Math.sin(ang) * R;
+      const to = new THREE.Vector3(nx - this.pos.x, 0, nz - this.pos.z);
+      const dist = to.length();
+      this.dir.copy(to.normalize());
+      this.pos.addScaledVector(this.dir, Math.min(this.speed, dist * 2) * dt);
+      this.pos.y += (1100 - this.pos.y) * Math.min(1, dt * 0.5);
+      m.position.copy(this.pos);
+      m.lookAt(this.pos.clone().add(this.dir.clone().multiplyScalar(80)));
+      m.rotation.z = 0.35; // شیب دایره
+      this.bombTimer -= dt;
+      if (this.bombsLeft > 0 && this.bombTimer <= 0 && this.orbitT > 2) {
+        this.bombsLeft--;
+        this.bombTimer = 2.6;
+        if (this.onEvent) this.onEvent('bomb', this, { x: this.pos.x, z: this.pos.z });
+      }
+      if (this.orbitT > 26) { this.state = 'exit'; this.t = 0; m.rotation.z = 0; }
+    } else if (this.state === 'dive') {
+      // حمله انتحاری
+      const to = new THREE.Vector3(this.target.x - this.pos.x, 0, this.target.z - this.pos.z);
+      this.dir.copy(to.normalize());
+      this.speed = Math.min(900, this.speed + 480 * dt);
+      this.pos.addScaledVector(this.dir, this.speed * dt);
+      this.pos.y -= 240 * dt;
+      m.position.copy(this.pos);
+      const look = this.pos.clone().add(this.dir.clone().multiplyScalar(80));
+      m.lookAt(look);
+      const gy = world.heightAt(this.pos.x, this.pos.z);
+      if (this.pos.y <= gy + 30 || this.t > 14) {
+        if (this.onEvent) this.onEvent('impact', this, { x: this.pos.x, z: this.pos.z, y: gy });
+        return false;
+      }
+    } else { // exit
+      this.pos.addScaledVector(this.dir, this.speed * dt);
+      this.pos.y += 40 * dt;
+      m.position.copy(this.pos);
+      m.lookAt(this.pos.clone().add(this.dir.clone().multiplyScalar(80)));
+      if (this.t > 8) return false;
+    }
+    return true;
+  }
+  steer(dt, rate) {
+    const to = new THREE.Vector3(this.target.x - this.pos.x, 0, this.target.z - this.pos.z).normalize();
+    this.dir.lerp(to, Math.min(1, dt * rate)).normalize();
+  }
+  damage(d) { this.hp -= d; return this.hp <= 0; }
+  dispose() { this.scene.remove(this.mesh); }
+}
+
 export function createUnits(scene, world, cities) {
   const state = {
     sites: [], sams: [], fighters: [],
@@ -243,36 +314,49 @@ export function createUnits(scene, world, cities) {
 
   // پرتابگرها — ۳ در جزیره شما، ۳ در جزیره دشمن
   const sitePosH = [
-    { x: islH.cx - 1900, z: islH.cz - 1500 },
-    { x: islH.cx + 1500, z: islH.cz - 1900 },
-    { x: islH.cx - 600, z: islH.cz + 2100 },
+    { x: islH.cx - 2700, z: islH.cz - 2100 },
+    { x: islH.cx + 2100, z: islH.cz - 2700 },
+    { x: islH.cx - 850, z: islH.cz + 2950 },
   ];
   const sitePosE = [
-    { x: islE.cx + 1800, z: islE.cz + 1400 },
-    { x: islE.cx - 1600, z: islE.cz + 1700 },
-    { x: islE.cx + 400, z: islE.cz - 2100 },
+    { x: islE.cx + 2550, z: islE.cz + 1950 },
+    { x: islE.cx - 2250, z: islE.cz + 2400 },
+    { x: islE.cx + 550, z: islE.cz - 2950 },
   ];
   for (const [side, list] of [['player', sitePosH], ['enemy', sitePosE]]) {
+    const city = side === 'player' ? cities.home : cities.enemy;
     for (const p of list) {
       const y = heightAt(p.x, p.z);
-      const mesh = makeLauncherMesh(side === 'player' ? 0x4a5d4a : 0x5d4a4a);
+      const mesh = makeLauncherSiteMesh();
       mesh.position.set(p.x, y, p.z);
       scene.add(mesh);
-      state.sites.push({ x: p.x, z: p.z, y, mesh, side, alive: true, cool: 0, name: 'پرتابگر موشکی' });
+      state.sites.push({ x: p.x, z: p.z, y, mesh, side, alive: true, cool: 0, name: 'پرتابگر موشکی TEL' });
+      // پایگاه سیلوی زیرزمینی کنار پرتابگر (هدف کلیدی)
+      const sx = p.x + 170, sz = p.z + 130;
+      const sy = heightAt(sx, sz);
+      const silo = makeSiloComplex();
+      silo.position.set(sx, sy, sz);
+      silo.rotation.y = Math.random() * Math.PI;
+      city.group.add(silo);
+      city.buildings.push({
+        mesh: silo, x: sx, z: sz, y: sy, w: 150, d: 150, h: 40,
+        hp: 520, maxHp: 520, side, key: true, type: 'silo',
+        name: 'پایگاه سیلوی زیرزمینی', alive: true, isKey: true, district: 'موشکی',
+      });
     }
   }
 
   // پدافند سام — ۴ خودی، ۳ دشمن
   const samPosH = [
-    { x: islH.cx + 700, z: islH.cz + 700 },
-    { x: islH.cx - 1500, z: islH.cz + 400 },
-    { x: islH.cx - 900, z: islH.cz + 1600 },
-    { x: islH.cx + 200, z: islH.cz - 1300 },
+    { x: islH.cx + 1000, z: islH.cz + 1000 },
+    { x: islH.cx - 2100, z: islH.cz + 550 },
+    { x: islH.cx - 1250, z: islH.cz + 2250 },
+    { x: islH.cx + 300, z: islH.cz - 1850 },
   ];
   const samPosE = [
-    { x: islE.cx - 500, z: islE.cz - 800 },
-    { x: islE.cx + 1300, z: islE.cz - 300 },
-    { x: islE.cx - 1200, z: islE.cz + 600 },
+    { x: islE.cx - 700, z: islE.cz - 1150 },
+    { x: islE.cx + 1850, z: islE.cz - 450 },
+    { x: islE.cx - 1700, z: islE.cz + 850 },
   ];
   for (const [side, list] of [['player', samPosH], ['enemy', samPosE]]) {
     for (const p of list) {
@@ -322,6 +406,11 @@ export function createUnits(scene, world, cities) {
     state.fighters.push(f);
     return f;
   }
+  function spawnDrone(side, target, onEvent) {
+    const d = new Drone(scene, side, target, onEvent, rwHome, rwEnemy);
+    state.fighters.push(d);   // رابط مشترک با جنگنده برای سام/به‌روزرسانی
+    return d;
+  }
 
   /* موشک رهگیر سام */
   function fireInterceptor(sam, tx, ty, tz, targetObj) {
@@ -344,7 +433,7 @@ export function createUnits(scene, world, cities) {
     for (const sam of state.sams) {
       if (!sam.alive) continue;
       sam.scan += dt * 1.4;
-      const tum = sam.mesh.userData.turret;
+      const tum = sam.mesh.userData.radar || sam.mesh.userData.turret;
       if (tum) tum.rotation.y = sam.scan;
       if (sam.cool > 0) { sam.cool -= dt; continue; }
       // هدف: جنگنده یا موشک دشمن نزدیک
@@ -407,7 +496,7 @@ export function createUnits(scene, world, cities) {
   }
 
   Object.assign(state, {
-    nearestSite, launchFrom, spawnFriendlyFighter, spawnEnemyFighter,
+    nearestSite, launchFrom, spawnFriendlyFighter, spawnEnemyFighter, spawnDrone,
     fireInterceptor, update,
     get runwayHome() { return rwHome; },
     get runwayEnemy() { return rwEnemy; },

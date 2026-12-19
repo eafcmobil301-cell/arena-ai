@@ -172,7 +172,7 @@ export function createCombat(scene, world, cities, units, audio) {
     if (!site) { if (cb) cb({ ok: false, msg: 'پرتابگری آماده نیست' }); return null; }
     stats.shots++;
     units.launchFrom(site, null);
-    const from = { x: site.x, y: site.y + 96, z: site.z };
+    const from = { x: site.x, y: site.y + 172, z: site.z };
     const dist = Math.hypot(point.x - from.x, point.z - from.z);
     const dur = Math.max(3.2, Math.min(12, 2.6 + dist / 1500)) * (w.kind === 'shell' ? 0.55 : 1);
     // نقطه کنترلی (کمان)

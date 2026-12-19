@@ -2,26 +2,29 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 
-export const WORLD = 44000;          // اندازه کل نقشه (خیلی بزرگ)
+export const WORLD = 60000;          // اندازه کل نقشه (بسیار بزرگ)
 export const SEA_LEVEL = 0;
 
 export const ISLANDS = [
-  { key: 'home',   name: 'جزیره شما',     cx: -10200, cz: 2800,  r: 7800, h: 1150, side: 'player' },
-  { key: 'enemy',  name: 'جزیره دشمن',    cx:  10600, cz: -3600, r: 8400, h: 1250, side: 'enemy'  },
+  { key: 'home',   name: 'جزیره شما',     cx: -14000, cz: 3800,  r: 10800, h: 1500, side: 'player' },
+  { key: 'enemy',  name: 'جزیره دشمن',    cx:  14800, cz: -5000, r: 11600, h: 1650, side: 'enemy'  },
 ];
 
 // مراکز شهری (ناحیه‌های مسطح برای ساختمان‌سازی)
 export const FLAT_ZONES = [
   // جزیره خودی
-  { isl: 'home', x: -11000, z: 1500,  r: 1850 },   // مرکز شهر
-  { isl: 'home', x: -8200,  z: 4700,  r: 1450 },   // شهر بندری
-  { isl: 'home', x: -12700, z: 5300,  r: 1250 },   // شهرک صنعتی
-  { isl: 'home', x: -8900,  z: 100,   r: 1150 },   // فرودگاه
+  { isl: 'home', x: -15100, z: 2000,  r: 2550 },   // 0 مرکز شهر
+  { isl: 'home', x: -16770, z: 6430,  r: 2000 },   // 1 شهر بندری
+  { isl: 'home', x: -17460, z: 7260,  r: 1730 },   // 2 شهرک صنعتی
+  { isl: 'home', x: -12200, z: 1445,  r: 1590 },   // 3 فرودگاه
   // جزیره دشمن
-  { isl: 'enemy', x: 11500, z: -4600, r: 2000 },   // پایتخت دشمن
-  { isl: 'enemy', x: 8900,  z: -1900, r: 1450 },   // شهر بندری دشمن
-  { isl: 'enemy', x: 13400, z: -1500, r: 1250 },   // پایگاه نظامی
-  { isl: 'enemy', x: 10300, z: -6700, r: 1150 },   // فرودگاه دشمن
+  { isl: 'enemy', x: 16040, z: -6380, r: 2760 },   // 0 پایتخت دشمن
+  { isl: 'enemy', x: 12450, z: -2650, r: 2000 },   // 1 شهر بندری دشمن
+  { isl: 'enemy', x: 18670, z: -2100, r: 1730 },   // 2 پایگاه صنعتی-نظامی دشمن
+  { isl: 'enemy', x: 14390, z: -9280, r: 1590 },   // 3 فرودگاه دشمن
+  // پایگاه‌های نظامی (جدید)
+  { isl: 'home', x: -11400, z: 7700,  r: 1650 },   // 4 پایگاه نظامی شما
+  { isl: 'enemy', x: 11900, z: -8700, r: 1650 },   // 4 پایگاه نظامی دشمن
 ];
 
 /* ---------------- نویز ---------------- */
@@ -261,7 +264,7 @@ function buildRoads(scene) {
     }
   }
   const positions = [], uvs = [], indices = [];
-  const W = 46; // عرض جاده
+  const W = 62; // عرض جاده
   let vi = 0;
   for (const path of paths) {
     for (let i = 0; i < path.length - 1; i++) {
@@ -298,9 +301,9 @@ function buildRoads(scene) {
   const carGeo = new THREE.BoxGeometry(16, 10, 30);
   const carMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.5, emissive: 0x000000 });
   const cars = [];
-  const carMesh = new THREE.InstancedMesh(carGeo, carMat, 70);
+  const carMesh = new THREE.InstancedMesh(carGeo, carMat, 96);
   carMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 96; i++) {
     const path = paths[i % paths.length];
     cars.push({ path, t: Math.random(), speed: 0.014 + Math.random() * 0.02, dir: Math.random() > 0.5 ? 1 : -1 });
   }
@@ -310,7 +313,7 @@ function buildRoads(scene) {
 
 /* ---------------- جنگل‌ها ---------------- */
 function buildForests(scene) {
-  const COUNT = 2600;
+  const COUNT = 5000;
   const trunkGeo = new THREE.CylinderGeometry(6, 9, 46, 5);
   const leafGeo = new THREE.ConeGeometry(30, 78, 6);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 1 });
@@ -377,7 +380,7 @@ export function createWorld(scene, opts = {}) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 100; sun.shadow.camera.far = 40000;
-  const sc = 14000;
+  const sc = 21000;
   sun.shadow.camera.left = -sc; sun.shadow.camera.right = sc;
   sun.shadow.camera.top = sc; sun.shadow.camera.bottom = -sc;
   sun.shadow.bias = -0.0004;
@@ -386,30 +389,35 @@ export function createWorld(scene, opts = {}) {
   scene.add(moon);
   state.sunLight = sun; state.moonLight = moon; state.hemi = hemi;
 
-  scene.fog = new THREE.FogExp2(0xbfd4e8, 0.000035);
+  scene.fog = new THREE.FogExp2(0xbfd4e8, 0.000022);
 
   /* زمین */
-  const SEG = 300;
+  const SEG = 360;
   const geo = new THREE.PlaneGeometry(WORLD, WORLD, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const posAttr = geo.attributes.position;
-  const colors = new Float32Array(posAttr.count * 3);
   const islBuf = ISLANDS;
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i), z = posAttr.getZ(i);
-    const h = heightAt(x, z);
-    posAttr.setY(i, h);
+    posAttr.setY(i, heightAt(x, z));
+  }
+  geo.computeVertexNormals();
+  // رنگ‌ها از نرمال (شیب) — بسیار سریع‌تر از slopeAt جداگانه
+  const colors = new Float32Array(posAttr.count * 3);
+  const nAttr = geo.attributes.normal;
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i), z = posAttr.getZ(i), h = posAttr.getY(i);
     let isl = null;
     for (const islC of islBuf) {
       const dx = x - islC.cx, dz = z - islC.cz;
-      if (Math.sqrt(dx * dx + dz * dz) < islC.r * 1.3) { isl = islC; break; }
+      if (dx * dx + dz * dz < islC.r * islC.r * 1.7) { isl = islC; break; }
     }
-    const slp = (h > 10 && isl) ? slopeAt(x, z) : 0;
+    const ny = Math.max(0.05, nAttr.getY(i));
+    const slp = h > 10 && isl ? Math.sqrt(1 - ny * ny) / ny : 0;   // ≈ tan(شیب)
     const c = terrainColor(h, slp, x, z, isl);
     colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
 
   const groundMat = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.96, metalness: 0.0,
@@ -458,7 +466,7 @@ export function createWorld(scene, opts = {}) {
       uShallow: { value: new THREE.Color(0x0e4f74) },
       uSky: { value: new THREE.Color(0x9ec8ef) },
       uFogColor: { value: new THREE.Color(0xbfd4e8) },
-      uFogDensity: { value: 0.000035 },
+      uFogDensity: { value: 0.000022 },
       uNormalMap: { value: null },   // در ادامه مقداردهی می‌شود
       uFoam: { value: null },
     },
@@ -539,9 +547,9 @@ export function createWorld(scene, opts = {}) {
   const rPos = new Float32Array(rainCount * 3);
   const rVel = new Float32Array(rainCount);
   for (let i = 0; i < rainCount; i++) {
-    rPos[i * 3] = (Math.random() - 0.5) * 14000;
-    rPos[i * 3 + 1] = Math.random() * 5000;
-    rPos[i * 3 + 2] = (Math.random() - 0.5) * 14000;
+    rPos[i * 3] = (Math.random() - 0.5) * 22000;
+    rPos[i * 3 + 1] = Math.random() * 6000;
+    rPos[i * 3 + 2] = (Math.random() - 0.5) * 22000;
     rVel[i] = 2600 + Math.random() * 1600;
   }
   rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
@@ -568,9 +576,9 @@ export function createWorld(scene, opts = {}) {
   for (let i = 0; i < 10; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.85, depthWrite: false }));
     cloudSprites.push(sp);
-    const s = 4000 + Math.random() * 5000;
+    const s = 6500 + Math.random() * 8000;
     sp.scale.set(s, s * 0.5, 1);
-    sp.position.set((Math.random() - 0.5) * WORLD * 0.9, 3600 + Math.random() * 900, (Math.random() - 0.5) * WORLD * 0.9);
+    sp.position.set((Math.random() - 0.5) * WORLD * 0.9, 5200 + Math.random() * 1400, (Math.random() - 0.5) * WORLD * 0.9);
     sp.visible = false;
     scene.add(sp);
     state.stormClouds.push(sp);
@@ -623,7 +631,7 @@ export function createWorld(scene, opts = {}) {
     rain.visible = (w === 'rain' || w === 'storm');
     for (const c of state.stormClouds) c.visible = (w === 'storm' || w === 'rain');
     su.turbidity.value = w === 'storm' ? 18 : w === 'rain' ? 12 : w === 'cloudy' ? 10 : 6;
-    scene.fog.density = w === 'storm' ? 0.00012 : w === 'rain' ? 0.00008 : 0.000035;
+    scene.fog.density = w === 'storm' ? 0.000075 : w === 'rain' ? 0.00005 : 0.000022;
     waterMat.uniforms.uFogDensity.value = scene.fog.density;
     applyTime();
   }
@@ -648,8 +656,8 @@ export function createWorld(scene, opts = {}) {
         let x = p.getX(i), z = p.getZ(i);
         if (y < -50) {
           y = 4500 + Math.random() * 800;
-          x = cam.x + (Math.random() - 0.5) * 14000;
-          z = cam.z + (Math.random() - 0.5) * 14000;
+          x = cam.x + (Math.random() - 0.5) * 22000;
+          z = cam.z + (Math.random() - 0.5) * 22000;
         }
         p.setXYZ(i, x, y, z);
       }
@@ -707,12 +715,12 @@ export function createWorld(scene, opts = {}) {
     // برای مینی‌مپ
     drawIslandPath(ctx, isl, toX, toY, scale) {
       ctx.beginPath();
-      const N = 40;
+      const N = 56;
       for (let i = 0; i <= N; i++) {
         const a = (i / N) * Math.PI * 2;
         // لبه واقعی با نویز هم‌شکل heightAt
         let rr = isl.r;
-        const steps = 10;
+        const steps = 14;
         for (let s = 1; s <= steps; s++) {
           const r2 = isl.r * (s / steps);
           const x = isl.cx + Math.cos(a) * r2, z = isl.cz + Math.sin(a) * r2;

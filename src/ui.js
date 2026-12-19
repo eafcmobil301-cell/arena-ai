@@ -11,7 +11,7 @@ export function createUI(ctx) {
     tName: $('tName'), tType: $('tType'), tDist: $('tDist'), tHp: $('tHp'),
     targetCard: $('targetCard'),
     weaponSel: $('weaponSel'), tacticSel: $('tacticSel'),
-    fireBtn: $('fireBtn'), strikeBtn: $('strikeBtn'), jetBtn: $('jetBtn'),
+    fireBtn: $('fireBtn'), strikeBtn: $('strikeBtn'), jetBtn: $('jetBtn'), droneBtn: $('droneBtn'),
     followBtn: $('followBtn'), homeBtn: $('homeBtn'),
     zoomIn: $('zoomInBtn'), zoomOut: $('zoomOutBtn'), rot: $('rotBtn'),
     logBox: $('logBox'), combo: $('comboLabel'), dmg: $('dmgFlash'),
@@ -92,6 +92,7 @@ export function createUI(ctx) {
     ctx.comboAttack(target);
   });
   els.jetBtn.addEventListener('click', () => ctx.launchFighter(target));
+  els.droneBtn.addEventListener('click', () => ctx.launchDrone(target));
   els.followBtn.addEventListener('click', () => {
     followMissile = !followMissile;
     els.followBtn.classList.toggle('on', followMissile);

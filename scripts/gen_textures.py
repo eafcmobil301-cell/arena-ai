@@ -193,7 +193,7 @@ def gen_road_asphalt():
     print('road_asphalt (1024)...', flush=True)
     n = vnoise(N, N, 120, seed=401, octaves=4)
     wn = np.random.default_rng(403).random((N, N)).astype(np.float32)
-    v = 0.20 + 0.14 * n + (wn - 0.5) * 0.14
+    v = 0.20 + 0.14 * n + (wn - 0.5) * 0.10
     rgb = np.stack([v, v * 1.01, v * 1.04], -1)
     # ترک‌های ریز
     rng = np.random.default_rng(4)
@@ -285,7 +285,7 @@ def gen_terrain_sat_small(N):
 
 
 def gen_debris_atlas():
-    N = 2048
+    N = 1024
     print('debris_atlas (2048)...', flush=True)
     n = vnoise(N, N, 60, seed=801, octaves=5)
     n2 = vnoise(N, N, 170, seed=802, octaves=4)
@@ -315,21 +315,36 @@ def gen_metal_plate():
     return save(to_img(np.clip(np.stack([r, g, b], -1), 0, 1)), 'metal_plate.png')
 
 def gen_runway_tex():
+    """علائم واقعی باند (ICAO): کلید آستانه، خط مرکزی خط‌چین، TDZ، خطوط لبه"""
     N = 1024
-    print('runway_tex (1024)...', flush=True)
+    print('runway_tex (1024, ICAO markings)...', flush=True)
     wn = np.random.default_rng(1001).random((N, N)).astype(np.float32)
     n = vnoise(N, N, 100, seed=1002, octaves=4)
-    v = 0.22 + 0.10 * n + (wn - 0.5) * 0.12
+    v = 0.19 + 0.09 * n + (wn - 0.5) * 0.10
     rgb = np.stack([v, v * 1.01, v * 1.03], -1)
-    # خط مرکزی تورکیز
-    rgb[:, N//2 - 6:N//2 + 6] = [0.9, 0.9, 0.92]
-    # علائم عرضی
-    for y in range(0, N, 96):
-        rgb[y:y + 40, 40:120] = [0.92, 0.92, 0.94]
-        rgb[y:y + 40, N - 120:N - 40] = [0.92, 0.92, 0.94]
-    # آستانه‌ها
-    rgb[:30, :] = [0.95, 0.95, 0.97]
-    rgb[-30:, :] = [0.95, 0.95, 0.97]
+    W = [0.93, 0.93, 0.95]
+    WB = [0.96, 0.96, 0.98]
+    # خطوط لبه باند
+    rgb[:, 24:38] = W
+    rgb[:, N - 38:N - 24] = W
+    # خط مرکزی خط‌چین
+    for y in range(24, N - 60, 86):
+        rgb[y:y + 54, N // 2 - 7:N // 2 + 7] = W
+    # کلیدهای آستانه (piano keys) در هر دو انتها
+    for y0 in (16, N - 166):
+        for i in range(8):
+            x0 = 118 + i * 98
+            rgb[y0:y0 + 150, x0:x0 + 60] = WB
+    # علائم منطقهٔ فرود (TDZ): سه جفت میله در دو سمت محور
+    for base in (250, N - 430):
+        for k in range(3):
+            y = base + k * 58
+            rgb[y:y + 26, N // 2 - 168:N // 2 - 44] = W
+            rgb[y:y + 26, N // 2 + 44:N // 2 + 168] = W
+    # علائم عرضی جانبی (ناوبری تاکسی)
+    for y in range(60, N - 60, 140):
+        rgb[y:y + 46, 56:150] = [0.9, 0.9, 0.92]
+        rgb[y:y + 46, N - 150:N - 56] = [0.9, 0.9, 0.92]
     return save(to_img(np.clip(rgb, 0, 1)), 'runway_tex.png')
 
 def gen_smoke_puff():
@@ -354,7 +369,7 @@ def gen_water_foam():
     n = vnoise(N, N, 40, seed=1201, octaves=5)
     n2 = vnoise(N, N, 130, seed=1202, octaves=4)
     wn = np.random.default_rng(1203).random((N, N)).astype(np.float32)
-    v = np.clip(0.75 + 0.2 * n + (wn - 0.5) * 0.2, 0, 1)
+    v = np.clip(0.75 + 0.2 * n + (wn - 0.5) * 0.10, 0, 1)
     a = np.clip((n * 0.7 + n2 * 0.3 - 0.42) * 2.6, 0, 1)
     img = np.dstack([v, v, v, a])
     out = Image.fromarray(np.clip(img * 255, 0, 255).astype(np.uint8), 'RGBA')
