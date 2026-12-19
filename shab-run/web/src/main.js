@@ -117,6 +117,7 @@ let smokeAcc = 0;
 let driftScore = 0;
 let driftIdle = 0;
 let playerBestLap = null;
+let raceBest = null;
 let menuCar = null;
 
 const vehicles = [];
@@ -187,6 +188,7 @@ function cycleCar(d) {
 }
 
 function startRace(m) {
+  audio.init();
   mode = lastMode = m;
   clearCars();
   menuCar = null;
@@ -221,6 +223,7 @@ function startRace(m) {
   finishT = 0;
   driftScore = 0;
   playerBestLap = loadJSON('shab_run_bestlap', null);
+  raceBest = null;
   pv.lastLapT = 0;
   camMode = 0;
   shakeT = 0;
@@ -295,8 +298,8 @@ function drainEvents() {
   const player = vehicles[0];
   for (const v of vehicles) {
     for (const e of v.events) {
-      if (e.type === 'wall' || e.type === 'crash') {
-        audio.hit(e.power);
+      if ((e.type === 'wall' || e.type === 'crash')) {
+        if (v.isPlayer) audio.hit(e.power);
         if (v.isPlayer) {
           shakeT = Math.max(shakeT, 0.25 + e.power * 0.45);
           shakePow = 0.25 + e.power * 0.75;
@@ -308,6 +311,7 @@ function drainEvents() {
         else {
           const lapT = raceTime - v.lastLapT;
           v.lastLapT = raceTime;
+          if (raceBest == null || lapT < raceBest) raceBest = lapT;
           let msg = `دور ${lapNo} از ${TRACK.laps} — ${fmtTime(lapT)}`;
           if (playerBestLap == null || lapT < playerBestLap) {
             playerBestLap = lapT;
@@ -347,7 +351,7 @@ function showResults() {
     title: isTime ? 'پایان زمان‌سنج' : titles[pos - 1] || 'پایان مسابقه',
     posText: isTime ? fmtTime(raceTime) : ['نفر اول', 'نفر دوم', 'نفر سوم', 'نفر چهارم'][pos - 1],
     time: fmtTime(raceTime),
-    best: fmtTime(player.bestLap),
+    best: fmtTime(raceBest),
     record: isRecord ? 'رکورد جدید! ✨' : fmtTime(prevRec),
     isRecord
   });

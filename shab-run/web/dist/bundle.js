@@ -33620,6 +33620,7 @@ void main() {
   var driftScore = 0;
   var driftIdle = 0;
   var playerBestLap = null;
+  var raceBest = null;
   var menuCar = null;
   var vehicles = [];
   var ais = [];
@@ -33686,6 +33687,7 @@ void main() {
     ui.fillGarage(CARS[sel.idx], sel.paint, PAINTS);
   }
   function startRace(m) {
+    audio.init();
     mode = lastMode = m;
     clearCars();
     menuCar = null;
@@ -33715,6 +33717,7 @@ void main() {
     finishT = 0;
     driftScore = 0;
     playerBestLap = loadJSON("shab_run_bestlap", null);
+    raceBest = null;
     pv.lastLapT = 0;
     camMode = 0;
     shakeT = 0;
@@ -33783,7 +33786,7 @@ void main() {
     for (const v of vehicles) {
       for (const e of v.events) {
         if (e.type === "wall" || e.type === "crash") {
-          audio.hit(e.power);
+          if (v.isPlayer) audio.hit(e.power);
           if (v.isPlayer) {
             shakeT = Math.max(shakeT, 0.25 + e.power * 0.45);
             shakePow = 0.25 + e.power * 0.75;
@@ -33796,6 +33799,7 @@ void main() {
           } else {
             const lapT = raceTime - v.lastLapT;
             v.lastLapT = raceTime;
+            if (raceBest == null || lapT < raceBest) raceBest = lapT;
             let msg = `\u062F\u0648\u0631 ${lapNo} \u0627\u0632 ${TRACK.laps} \u2014 ${fmtTime(lapT)}`;
             if (playerBestLap == null || lapT < playerBestLap) {
               playerBestLap = lapT;
@@ -33833,7 +33837,7 @@ void main() {
       title: isTime ? "\u067E\u0627\u06CC\u0627\u0646 \u0632\u0645\u0627\u0646\u200C\u0633\u0646\u062C" : titles[pos - 1] || "\u067E\u0627\u06CC\u0627\u0646 \u0645\u0633\u0627\u0628\u0642\u0647",
       posText: isTime ? fmtTime(raceTime) : ["\u0646\u0641\u0631 \u0627\u0648\u0644", "\u0646\u0641\u0631 \u062F\u0648\u0645", "\u0646\u0641\u0631 \u0633\u0648\u0645", "\u0646\u0641\u0631 \u0686\u0647\u0627\u0631\u0645"][pos - 1],
       time: fmtTime(raceTime),
-      best: fmtTime(player.bestLap),
+      best: fmtTime(raceBest),
       record: isRecord ? "\u0631\u06A9\u0648\u0631\u062F \u062C\u062F\u06CC\u062F! \u2728" : fmtTime(prevRec),
       isRecord
     });
