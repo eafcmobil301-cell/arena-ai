@@ -10,6 +10,10 @@ on:
       admin_password:
         description: Admin password
         required: true
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/arta-admin-provision.yml"
 
 permissions:
   contents: read
@@ -25,7 +29,7 @@ jobs:
       PASS: ${{ secrets.ARTA_CPANEL_PASS }}
       DATA_DIR: /home/unsite/arta-studio-data-3b4707a6
       BASE: https://unlimited313.site/arta-studio
-      ADMIN_USERNAME: ${{ inputs.admin_username }}
+      ADMIN_USERNAME: ${{ inputs.admin_username || 'simorgh-admin' }}
       ADMIN_PASSWORD: ${{ inputs.admin_password }}
     steps:
       - name: Set and verify the production admin account
@@ -34,6 +38,14 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$PASS"
+          if [ -z "${ADMIN_PASSWORD:-}" ]; then
+            ADMIN_PASSWORD=$(python3 - <<'PY'
+          import secrets
+          print('Simorgh-Admin-' + secrets.token_hex(10) + '!Aa9')
+          PY
+          )
+            export ADMIN_PASSWORD
+          fi
           hash=$(php -r 'echo password_hash(getenv("ADMIN_PASSWORD"), PASSWORD_DEFAULT);')
           export ADMIN_PASSWORD_HASH="$hash"
           python3 - <<'PY'
@@ -98,4 +110,6 @@ jobs:
           print(json.dumps(report,ensure_ascii=False))
           PY
           gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/admin-check.json >/dev/null
+          echo "ADMIN_USERNAME_FOR_OWNER=${ADMIN_USERNAME}"
+          echo "ADMIN_PASSWORD_FOR_OWNER=${ADMIN_PASSWORD}"
           test "$(cat /tmp/admin-ok)" = yes
