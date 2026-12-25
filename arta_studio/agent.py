@@ -108,8 +108,241 @@ def _extract_palette(text: str) -> str:
     return "violet"
 
 
-def build_plan(message: str, *, has_media: bool = False, media_info: dict | None = None) -> dict[str, Any]:
-    text = clean_text(message)
+def _normalize_colloquial(text: str) -> str:
+    """Normalize common Persian chat spellings without changing the meaning."""
+    text = text.replace("ي", "ی").replace("ك", "ک")
+    text = re.sub(r"[ًٌٍَُِّْ‏‎]", "", text)
+    # می‌سازم/میسازه/میسازع/می‌سازن ... all mean "make/build" here.
+    text = re.sub(r"\b(?:می[\s\u200c]*)?ساز(?:م|ی|ه|یم|ید|ند|ع)\b", "بساز", text)
+    text = re.sub(r"\b(?:می[\s\u200c]*)?کن(?:م|ی|ه|یم|ید|ند)\b", "کن", text)
+    text = re.sub(r"\b(?:می[\s\u200c]*)?خوام\b", "می‌خواهم", text)
+    text = re.sub(r"\bمی[\s\u200c]*خواهم\b", "می‌خواهم", text)
+    text = re.sub(r"\bجست[\s\u200c]*وجو\b", "جست‌وجو", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()
+
+
+def _clean_overlay_value(value: str) -> str | None:
+    """Clean a natural-language text fragment while preserving its exact words."""
+    def quoted_prefix(text: str) -> str | None:
+        match = re.match(r'^[«\"\']([^»\"\']{1,120})[»\"\']', text.strip())
+        return match.group(1).strip() if match else None
+
+    value = clean_text(value).strip()
+    if not value:
+        return None
+    direct = quoted_prefix(value)
+    if direct:
+        return direct
+    # A prefix pattern may include the original request; keep only the text
+    # closest to the writing instruction.
+    value = re.sub(
+        r"^.*(?:بساز|بسازی|درست\s*کن|بکن|بذار)\s*[،,؛;]?\s*",
+        "",
+        value,
+    ).strip(" .،:؛!؟\"'«»")
+    if not value:
+        return None
+    direct = quoted_prefix(value)
+    if direct:
+        return direct
+
+    value = re.sub(r"^(?:اینکه|این|عبارت|کلمه|واژه|لطفا|لطفاً|اسم|نام)\s+", "", value).strip()
+    value = re.sub(r"^(?:نوشته|متن)\s+(?:شده\s+)?", "", value).strip()
+    value = re.sub(r"^(?:باشه|باشد|بشه|شود|شده|کن|کنی)\s+", "", value).strip()
+    direct = quoted_prefix(value)
+    if direct:
+        return direct
+
+    value = re.sub(
+        r"^(?:روی|توی|تو|داخل)\s+(?:ویدیو|ویدئو|کلیپ|موشن|تصویر|فیلم|لوگو)\s+",
+        "",
+        value,
+    ).strip()
+    # Drop a trailing instruction such as «آرتا روی ویدیو نوشته باشه».
+    value = re.sub(
+        r"\s+(?:روی|توی|تو|داخل)\s+(?:ویدیو|ویدئو|کلیپ|موشن|تصویر|فیلم|لوگو)\s*"
+        r"(?:نوشته\s*)?(?:باشه|باشد|بشه|شود|شده|کن|کنی|بکن)?$",
+        "",
+        value,
+    ).strip()
+    value = re.sub(r"\s+(?:رو|را)\s+معرفی\s*.*$", "", value).strip()
+    value = re.split(
+        r"\s+(?:که|تا)\s+(?=.*(?:معرفی|بساز|درست|بکن|بذار|بنویس|اضافه))",
+        value,
+        maxsplit=1,
+        flags=re.I,
+    )[0].strip()
+    value = re.sub(
+        r"\s+(?:نوشته|حک|درج)\s*(?:باشه|باشد|بشه|شود|شده|کن|کنی|بکن)?$",
+        "",
+        value,
+    ).strip()
+    value = re.sub(
+        r"\s+(?:باشه|باشد|بشه|شود|شده|کن|کنی|کنه|بکن|بساز|درست\s*کن|می‌خواهم|می‌خوام|لطفاً|بده)$",
+        "",
+        value,
+    ).strip()
+    value = re.sub(r"\s+و\s+(?:یه|یک)\s+.*$", "", value).strip()
+
+    # If a conjunction starts another requested action, only the first part is
+    # the requested on-screen text. Preserve ordinary names such as «کتاب و قهوه».
+    conjunction = re.search(r"\s+(?:و|،|,)\s+(.+)$", value)
+    if conjunction and re.search(
+        r"(?:معرفی|بساز|درست|بکن|بذار|بنویس|اضافه|بگیر|بچین|استفاده|نوشته|باشه)",
+        conjunction.group(1),
+    ):
+        value = value[: conjunction.start()].strip()
+
+    value = value.strip(" .،:؛!؟\"'«»")
+    if value in {"باشه", "باشد", "بشه", "شود", "شده", "کن", "کنی", "بساز", "درست کن", "نوشته", "متن"}:
+        return None
+    return value[:120] if value else None
+
+
+def _extract_overlay_text(text: str) -> str | None:
+    """Extract exact on-video/on-logo text from colloquial Persian or English."""
+    location = (
+        r"(?<!\w)(?:روی\s+(?:ویدیو|ویدئو|کلیپ|موشن(?:[\s\u200c]*گرافیک)?|تصویر|فیلم|لوگو)"
+        r"|روش|رویش|توش|تویش|داخلش|تو\s+(?:ویدیو|کلیپ|موشن)"
+        r"|on\s+(?:the\s+)?(?:video|clip|image)|on\s+it)(?!\w)"
+    )
+    aux = r"(?:باشه|باشد|بشه|شود|شده|کن|کنی|کنه|بکن)"
+    write = r"(?:نوشته|حک\s*کن|درج\s*(?:کن|شود|بشه)?|بنویس(?:ه|د|ند)?|می\s*نویس(?:ه|د)?)"
+    if not re.search(
+        r"(?:نوشته|بنویس|حک\s*کن|درج|متن|عنوان|تیتر|write|text|caption|with\s+.+\s+on\s+it"
+        r"|(?:روش|رویش|توش|روی\s+(?:ویدیو|کلیپ|موشن))\s+.+\s+(?:باشه|باشد|بشه))",
+        text,
+        re.I,
+    ):
+        return None
+
+    patterns = (
+        # Explicit labels: متن: آرتا / title: ARTA
+        r"(?:متن|نوشته|عنوان|تیتر|title|text|caption)\s*[:：]\s*(.+)$",
+        # «آرتا روی ویدیو نوشته باشه» — text precedes its location.
+        rf"^(.+?)\s+(?:روی\s+(?:ویدیو|ویدئو|کلیپ|موشن|تصویر|فیلم|لوگو))\s+{write}\s*{aux}?",
+        # «روی ویدیو آرتا نوشته باشه» / «توش «آرتا» نوشته باشه».
+        rf"{location}\s+(?:هم\s+)?(.+?)\s+{write}\s*{aux}?(?=\s|$|[.,،؛!?؟])",
+        # «روی ویدیو نوشته باشه آرتا» / «بنویس آرتا روی ویدیو».
+        rf"{location}\s*(?:هم\s+)?(?:(?:نوشته|متن|{write})\s*)?(?:{aux}\s*)?[:：\-]?\s*(.+)$",
+        # «با متن آرتا» / «با نوشتهٔ آرتا».
+        r"(?:با|به)\s+(?:متن|نوشته(?:ٔ|ی)?|عنوان)\s+(.+?)(?=\s+(?:بساز|درست\s*کن|بکن|بذار|می‌خواهم|می‌خوام|لطفاً|بده)|$|[،,.؛;!?؟])",
+        # «نوشته باشه آرتا» without an explicit location.
+        rf"(?:^|\s)(?:نوشته|متن)\s*(?:{aux})?\s*[:：\-]?\s*(.+)$",
+        # English: write/put "ARTA" on the video, or "with ARTA on it".
+        r"(?:write|put|add)\s+[\"']?([^\"']+?)[\"']?\s+on\s+(?:the\s+)?(?:video|clip|image|it)\b",
+        r"on\s+(?:the\s+)?(?:video|clip|image)\s+(?:write|put|add|show)\s+(.+)$",
+        r"with\s+(?:the\s+)?(?:text\s+)?[\"']?([^\"']+?)[\"']?\s+on\s+it\b",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.I | re.S)
+        if not match:
+            continue
+        value = _clean_overlay_value(match.group(1))
+        if value:
+            return value
+    return None
+
+
+def _extract_explicit_name(text: str) -> str | None:
+    match = re.search(
+        r"(?:به\s*نام|به\s*اسم|با\s*نام|named)\s+(.+?)(?=\s+(?:بساز|بسازی|درست\s*کن|بکن)|$|[،,.؛;!?؟])",
+        text,
+        re.I,
+    )
+    return _clean_overlay_value(match.group(1)) if match else None
+
+
+def _extract_logo_name(text: str) -> str | None:
+    quoted = _extract_quoted(text)
+    if quoted and any(word in text for word in ("لوگو", "نشان", "برند", "logo")):
+        return quoted[:60]
+    patterns = (
+        # Direct constructions first, so a later «برای ...» clause cannot
+        # replace the brand name next to «لوگو».
+        r"(?:لوگو(?:ی)?|نشان(?:ی)?)\s+(?:برای|جهت)\s+(.+?)(?=\s+(?:به\s*نام|به\s*اسم|با\s*نام|با\s+متن|با\s+نوشته|یک\s+|یه\s+|بساز|بسازی|درست\s*کن|می‌خواهم|می‌خوام|لطفاً)|$|[،,.؛;!?؟])",
+        r"(?:لوگو(?:ی)?|نشان(?:ی)?)\s+(?:برای|به\s*نام|به\s*اسم)?\s*(.+?)(?=\s+(?:یک\s+|یه\s+|بساز|بسازی|درست\s*کن|بکن|بذار|با\s|می‌خواهم|می‌خوام|لطفاً|و\s+(?:یک|یه|ویدیو|ویدئو|موشن)|$)|$|[،,.؛;!?؟])",
+        r"(?:برای|جهت)\s+(.+?)\s+(?:لوگو|نشان)(?=\s|$)",
+        r"(?:برای|جهت)\s+(.+?)(?=\s+(?:بساز|بسازی|درست\s*کن|بکن|بذار|با\s+متن|با\s+نوشته|می‌خواهم|می‌خوام|لطفاً)|$|[،,.؛;!?؟])",
+        r"(?:logo|brand\s*mark)\s+(?:for|of)\s+(.+?)(?=\s+(?:and|with|on|for|make|create|design)\b|$|[,.!?])",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.I)
+        if not match:
+            continue
+        value = match.group(1).strip(" .،:؛!؟\"'«»")
+        value = re.sub(r"^(?:و|یا)\s*", "", value).strip()
+        value = re.sub(r"^(?:برند|فروشگاه|شرکت|a|an|the)\s+", "", value, flags=re.I).strip()
+        value = re.sub(r"\s+(?:به\s*نام|به\s*اسم|با\s*نام)\s+.*$", "", value).strip()
+        value = re.sub(r"\s+و\s+(?:بعد|سپس)(?:\s+.*)?$", "", value).strip()
+        value = re.sub(r"\s+(?:یک|یه|ویدیو|ویدئو|کلیپ|موشن).*$", "", value).strip()
+        if value in {"بساز", "بکن", "کن", "درست", "درست کن", "بسازی", "و", "یا"}:
+            continue
+        if re.search(r"(?:^|\s)(?:بساز|بکن|بذار|بنویس|روش|رویش)(?:\s|$)", value):
+            continue
+        if 1 <= len(value) <= 60:
+            return value
+    return None
+
+
+def _extract_subject(text: str, logo_name: str | None = None) -> str | None:
+    if logo_name:
+        return logo_name
+    if any(word in text for word in ("خودت", "خودتو", "خودش", "قابلیت‌هات", "قابلیت هات")) and "معرفی" in text:
+        return None
+    patterns = (
+        r"(?:برای|درباره|در\s*مورد)\s+(.+?)(?=\s+(?:که|تا|یک|یه|لوگو|ویدیو|ویدئو|کلیپ|موشن|بساز|بسازی|درست\s*کن|رو|را|روی|روش|توش|معرفی|با\s+متن|با\s+نوشته|می‌خواهم|می‌خوام|لطفاً|بده)|$|[،,.؛;!?؟])",
+        r"(?:معرفی|دربارهٔ)\s+(.+?)(?=\s+(?:بساز|بسازی|درست\s*کن|کن|کنه|بکن|با\s+متن|می‌خواهم|می‌خوام|لطفاً|بده)|$|[،,.؛;!?؟])",
+        r"(?:[,،؛;]\s*|\s+و\s+)(.+?)\s+(?:رو|را)\s+معرفی\s+(?:کن|کنه|می\s*کنه|بکن)",
+        r"^(.+?)\s+(?:رو|را)\s+معرفی\s+(?:کن|کنه|می\s*کنه|بکن)",
+        r"(?:for|about)\s+(.+?)(?=\s+(?:and|with|on|to|make|create|design|video|logo)\b|$|[,.!?])",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.I)
+        if not match:
+            continue
+        value = match.group(1).strip(" .،:؛!؟\"'«»")
+        value = re.sub(
+            r"^.*(?:بساز|بسازی|درست\s*کن|بکن|بذار)\s*",
+            "",
+            value,
+        ).strip()
+        value = re.sub(r"^(?:برند|فروشگاه|شرکت|a|an|the)\s+", "", value, flags=re.I).strip()
+        value = re.sub(r"\s+و\s+(?:بعد|سپس)(?:\s+.*)?$", "", value).strip()
+        value = re.sub(r"\s+(?:و|با)$", "", value).strip()
+        if value in {"بساز", "بکن", "کن", "کنه", "درست کن", "معرفی"}:
+            continue
+        if 1 <= len(value) <= 90:
+            return value
+    return None
+
+def _tool_plan(
+    tool: str,
+    label: str,
+    *,
+    options: dict | None = None,
+    requires_media: bool = True,
+    reply: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "intent": "tool_run",
+        "reply": reply or f"ابزار {tool} را روی همین صفحه اجرا می‌کنم.",
+        "steps": [{"tool": tool, "label": label}],
+        "tool": tool,
+        "options": options or {},
+        "requires_media": requires_media,
+    }
+
+
+def build_plan(
+    message: str,
+    *,
+    has_media: bool = False,
+    media_info: dict | None = None,
+    _allow_workflow: bool = True,
+) -> dict[str, Any]:
+    text = _normalize_colloquial(clean_text(message))
     lowered = text.lower()
     media_info = media_info or {}
     duration = float(media_info.get("duration") or 0.0)
@@ -146,6 +379,21 @@ def build_plan(message: str, *, has_media: bool = False, media_info: dict | None
     audio_only = any(word in lowered for word in ("فقط صدا", "استخراج صدا", "extract audio", "mp3"))
     thumbnail = any(word in text for word in ("تامبنیل", "کاور", "پوستر", "تصویر شاخص")) or "thumbnail" in lowered
     grayscale = "سیاه و سفید" in text or "سیاه‌وسفید" in text or "grayscale" in lowered
+    grade_preset = None
+    for preset, words in {
+        "cinematic": ("سینمایی", "cinematic", "کالر گرید", "color grade"),
+        "warm": ("رنگ گرم", "گرم", "warm"),
+        "cool": ("رنگ سرد", "سرد", "cool"),
+        "noir": ("نوآر", "noir"),
+        "vivid": ("رنگ شاد", "اشباع", "vivid"),
+    }.items():
+        if any(word in lowered for word in words):
+            grade_preset = preset
+            break
+    denoise = any(word in lowered for word in ("نویز", "denoise", "parasite", "پارازیت"))
+    normalize_audio = any(
+        word in lowered for word in ("نرمالایز", "نرمال", "normalize", "یکسان سازی صدا", "یکسان‌سازی صدا")
+    )
     mute = any(word in text for word in ("بی‌صدا", "بی صدا", "بدون صدا", "حذف صدا", "صدا را حذف"))
     compress = any(word in text for word in ("فشرده", "کم‌حجم", "کم حجم", "compress"))
     fade = any(word in lowered for word in ("محو شدن", "fade in", "fade out", "fade"))
@@ -153,9 +401,17 @@ def build_plan(message: str, *, has_media: bool = False, media_info: dict | None
     media_kind = media_info.get("kind")
     has_visual = has_media and media_kind in {None, "video", "image"}
     has_audio_media = has_media and (media_kind == "audio" or bool(media_info.get("has_audio")))
-    build_words = any(word in lowered for word in ("بساز", "درست کن", "تولید", "create", "make", "generate", "design"))
+    build_words = any(
+        word in lowered
+        for word in ("بساز", "بکن", "درست کن", "تولید", "بذار", "create", "make", "generate", "design")
+    ) or (
+        any(word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "لوگو", "موشن", "پوستر", "تصویر", "بنر"))
+        and any(word in lowered for word in ("می‌خواهم", "می‌خوام", "بده", "با نوشته", "با متن", "به نام", "لطفاً"))
+    )
     music_words = any(word in lowered for word in ("آهنگ", "موسیقی", "music", "song", "soundtrack", "موزیک"))
-    search_words = any(word in lowered for word in ("سرچ", "جستجو", "جست‌وجو", "search", "پیدا کن", "پیدا کن"))
+    search_words = any(
+        word in lowered for word in ("سرچ", "جستجو", "جست‌وجو", "search", "پیدا کن", "آنلاین", "اینترنت")
+    )
     media_reference = any(
         word in lowered
         for word in (
@@ -201,9 +457,191 @@ def build_plan(message: str, *, has_media: bool = False, media_info: dict | None
         and (explicit_graphic or new_cover)
         and not logo_requested
     )
+    video_requested = build_words and any(
+        word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "موشن", "showreel", "video")
+    )
+    search_requested = search_words and any(
+        word in lowered for word in ("سرچ", "جستجو", "جست‌وجو", "search", "اینترنت", "آنلاین")
+    )
     listen_requested = has_audio_media and any(
         word in lowered for word in ("گوش", "شنیدن", "تحلیل صدا", "آنالیز صدا", "ریتم", "تمپو", "بلندی", "bpm")
     )
+    overlay_text = _extract_overlay_text(text) or _extract_explicit_name(text)
+    logo_name = _extract_logo_name(text) if logo_requested else None
+    subject = _extract_subject(text, logo_name)
+
+    # A sentence can contain several jobs.  Execute them as one visible agent
+    # workflow instead of forcing the user to repeat each command separately.
+    task_count = sum((bool(search_requested), bool(logo_requested), bool(video_requested), bool(image_requested)))
+    if _allow_workflow and task_count >= 2 and not listen_requested:
+        tasks: list[dict] = []
+        if search_requested:
+            prefix = re.match(
+                r"^(?:لطفا\s+)?(?:در\s+)?(?:اینترنت|web|وب)?\s*"
+                r"(?:سرچ|جستجو|جست‌وجو|search)\s*(?:کن)?\s*[:：]?\s*",
+                text,
+                re.I,
+            )
+            if prefix:
+                query = text[prefix.end():]
+                query = re.split(
+                    r"\s+(?:و\s+)?(?:بعد|سپس)\s+|\s+(?:یه|یک)\s+(?:ویدیو|ویدئو|لوگو|پوستر|موشن)|[،,؛;]",
+                    query,
+                    maxsplit=1,
+                    flags=re.I,
+                )[0]
+            else:
+                # In «اول درباره‌اش جست‌وجو کن», the query is the subject of
+                # the job, not the words that happen to follow the verb.
+                query = subject or ""
+                if not query:
+                    tail = re.search(
+                        r"(?:سرچ|جستجو|جست‌وجو|search)\s*(?:کن)?\s*[:：]?\s*(.+?)(?=\s+(?:و\s+)?(?:روش|بعد|سپس|بساز)|$)",
+                        text,
+                        re.I,
+                    )
+                    query = tail.group(1) if tail else ""
+            query = query.strip(" .،:؛!؟")
+            if query in {"یه", "یک", ""}:
+                query = subject or ""
+            if not query:
+                query = subject or re.sub(r"^(?:لطفا\s+)?(?:در\s+)?(?:اینترنت|web|وب)?\s*", "", text, flags=re.I)
+            search_plan = build_plan(
+                f"در اینترنت سرچ کن {query.strip() or text}",
+                _allow_workflow=False,
+            )
+            tasks.append(search_plan)
+        if logo_requested:
+            name = logo_name or ("bird shop" if "bird" in lowered else "ARTA")
+            logo_plan = build_plan(f"لوگو برای «{name}» بساز", _allow_workflow=False)
+            logo_plan["logo"]["name"] = name
+            if overlay_text and clean_text(overlay_text) != clean_text(name):
+                logo_plan["logo"]["slogan"] = overlay_text
+            if any(word in lowered for word in ("پرنده", "bird", "طوطی", "قناری")):
+                logo_plan["logo"]["symbol"] = "bird"
+            tasks.append(logo_plan)
+        if video_requested:
+            video_plan = build_plan("یه ویدیو بساز", _allow_workflow=False)
+            video_plan["director"].update(
+                {
+                    "prompt": text,
+                    "aspect": aspect or "16:9",
+                    "headline": overlay_text,
+                    "subject": subject,
+                }
+            )
+            tasks.append(video_plan)
+        if image_requested:
+            image_plan = build_plan("یک پوستر بساز", _allow_workflow=False)
+            image_plan["image"].update(
+                {
+                    "prompt": text,
+                    "aspect": aspect or "16:9",
+                    "palette": _extract_palette(text),
+                    "style": "minimal" if "مینیمال" in text else "geometric" if "هندسی" in text else "neon",
+                }
+            )
+            tasks.append(image_plan)
+        if tasks:
+            steps = [step for task in tasks for step in task.get("steps", [])]
+            names = [task.get("intent", "task") for task in tasks]
+            return {
+                "intent": "agent_workflow",
+                "reply": f"فهمیدم؛ این دستور {len(tasks)} کار دارد. همه را پشت‌سرهم و در همین صفحه انجام می‌دهم.",
+                "steps": steps,
+                "tasks": tasks,
+                "task_types": names,
+                "requires_media": any(task.get("requires_media") for task in tasks),
+            }
+
+    if any(word in lowered for word in ("کیت برند", "هویت بصری کامل", "برندینگ کامل", "brand kit")):
+        brand_name = _extract_quoted(text) or _extract_subject(text) or "ARTA"
+        return _tool_plan(
+            "brand.kit",
+            "ساخت لوگو، پوستر و اینتروی هماهنگ",
+            options={"name": brand_name, "palette": _extract_palette(text)},
+            requires_media=False,
+            reply=f"برای «{brand_name}» یک کیت برند کامل می‌سازم؛ لوگو، پوستر و اینترو.",
+        )
+
+    cutout_requested = any(word in lowered for word in ("cutout", "background remove")) or (
+        any(word in lowered for word in ("پس زمینه", "پس‌زمینه", "background"))
+        and any(word in lowered for word in ("حذف", "پاک", "بردار", "بدون"))
+    )
+    if has_media and media_kind == "image" and cutout_requested:
+        return _tool_plan("image.cutout", "حذف پس‌زمینه و ساخت PNG شفاف", options={"tolerance": 42})
+
+    if has_media and media_kind == "image" and any(
+        word in lowered for word in ("آپ اسکیل", "آپ‌اسکیل", "بزرگ نمایی", "بزرگ‌نمایی", "upscale", "شارپ")
+    ):
+        scale = 4 if any(word in lowered for word in ("۴ برابر", "4 برابر", "4x", "چهار برابر")) else 2
+        return _tool_plan("image.upscale", f"بزرگ‌نمایی {scale}× تصویر", options={"scale": scale})
+
+    if has_media and media_kind in {"video", "image"} and any(
+        word in lowered for word in ("همه سایز", "همهٔ سایز", "همه نسبت", "شبکه های اجتماعی", "شبکه‌های اجتماعی", "social pack")
+    ):
+        return _tool_plan("social.pack", "ساخت نسخه‌های 16:9، 9:16، 1:1 و 4:5")
+
+    if has_media and media_kind == "video" and any(
+        word in lowered for word in ("واترمارک", "watermark")
+    ) or (
+        has_media and media_kind == "video"
+        and "لوگو" in lowered
+        and any(word in lowered for word in ("گوشه", "روی ویدیو", "درج"))
+    ):
+        position = "bottom-left" if "چپ" in text else "top-right" if "بالا" in text else "bottom-right"
+        return _tool_plan(
+            "video.watermark",
+            "درج آخرین تصویر/لوگو روی ویدیو",
+            options={"position": position, "opacity": 0.78},
+        )
+
+    if has_media and media_kind == "video" and any(
+        word in lowered for word in ("برعکس", "معکوس", "reverse")
+    ):
+        return _tool_plan("video.reverse", "معکوس‌کردن تصویر و صدا")
+
+    if has_media and media_kind == "video" and any(word in lowered for word in ("فریز", "freeze", "توقف فریم")):
+        seconds_match = re.search(r"(\d+(?:[.,]\d+)?)\s*ثانیه", normalize_digits(text))
+        seconds = _number(seconds_match.group(1)) if seconds_match else 2.0
+        return _tool_plan("video.freeze", "ثابت‌کردن فریم پایانی", options={"seconds": seconds})
+
+    if has_media and media_kind == "audio" and any(
+        word in lowered for word in ("نویز", "denoise", "parasite", "پارازیت")
+    ):
+        return _tool_plan("audio.denoise", "کاهش نویز و پارازیت صدا")
+
+    if has_media and media_kind == "audio" and any(
+        word in lowered for word in ("نرمال", "normalize", "بلندی صدا", "یکسان سازی")
+    ):
+        return _tool_plan("audio.normalize", "نرمالایز بلندی صدا")
+
+    if "srt" in lowered and build_words:
+        srt_text = _extract_after_label(text, ("متن", "زیرنویس")) or _extract_quoted(text) or overlay_text
+        if srt_text:
+            srt_text = re.sub(r"\s*(?:بساز|درست کن)\s*$", "", srt_text).strip()
+            duration_match = re.search(r"(\d+(?:[.,]\d+)?)\s*ثانیه", normalize_digits(text))
+            srt_duration = _number(duration_match.group(1)) if duration_match else 30.0
+            return _tool_plan(
+                "caption.srt",
+                "ساخت فایل زیرنویس زمان‌بندی‌شده",
+                options={"text": srt_text, "duration": srt_duration},
+                requires_media=False,
+            )
+        return {
+            "intent": "chat",
+            "reply": "برای ساخت SRT متن را بعد از «متن:» بنویس؛ مثلاً: «از این متن یک SRT بساز. متن: سلام||خداحافظ»",
+            "steps": [],
+            "requires_media": False,
+            "needs_clarification": True,
+        }
+
+    if any(word in lowered for word in ("zip", "زیپ", "بسته بندی", "بسته‌بندی")):
+        return _tool_plan(
+            "project.bundle",
+            "بسته‌بندی فایل‌ها و Manifest در ZIP",
+            requires_media=False,
+        )
 
     if director_requested:
         duration_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:ثانیه|s)\b", normalize_digits(text), re.I)
@@ -222,19 +660,32 @@ def build_plan(message: str, *, has_media: bool = False, media_info: dict | None
                 "aspect": aspect or "16:9",
                 "total_duration": total_duration,
                 "sound": not mute,
+                "headline": overlay_text,
+                "subject": subject,
             },
             "requires_media": False,
         }
 
     if logo_requested:
-        logo_name = _extract_quoted(text)
-        if not logo_name:
-            name_match = re.search(r"(?:برای|به اسم|named|name)\s+([^،,.؛;]{2,50})", text, re.I)
-            logo_name = name_match.group(1).strip() if name_match else "ARTA"
-            logo_name = re.sub(r"\s+(?:با|بساز|درست کن|و شعار).*$", "", logo_name).strip() or "ARTA"
+        logo_name = _extract_logo_name(text) or "ARTA"
         slogan_match = re.search(r"(?:شعار|slogan)\s*[:：]?\s*(.+?)(?:\s+بساز|\s+درست کن|$)", text, re.I)
         slogan = slogan_match.group(1).strip() if slogan_match else ""
-        symbol = "code" if any(word in lowered for word in ("کد", "code", "تکنولوژی")) else "play" if any(word in lowered for word in ("ویدیو", "play")) else "wave" if any(word in lowered for word in ("موج", "wave", "موسیقی")) else "spark"
+        if not slogan and overlay_text and clean_text(overlay_text) != clean_text(logo_name):
+            slogan = overlay_text
+        if any(word in lowered for word in ("پرنده", "bird", "طوطی", "قناری")):
+            symbol = "bird"
+        elif any(word in lowered for word in ("گل", "طبیعت", "leaf", "nature")):
+            symbol = "leaf"
+        elif any(word in lowered for word in ("قلب", "heart", "عشق")):
+            symbol = "heart"
+        elif any(word in lowered for word in ("کد", "code", "تکنولوژی")):
+            symbol = "code"
+        elif any(word in lowered for word in ("ویدیو", "play")):
+            symbol = "play"
+        elif any(word in lowered for word in ("موج", "wave", "موسیقی")):
+            symbol = "wave"
+        else:
+            symbol = "spark"
         return {
             "intent": "logo_generate",
             "reply": f"برای «{logo_name}» یک هویت بصری شامل نشان، لوگوی افقی و فایل SVG می‌سازم.",
@@ -431,6 +882,12 @@ def build_plan(message: str, *, has_media: bool = False, media_info: dict | None
         edit_options["mute"] = True
     if grayscale:
         edit_options["grayscale"] = True
+    if grade_preset:
+        edit_options["grade"] = grade_preset
+    if denoise:
+        edit_options["denoise"] = True
+    if normalize_audio:
+        edit_options["normalize"] = True
     if compress:
         edit_options["compress"] = True
     if fade:
@@ -494,6 +951,12 @@ def build_plan(message: str, *, has_media: bool = False, media_info: dict | None
             labels.append("حذف صدا")
         if grayscale:
             labels.append("سیاه‌وسفید")
+        if grade_preset:
+            labels.append(f"رنگ‌بندی {grade_preset}")
+        if denoise:
+            labels.append("کاهش نویز")
+        if normalize_audio:
+            labels.append("نرمالایز صدا")
         if compress:
             labels.append("فشرده‌سازی")
         if rotate:

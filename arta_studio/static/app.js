@@ -8,12 +8,14 @@ const state = {
   currentArtifact: null,
   activeJobId: null,
   pollTimer: null,
+  executionCards: {},
   lastInputVoice: false,
   recognition: null,
+  tools: [],
 };
 
 const viewTitles = {
-  studio: "استودیو",
+  studio: "میز کار Agent",
   director: "ویدیوساز خودکار",
   design: "تصویر و لوگو",
   search: "جست‌وجو و موسیقی",
@@ -177,9 +179,13 @@ function renderMedia(file, caption = "پیش‌نمایش خروجی") {
   } else if (file.kind === "audio") {
     audio.src = `${file.url}?v=${Date.now()}`;
     audio.hidden = false;
-  } else {
+  } else if (file.kind === "image") {
     image.src = `${file.url}?v=${Date.now()}`;
     image.hidden = false;
+  } else {
+    $("#empty-preview").hidden = false;
+    $("#empty-preview b").textContent = file.kind === "archive" ? "بستهٔ ZIP آماده است" : "فایل آمادهٔ دانلود است";
+    $("#empty-preview p").textContent = file.name || "خروجی فایل";
   }
   $("#preview-caption").textContent = caption;
   $("#preview-actions").hidden = false;
@@ -206,7 +212,17 @@ function renderArtifacts(artifacts, primary) {
     button.type = "button";
     button.className = "artifact-button";
     button.dataset.id = artifact.id;
-    const label = artifact.kind === "video" ? "ویدیو" : artifact.kind === "audio" ? "صدا" : artifact.name.endsWith(".gif") ? "GIF" : "تصویر";
+    const label = artifact.kind === "video"
+      ? "ویدیو"
+      : artifact.kind === "audio"
+        ? "صدا"
+        : artifact.kind === "archive"
+          ? "ZIP"
+          : artifact.kind === "subtitle"
+            ? "زیرنویس"
+            : artifact.name.endsWith(".gif")
+              ? "GIF"
+              : "تصویر";
     button.textContent = `${label} · ${formatBytes(artifact.size_bytes)}`;
     button.addEventListener("click", () => renderMedia(artifact, `خروجی ${label}`));
     container.appendChild(button);
@@ -241,50 +257,32 @@ function stopPolling() {
   state.pollTimer = null;
 }
 
-function startJob(job) {
+function startJob(job, plan = null) {
   stopPolling();
   state.activeJobId = job.id;
   updateJob(job);
+  createExecutionCard(job, plan);
   const poll = async () => {
     try {
       const { job: current } = await api(`/api/jobs/${job.id}`);
       updateJob(current);
+      updateExecutionCard(current);
       if (current.status === "completed") {
         stopPolling();
-        if (current.kind === "github") {
-          const repo = current.result?.repo;
-          const text = repo
-            ? `${current.result.summary}\n${repo.file_count} فایل · Python: ${repo.markers.python ? "بله" : "خیر"} · Node: ${repo.markers.node ? "بله" : "خیر"}\nاجرا/نصب خودکار: غیرفعال`
-            : current.result?.summary || "انجام شد.";
-          addMessage("agent", text);
-          renderRepoResult(repo);
-        } else if (current.kind === "search") {
-          const result = current.result || {};
-          renderSearchResults(result);
-          const top = (result.results || []).slice(0, 3).map((item) => `• ${item.title}`).join("\n");
-          addMessage("agent", `${result.summary || "جست‌وجو انجام شد"}${top ? `\n${top}` : ""}${result.note ? `\n${result.note}` : ""}`);
-        } else {
-          if (current.result?.artifacts?.length) {
-            renderArtifacts(current.result.artifacts, current.result.primary);
-            if (current.result.plan_url) {
-              $("#plan-button").hidden = false;
-              $("#plan-button").href = current.result.plan_url;
-            }
-          }
-          if (current.kind === "listen" && current.result?.analysis) {
-            const a = current.result.analysis;
-            addMessage("agent", `${current.result.summary}\nBPM: ${a.bpm || "نامشخص"} · بلندی: ${a.loudness_db} dBFS · سکوت: ${faNumber(a.silence_ratio * 100)}٪\nشکل موج در پیش‌نمایش باز شد.`);
-          } else if (current.kind === "director" && current.result?.storyboard) {
-            addMessage("agent", `${current.result.summary}\n${current.result.storyboard.map((scene, index) => `${faNumber(index + 1)}. ${scene.title}`).join("\n")}`);
-          } else {
-            addMessage("agent", `${current.result?.summary || "خروجی آماده شد"}؛ پیش‌نمایش و دانلود فعال است.`);
+        const result = current.result || {};
+        if (current.kind === "search") renderSearchResults(result);
+        if (current.kind === "github") renderRepoResult(result.repo);
+        if (result.artifacts?.length) {
+          renderArtifacts(result.artifacts, result.primary);
+          if (result.plan_url) {
+            $("#plan-button").hidden = false;
+            $("#plan-button").href = result.plan_url;
           }
         }
         toast("عملیات با موفقیت انجام شد.");
-        if (state.lastInputVoice) speak("عملیات انجام شد. خروجی آماده است.");
+        if (state.lastInputVoice) speak(result.summary || "عملیات انجام شد. خروجی آماده است.");
       } else if (current.status === "failed") {
         stopPolling();
-        addMessage("agent", `اجرا ناموفق بود:\n${current.error || current.message}`);
         toast("ابزار در اجرا با خطا متوقف شد.", true);
       }
     } catch (error) {
@@ -293,7 +291,269 @@ function startJob(job) {
     }
   };
   poll();
-  state.pollTimer = setInterval(poll, 1100);
+  state.pollTimer = setInterval(poll, 900);
+}
+
+function createExecutionCard(job, plan) {
+  if (state.executionCards[job.id]) return;
+  const wrapper = document.createElement("div");
+  wrapper.className = "message agent execution-message";
+  wrapper.dataset.executionJob = job.id;
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  avatar.textContent = "A";
+  const bubble = document.createElement("div");
+  bubble.className = "bubble execution-bubble";
+  const head = document.createElement("div");
+  head.className = "execution-head";
+  const title = document.createElement("b");
+  title.textContent = "آرتا · اجرای خودکار";
+  const status = document.createElement("span");
+  status.className = "execution-status running";
+  status.textContent = "در حال اجرا";
+  head.append(title, status);
+  const subtitle = document.createElement("p");
+  subtitle.className = "execution-subtitle";
+  subtitle.textContent = job.title || "در حال انجام کار";
+  const steps = plan?.steps?.length ? plan.steps : [{ tool: job.kind, label: job.title || "اجرای ابزار" }];
+  const stepList = document.createElement("ol");
+  stepList.className = "execution-steps";
+  steps.forEach((step, index) => {
+    const item = document.createElement("li");
+    item.dataset.step = String(index);
+    const marker = document.createElement("span");
+    marker.className = "step-marker";
+    marker.textContent = faNumber(index + 1);
+    const text = document.createElement("span");
+    text.className = "step-label";
+    text.textContent = step.label || step.tool;
+    const tool = document.createElement("code");
+    tool.textContent = step.tool;
+    item.append(marker, text, tool);
+    stepList.appendChild(item);
+  });
+  const progress = document.createElement("div");
+  progress.className = "execution-progress";
+  const progressBar = document.createElement("span");
+  progress.appendChild(progressBar);
+  const log = document.createElement("ol");
+  log.className = "execution-log";
+  const result = document.createElement("div");
+  result.className = "execution-result";
+  bubble.append(head, subtitle, stepList, progress, log, result);
+  wrapper.append(avatar, bubble);
+  $("#messages").appendChild(wrapper);
+  $("#messages").scrollTop = $("#messages").scrollHeight;
+  wrapper._steps = steps;
+  wrapper._resultBox = result;
+  state.executionCards[job.id] = wrapper;
+}
+
+function updateExecutionCard(job) {
+  const wrapper = state.executionCards[job.id];
+  if (!wrapper) return;
+  const status = $(".execution-status", wrapper);
+  const progressBar = $(".execution-progress span", wrapper);
+  const log = $(".execution-log", wrapper);
+  const steps = wrapper._steps || [];
+  const logs = job.logs || [];
+  const logText = logs.map((entry) => entry.message || "").join("\n");
+  let activeIndex = 0;
+  steps.forEach((step, index) => {
+    if (step.tool && logText.includes(step.tool)) activeIndex = index;
+  });
+  const completed = job.status === "completed";
+  const failed = job.status === "failed";
+  $$(".execution-steps li", wrapper).forEach((item, index) => {
+    item.classList.toggle("done", completed || index < activeIndex);
+    item.classList.toggle("active", !completed && !failed && index === activeIndex);
+    item.classList.toggle("failed", failed && index === activeIndex);
+    const marker = $(".step-marker", item);
+    if (completed || index < activeIndex) marker.textContent = "✓";
+    else if (failed && index === activeIndex) marker.textContent = "×";
+    else marker.textContent = faNumber(index + 1);
+  });
+  status.className = `execution-status ${completed ? "done" : failed ? "failed" : "running"}`;
+  status.textContent = completed ? "انجام شد" : failed ? "متوقف شد" : "در حال اجرا";
+  if (progressBar) progressBar.style.width = `${Math.round(Number(job.progress || 0) * 100)}%`;
+  log.innerHTML = "";
+  logs.slice(-5).forEach((entry) => {
+    const item = document.createElement("li");
+    item.textContent = entry.message || "";
+    log.appendChild(item);
+  });
+  if (failed) {
+    wrapper._resultBox.innerHTML = "";
+    const error = document.createElement("div");
+    error.className = "inline-error";
+    error.textContent = job.error || job.message || "اجرا ناموفق بود.";
+    wrapper._resultBox.appendChild(error);
+  } else if (completed && !wrapper._rendered) {
+    renderRichResult(job.result || {}, wrapper._resultBox);
+    wrapper._rendered = true;
+  }
+}
+
+function renderRichResult(result, container, nested = false) {
+  if (!result) return;
+  if (result.summary) {
+    const summary = document.createElement("p");
+    summary.className = "result-summary";
+    summary.textContent = result.summary;
+    container.appendChild(summary);
+  }
+  if (result.note) {
+    const note = document.createElement("p");
+    note.className = "result-note";
+    note.textContent = result.note;
+    container.appendChild(note);
+  }
+  if (Array.isArray(result.sections) && result.sections.length) {
+    result.sections.forEach((section) => {
+      const box = document.createElement("section");
+      box.className = "agent-section";
+      const heading = document.createElement("div");
+      heading.className = "agent-section-title";
+      heading.textContent = section.title || section.kind || "نتیجه";
+      const body = document.createElement("div");
+      box.append(heading, body);
+      container.appendChild(box);
+      renderRichResult(section, body, true);
+    });
+  }
+  const searchItems = result.results || result.search_results || [];
+  if (Array.isArray(searchItems) && searchItems.length) {
+    renderInlineSearchResults(searchItems, container, result.query || "");
+  }
+  if (result.analysis) {
+    const analysis = document.createElement("div");
+    analysis.className = "analysis-grid";
+    const values = [
+      ["بلندی", `${result.analysis.loudness_db} dBFS`],
+      ["سکوت", `${faNumber(Number(result.analysis.silence_ratio || 0) * 100)}٪`],
+      ["تمپو", result.analysis.bpm ? `${faNumber(result.analysis.bpm)} BPM` : "نامشخص"],
+      ["رنگ صدا", result.analysis.brightness || "—"],
+    ];
+    values.forEach(([label, value]) => {
+      const item = document.createElement("span");
+      const small = document.createElement("small");
+      small.textContent = label;
+      const strong = document.createElement("b");
+      strong.textContent = value;
+      item.append(small, strong);
+      analysis.appendChild(item);
+    });
+    container.appendChild(analysis);
+  }
+  if (Array.isArray(result.storyboard) && result.storyboard.length) {
+    const scenes = document.createElement("div");
+    scenes.className = "scene-strip";
+    result.storyboard.forEach((scene, index) => {
+      const chip = document.createElement("span");
+      chip.textContent = `${faNumber(index + 1)}. ${scene.title}`;
+      scenes.appendChild(chip);
+    });
+    container.appendChild(scenes);
+  }
+  if (result.repo) {
+    const repo = document.createElement("pre");
+    repo.className = "inline-repo";
+    repo.textContent = `${result.repo.url}\n${result.repo.file_count} فایل\nexecution: ${result.repo.execution}`;
+    container.appendChild(repo);
+  }
+  if (!result.sections && Array.isArray(result.artifacts) && result.artifacts.length) {
+    renderInlineArtifacts(result.artifacts, container);
+  } else if (nested && Array.isArray(result.artifacts) && result.artifacts.length) {
+    renderInlineArtifacts(result.artifacts, container);
+  }
+}
+
+function renderInlineSearchResults(items, container, query = "") {
+  const box = document.createElement("div");
+  box.className = "inline-search";
+  const heading = document.createElement("b");
+  heading.textContent = `نتایج جست‌وجو${query ? ` · ${query}` : ""}`;
+  box.appendChild(heading);
+  items.slice(0, 6).forEach((item) => {
+    const card = document.createElement("article");
+    card.className = "inline-search-item";
+    const title = document.createElement("a");
+    title.textContent = item.title || "بدون عنوان";
+    if (item.url) {
+      title.href = item.url;
+      title.target = "_blank";
+      title.rel = "noopener noreferrer";
+    }
+    const meta = document.createElement("small");
+    meta.textContent = [item.source, item.artist, item.mood, item.license].filter(Boolean).join(" · ");
+    const snippet = document.createElement("p");
+    snippet.textContent = item.snippet || item.artist || "";
+    card.append(title, meta, snippet);
+    if (item.kind === "music" || item.audio_url) {
+      const action = document.createElement("button");
+      action.type = "button";
+      action.className = "button small primary";
+      action.textContent = state.file?.kind === "video" ? "افزودن به ویدیو" : "اول ویدیو انتخاب کن";
+      action.disabled = state.file?.kind !== "video";
+      action.addEventListener("click", () => {
+        if (item.audio_url && item.local !== true) addOnlineMusic(item.audio_url, item.title || query);
+        else addMusicToVideo(item.file_id || item.id, item.title || query);
+      });
+      card.appendChild(action);
+    }
+    box.appendChild(card);
+  });
+  container.appendChild(box);
+}
+
+function renderInlineArtifacts(artifacts, container) {
+  const gallery = document.createElement("div");
+  gallery.className = "inline-artifacts";
+  artifacts.slice(0, 10).forEach((artifact) => {
+    const card = document.createElement("article");
+    card.className = "inline-artifact";
+    let media;
+    if (artifact.kind === "video") {
+      media = document.createElement("video");
+      media.controls = true;
+      media.preload = "metadata";
+      media.playsInline = true;
+      media.src = artifact.url;
+    } else if (artifact.kind === "audio") {
+      media = document.createElement("audio");
+      media.controls = true;
+      media.preload = "none";
+      media.src = artifact.url;
+    } else if (artifact.kind === "image") {
+      media = document.createElement("img");
+      media.loading = "lazy";
+      media.alt = artifact.name;
+      media.src = artifact.url;
+    } else {
+      media = document.createElement("div");
+      media.className = "file-artifact-icon";
+      media.textContent = artifact.kind === "archive" ? "ZIP" : "SRT";
+    }
+    media.addEventListener?.("click", () => renderMedia(artifact));
+    const footer = document.createElement("div");
+    footer.className = "inline-artifact-footer";
+    const name = document.createElement("span");
+    name.textContent = artifact.name;
+    const actions = document.createElement("div");
+    const preview = document.createElement("button");
+    preview.type = "button";
+    preview.textContent = "پیش‌نمایش";
+    preview.addEventListener("click", () => renderMedia(artifact));
+    const download = document.createElement("a");
+    download.href = artifact.url;
+    download.download = artifact.name;
+    download.textContent = "دانلود";
+    actions.append(preview, download);
+    footer.append(name, actions);
+    card.append(media, footer);
+    gallery.appendChild(card);
+  });
+  container.appendChild(gallery);
 }
 
 async function submitCommand(message) {
@@ -314,7 +574,7 @@ async function submitCommand(message) {
       }),
     });
     addMessage("agent", result.reply, result.plan);
-    if (result.job) startJob(result.job);
+    if (result.job) startJob(result.job, result.plan);
     if (result.plan?.intent === "needs_media") $("#upload-zone").classList.add("dragging");
     else $("#upload-zone").classList.remove("dragging");
     if (state.lastInputVoice) speak(result.reply);
@@ -405,15 +665,174 @@ async function loadHealth() {
 async function loadTools() {
   try {
     const { tools } = await api("/api/tools");
-    const icons = { Agent: "AI", Video: "V", Audio: "A", Motion: "M", Voice: "◉", Code: "</>", "3D": "3D" };
-    $("#tools-grid").innerHTML = tools.map((tool) => `
-      <article class="tool-card">
-        <div class="tool-card-top"><span class="tool-icon">${escapeHtml(icons[tool.category] || "T")}</span><span class="status ${escapeHtml(tool.status)}">${escapeHtml(tool.status)}</span></div>
-        <h3>${escapeHtml(tool.name)}</h3><small>${escapeHtml(tool.category)} / ${escapeHtml(tool.id)}</small>
-        <p>${escapeHtml(tool.description)}</p>
-      </article>`).join("");
+    state.tools = tools;
+    const category = $("#tool-category");
+    if (category) {
+      const categories = [...new Set(tools.map((tool) => tool.category))].sort();
+      category.innerHTML = '<option value="">همهٔ دسته‌ها</option>';
+      categories.forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        category.appendChild(option);
+      });
+    }
+    renderToolCards();
   } catch (error) {
     $("#tools-grid").innerHTML = `<p>${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function renderToolCards() {
+  const query = ($("#tool-filter")?.value || "").trim().toLowerCase();
+  const category = $("#tool-category")?.value || "";
+  const tools = (state.tools || []).filter((tool) => {
+    const haystack = `${tool.name} ${tool.id} ${tool.description} ${tool.category}`.toLowerCase();
+    return (!query || haystack.includes(query)) && (!category || tool.category === category);
+  });
+  const grid = $("#tools-grid");
+  const count = $("#tool-count");
+  if (count) count.textContent = `${faNumber(tools.length)} ابزار`;
+  grid.innerHTML = "";
+  const icons = {
+    Agent: "AI", Video: "V", Audio: "A", Motion: "M", Voice: "◉", Code: "</>", "3D": "3D",
+    Director: "D", Color: "C", Design: "Px", Caption: "CC", Brand: "B", Social: "S", Package: "ZIP",
+  };
+  tools.forEach((tool) => {
+    const card = document.createElement("article");
+    card.className = "tool-card";
+    const top = document.createElement("div");
+    top.className = "tool-card-top";
+    const icon = document.createElement("span");
+    icon.className = "tool-icon";
+    icon.textContent = icons[tool.category] || "T";
+    const status = document.createElement("span");
+    status.className = `status ${tool.status}`;
+    status.textContent = tool.status;
+    top.append(icon, status);
+    const title = document.createElement("h3");
+    title.textContent = tool.name;
+    const id = document.createElement("small");
+    id.textContent = `${tool.category} / ${tool.id}`;
+    const description = document.createElement("p");
+    description.textContent = tool.description;
+    card.append(top, title, id, description);
+    const footer = document.createElement("div");
+    footer.className = "tool-card-footer";
+    if (tool.example) {
+      const example = document.createElement("code");
+      example.textContent = tool.example;
+      footer.appendChild(example);
+      const use = document.createElement("button");
+      use.type = "button";
+      use.className = "button small ghost";
+      use.textContent = "استفاده در Agent";
+      use.addEventListener("click", () => {
+        switchView("studio");
+        $("#command-input").value = tool.example;
+        $("#command-input").focus();
+        if (/این|روی/.test(tool.example) && !state.file) {
+          toast("برای این ابزار، اول فایل مناسب را در استودیو انتخاب کن.");
+        }
+      });
+      footer.appendChild(use);
+    }
+    if (DIRECT_TOOLS.has(tool.id) && tool.status === "active") {
+      const run = document.createElement("button");
+      run.type = "button";
+      run.className = "button small primary";
+      run.textContent = "اجرای مستقیم در Agent";
+      run.addEventListener("click", () => startDirectTool(tool));
+      footer.appendChild(run);
+    } else if (!tool.example) {
+      const unavailable = document.createElement("button");
+      unavailable.type = "button";
+      unavailable.className = "button small ghost";
+      unavailable.disabled = true;
+      unavailable.textContent = tool.status === "active" ? "از طریق گفت‌وگو" : "نیازمند نصب";
+      footer.appendChild(unavailable);
+    }
+    if (footer.children.length) card.appendChild(footer);
+    grid.appendChild(card);
+  });
+}
+
+const DIRECT_TOOLS = new Set([
+  "video.grade", "video.freeze", "video.reverse", "audio.denoise",
+  "audio.normalize", "video.watermark", "image.cutout", "image.upscale",
+  "caption.srt", "brand.kit", "social.pack", "project.bundle",
+]);
+
+function fileMatchesTool(file, input) {
+  if (!file || !input || input === "none") return true;
+  if (input === "audio_or_video") return file.kind === "audio" || file.kind === "video";
+  if (input === "video_or_image") return file.kind === "video" || file.kind === "image";
+  return file.kind === input;
+}
+
+async function ensureToolFile(tool) {
+  if (!tool.input || tool.input === "none") return null;
+  if (fileMatchesTool(state.file, tool.input)) return state.file;
+  const { files } = await api("/api/files?limit=100");
+  const candidate = files.find((file) => fileMatchesTool(file, tool.input));
+  if (!candidate) {
+    throw new Error("فایل مناسب این ابزار پیدا نشد؛ اول یک فایل آپلود کن.");
+  }
+  state.file = candidate;
+  updateAttachment();
+  renderMedia(candidate, "ورودی ابزار از کتابخانه");
+  return candidate;
+}
+
+async function directToolOptions(tool) {
+  if (tool.id === "video.grade") {
+    const preset = window.prompt("Look: cinematic, warm, cool, noir, vivid", "cinematic");
+    if (preset === null) return null;
+    return { preset: preset.trim() || "cinematic" };
+  }
+  if (tool.id === "video.freeze") {
+    const seconds = window.prompt("مدت توقف فریم پایانی (ثانیه)", "2");
+    if (seconds === null) return null;
+    return { seconds: Math.max(0.5, Math.min(8, Number(seconds) || 2)) };
+  }
+  if (tool.id === "image.upscale") {
+    const scale = window.prompt("ضریب بزرگ‌نمایی: 2 یا 4", "2");
+    if (scale === null) return null;
+    return { scale: Number(scale) === 4 ? 4 : 2 };
+  }
+  if (tool.id === "caption.srt") {
+    const text = window.prompt("متن زیرنویس؛ بخش‌ها را با || جدا کن", "سلام آرتا||خوش آمدی");
+    if (text === null || !text.trim()) return null;
+    const duration = window.prompt("مدت کلی زیرنویس (ثانیه)", "30");
+    if (duration === null) return null;
+    return { text: text.trim(), duration: Math.max(2, Math.min(300, Number(duration) || 30)) };
+  }
+  if (tool.id === "brand.kit") {
+    const name = window.prompt("نام برند", "آرتا");
+    if (name === null || !name.trim()) return null;
+    const slogan = window.prompt("شعار یا متن کوتاه (اختیاری)", "");
+    if (slogan === null) return null;
+    return { name: name.trim(), slogan: slogan.trim() };
+  }
+  return {};
+}
+
+async function startDirectTool(tool) {
+  try {
+    const file = await ensureToolFile(tool);
+    const options = await directToolOptions(tool);
+    if (options === null) return;
+    switchView("studio");
+    addMessage("user", `ابزار «${tool.name}» را روی ورودی مناسب اجرا کن.`);
+    const result = await api("/api/tools/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tool: tool.id, file_id: file?.id || null, options }),
+    });
+    addMessage("agent", result.reply);
+    startJob(result.job, { steps: [{ tool: tool.id, label: tool.description || tool.name }] });
+  } catch (error) {
+    toast(error.message, true);
   }
 }
 
@@ -899,6 +1318,9 @@ async function loadLatestFile() {
     // Health check surfaces connection problems.
   }
 }
+
+$("#tool-filter")?.addEventListener("input", renderToolCards);
+$("#tool-category")?.addEventListener("change", renderToolCards);
 
 loadHealth();
 loadTools();

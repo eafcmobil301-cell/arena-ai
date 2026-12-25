@@ -24,7 +24,7 @@
       <nav class="nav" aria-label="بخش‌های استودیو">
         <button class="nav-item active" data-view="studio">
           <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M8 5v4"/></svg>
-          <span>استودیو</span>
+          <span>میز کار Agent</span>
         </button>
         <button class="nav-item" data-view="director">
           <svg viewBox="0 0 24 24"><path d="m4 8 16-3-1 14-16 3zM4 8l15 2M8 6l2 4M13 5l2 4M8 14h5M8 17h8"/></svg>
@@ -60,8 +60,8 @@
     <main class="main">
       <header class="topbar">
         <div>
-          <p class="eyebrow">CREATIVE AGENT</p>
-          <h1 id="view-title">استودیو</h1>
+          <p class="eyebrow">AUTONOMOUS CREATIVE AGENT</p>
+          <h1 id="view-title">میز کار Agent</h1>
         </div>
         <div class="topbar-actions">
           <button class="button ghost" id="demo-button" type="button">
@@ -76,8 +76,8 @@
           <section class="panel chat-panel">
             <div class="panel-head">
               <div>
-                <h2>گفت‌وگو با آرتا</h2>
-                <p>دستور بده؛ برنامه و ابزارهای اجرا را می‌بینی.</p>
+                <h2>کار را بگو؛ اجرا با آرتا</h2>
+                <p>برنامه، جست‌وجو، ابزارهای اجرا و خروجی‌ها همه در همین صفحه‌اند.</p>
               </div>
               <span class="tag">فارسی · English</span>
             </div>
@@ -87,7 +87,7 @@
                 <div class="avatar">A</div>
                 <div class="bubble">
                   <b>سلام، من آرتا هستم.</b>
-                  <p>یک ویدیو آپلود کن یا اول «ساخت ویدیوی آزمایشی» را بزن. بعد بگو چه ویرایشی انجام دهم.</p>
+                  <p>کارت را کامل بگو؛ اگر چند کار باشد خودم تقسیمش می‌کنم، در صورت نیاز جست‌وجو می‌کنم و ابزارها را همین‌جا اجرا می‌کنم. مثلاً: «برای پرنده‌فروشی لوگو بساز و یک ویدیو بساز که روش نوشته باشه آرتا».</p>
                 </div>
               </div>
             </div>
@@ -112,21 +112,17 @@
             </div>
 
             <div class="quick-actions" aria-label="دستورهای سریع">
-              <button type="button" data-prompt="یه ویدیوی موشن گرافیک خفن بساز توش خودت و قابلیت‌هات رو معرفی کن">ویدیوی معرفی خودکار</button>
+              <button type="button" data-prompt="یه لوگو برای پرنده فروشی بساز و یه ویدیو بساز روش نوشته باشه آرتا">لوگو + ویدیو با هم</button>
+              <button type="button" data-prompt="یه ویدیوی موشن گرافیک خفن بساز توش خودت و قابلیت‌هات رو معرفی کن">معرفی خودکار آرتا</button>
+              <button type="button" data-prompt="برای برند «آرتا» کیت برند کامل بساز">کیت کامل برند</button>
               <button type="button" data-prompt="یک موسیقی پرانرژی متناسب با ویدیو بذار">افزودن موسیقی</button>
-              <button type="button" data-prompt="به این فایل گوش بده و صدا را تحلیل کن">گوش دادن به صدا</button>
-              <button type="button" data-prompt="یک لوگوی مینیمال برای برند «آرتا» با شعار خلاقیت، با یک دستور بساز">ساخت لوگو</button>
-              <button type="button" data-prompt="یک پوستر نئونی برای جشنواره موسیقی بساز">تولید تصویر</button>
+              <button type="button" data-prompt="به این فایل گوش بده و صدا را تحلیل کن">تحلیل صدا</button>
               <button type="button" data-prompt="این ویدیو را ۹:۱۶ کن و برای اینستاگرام آماده کن">۹:۱۶ اینستاگرام</button>
-              <button type="button" data-prompt="سکوت‌های ویدیو را حذف کن">حذف سکوت</button>
-              <button type="button" data-prompt="۵ ثانیه اول ویدیو را نگه دار">۵ ثانیهٔ اول</button>
-              <button type="button" data-prompt="سرعت ویدیو را ۱.۵ برابر کن">سرعت ۱.۵×</button>
-              <button type="button" data-prompt="از ثانیه ۲ تا ۸ را به GIF تبدیل کن">ساخت GIF</button>
-              <button type="button" data-prompt="یک کاور با عنوان: آرتا بساز">کاور</button>
+              <button type="button" data-prompt="از این ویدیو خروجی همهٔ سایزها بگیر">همهٔ سایزها</button>
             </div>
 
             <form class="composer" id="command-form">
-              <textarea id="command-input" rows="1" maxlength="4000" placeholder="مثلاً: از ثانیه ۲ تا ۸ را عمودی کن، سکوت‌ها را حذف کن و عنوان: سلام آرتا"></textarea>
+              <textarea id="command-input" rows="1" maxlength="4000" placeholder="کارت را کامل بگو؛ مثلاً: برای پرنده‌فروشی لوگو بساز، بعد یک ویدیو بساز و روش بنویس آرتا"></textarea>
               <div class="composer-bottom">
                 <span class="hint">Enter برای ارسال · Shift+Enter برای خط جدید</span>
                 <div class="composer-buttons">
@@ -245,7 +241,7 @@
               <div class="form-row">
                 <label>نام برند<input id="logo-name" type="text" value="آرتا" maxlength="60" required /></label>
                 <label>نشان
-                  <select id="logo-symbol"><option value="spark">ستاره</option><option value="play">پلی</option><option value="code">کد</option><option value="wave">موج</option><option value="hex">شش‌ضلعی</option></select>
+                  <select id="logo-symbol"><option value="spark">ستاره</option><option value="play">پلی</option><option value="code">کد</option><option value="wave">موج</option><option value="hex">شش‌ضلعی</option><option value="bird">پرنده</option><option value="leaf">برگ</option><option value="heart">قلب</option></select>
                 </label>
               </div>
               <label>شعار<input id="logo-slogan" type="text" value="خلاقیت، با یک دستور." maxlength="90" /></label>
@@ -322,8 +318,13 @@
 
       <section class="view" id="view-tools">
         <div class="tools-hero panel">
-          <div><span class="tag">TOOL REGISTRY</span><h2>ابزارهای متصل به Agent</h2><p>مدل ابزار را انتخاب می‌کند؛ Worker آن را اجرا می‌کند و نتیجه را برمی‌گرداند.</p></div>
+          <div><span class="tag">TOOL REGISTRY</span><h2>ابزارهای متصل به Agent</h2><p>Agent بر اساس کارت، ابزار را انتخاب و اجرا می‌کند؛ می‌توانی هر ابزار را مستقیم وارد گفت‌وگو کنی.</p></div>
           <div class="security-badge">🛡 اجرای خودکار کد GitHub غیرفعال است</div>
+        </div>
+        <div class="tools-toolbar panel">
+          <input id="tool-filter" type="search" placeholder="جست‌وجو در نام، شناسه یا توضیح ابزار…" />
+          <select id="tool-category"><option value="">همهٔ دسته‌ها</option></select>
+          <span id="tool-count" class="tag">ابزارها</span>
         </div>
         <div class="tools-grid" id="tools-grid"></div>
         <section class="panel github-panel">

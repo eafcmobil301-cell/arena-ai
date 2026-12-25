@@ -9,27 +9,40 @@ import threading
 import uuid
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
+from zipfile import ZIP_DEFLATED, ZipFile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 from .config import DATA_DIR, JOB_DIR, JOB_WORKERS, MUSIC_DIR, OUTPUT_DIR, REPO_DIR, TMP_DIR, ensure_data_dirs
 from .director import create_directed_video
-from .image_studio import _seed_for, generate_logo, generate_poster
+from .image_studio import (
+    _seed_for,
+    generate_logo,
+    generate_poster,
+    remove_image_background,
+    upscale_image,
+)
 from .media import (
     MediaError,
     analyze_audio,
+    color_grade_video,
     cues_from_text,
     edit_video,
     export_gif,
     extract_audio,
+    freeze_end_video,
     image_to_video,
     make_thumbnail,
     mix_audio,
     parse_srt,
     probe_media,
     remove_silence,
+    repair_audio,
+    reverse_video,
+    watermark_video,
     write_ass,
+    write_srt,
 )
 from .motion import create_motion_video
 from .music_synth import generate_music, seed_music_library
@@ -370,6 +383,375 @@ class JobManager:
             }
 
         worker.registry = self.registry  # type: ignore[attr-defined]
+        return worker
+
+    def run_color_grade(self, file_id: str, preset: str) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            source = registry.get(file_id)
+            if not source or source["kind"] != "video":
+                raise MediaError("Color Grade به ویدیو نیاز دارد.")
+            output = new_output_path("arta-grade", ".mp4")
+            self.log(job_id, f"ابزار video.grade: اعمال رنگ‌بندی {preset}")
+            result = color_grade_video(
+                Path(source["path"]), output, preset=preset, progress=self._progress(job_id, 0.08, 0.95)
+            )
+            video = registry.add(output, name=output.name, kind="video", source="video-grade")
+            return {
+                "primary": video,
+                "artifacts": [video],
+                "summary": f"رنگ‌بندی {preset} روی ویدیو اعمال شد",
+                "media": result.get("media"),
+            }
+
+        return worker
+
+    def run_video_effect(self, file_id: str, effect: str, seconds: float = 2.0) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            source = registry.get(file_id)
+            if not source or source["kind"] != "video":
+                raise MediaError("این افکت به ویدیو نیاز دارد.")
+            output = new_output_path(f"arta-{effect}", ".mp4")
+            if effect == "reverse":
+                self.log(job_id, "ابزار video.reverse: معکوس‌کردن تصویر و صدا")
+                result = reverse_video(
+                    Path(source["path"]), output, progress=self._progress(job_id, 0.08, 0.95)
+                )
+                summary = "ویدیو معکوس شد"
+            else:
+                self.log(job_id, "ابزار video.freeze: ثابت‌کردن فریم پایانی")
+                result = freeze_end_video(
+                    Path(source["path"]), output, seconds=seconds,
+                    progress=self._progress(job_id, 0.08, 0.95),
+                )
+                summary = f"فریم پایانی {seconds:g} ثانیه ثابت شد"
+            video = registry.add(output, name=output.name, kind="video", source=f"video-{effect}")
+            return {
+                "primary": video,
+                "artifacts": [video],
+                "summary": summary,
+                "media": result.get("media"),
+            }
+
+        return worker
+
+    def run_audio_repair(self, file_id: str, mode: str) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            source = registry.get(file_id)
+            if not source:
+                raise MediaError("فایل صوتی/ویدیویی پیدا نشد.")
+            output = new_output_path("arta-clean-audio", ".mp4" if source["kind"] == "video" else ".m4a")
+            self.log(job_id, f"ابزار audio.{mode}: پردازش و بهبود سیگنال صدا")
+            result = repair_audio(
+                Path(source["path"]), output, mode=mode, progress=self._progress(job_id, 0.08, 0.95)
+            )
+            kind = "video" if source["kind"] == "video" else "audio"
+            artifact = registry.add(output, name=output.name, kind=kind, source=f"audio-{mode}")
+            return {
+                "primary": artifact,
+                "artifacts": [artifact],
+                "summary": "نویز صدا کاهش یافت" if mode == "denoise" else "بلندی صدا نرمالایز شد",
+                "media": result.get("media"),
+            }
+
+        return worker
+
+    def run_watermark(
+        self,
+        file_id: str,
+        watermark_id: str,
+        position: str = "bottom-right",
+        opacity: float = 0.78,
+    ) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            source = registry.get(file_id)
+            watermark = registry.get(watermark_id)
+            if not source or source["kind"] != "video":
+                raise MediaError("واترمارک به ویدیو نیاز دارد.")
+            if not watermark or watermark["kind"] != "image":
+                raise MediaError("تصویر واترمارک پیدا نشد.")
+            output = new_output_path("arta-watermark", ".mp4")
+            self.log(job_id, "ابزار video.watermark: درج نشان روی ویدیو")
+            result = watermark_video(
+                Path(source["path"]), Path(watermark["path"]), output,
+                position=position, opacity=opacity, progress=self._progress(job_id, 0.08, 0.95),
+            )
+            video = registry.add(output, name=output.name, kind="video", source="watermark")
+            return {
+                "primary": video,
+                "artifacts": [video],
+                "summary": "واترمارک روی ویدیو قرار گرفت",
+                "media": result.get("media"),
+            }
+
+        return worker
+
+    def run_image_cutout(self, file_id: str, tolerance: int = 42) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            source = registry.get(file_id)
+            if not source or source["kind"] != "image":
+                raise MediaError("حذف پس‌زمینه به تصویر نیاز دارد.")
+            output = new_output_path("arta-cutout", ".png")
+            self.log(job_id, "ابزار image.cutout: حذف پس‌زمینهٔ یکدست و ساخت PNG شفاف")
+            result = remove_image_background(Path(source["path"]), output, tolerance=tolerance)
+            image = registry.add(output, name=output.name, kind="image", source="image-cutout")
+            return {
+                "primary": image,
+                "artifacts": [image],
+                "summary": f"پس‌زمینه حذف شد؛ {result['removed_percent']}٪ تصویر شفاف است",
+                "cutout": result,
+            }
+
+        return worker
+
+    def run_image_upscale(self, file_id: str, scale: int = 2) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            source = registry.get(file_id)
+            if not source or source["kind"] != "image":
+                raise MediaError("آپ‌اسکیل به تصویر نیاز دارد.")
+            output = new_output_path("arta-upscaled", ".png")
+            self.log(job_id, f"ابزار image.upscale: بزرگ‌نمایی {scale}× با Lanczos")
+            result = upscale_image(Path(source["path"]), output, scale=scale)
+            image = registry.add(output, name=output.name, kind="image", source="image-upscale")
+            return {
+                "primary": image,
+                "artifacts": [image],
+                "summary": f"تصویر به {result['width']}×{result['height']} رسید",
+                "upscale": result,
+            }
+
+        return worker
+
+    def run_srt_export(self, text: str, duration: float) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            cues = cues_from_text(text, max(1.0, min(duration, 600)))
+            if not cues:
+                raise MediaError("برای ساخت SRT متن معتبر لازم است.")
+            output = new_output_path("arta-subtitles", ".srt")
+            self.log(job_id, f"ابزار caption.srt: زمان‌بندی {len(cues)} زیرنویس")
+            write_srt(output, cues)
+            subtitle = registry.add(output, name=output.name, kind="subtitle", source="caption-srt")
+            return {
+                "primary": subtitle,
+                "artifacts": [subtitle],
+                "summary": f"فایل SRT با {len(cues)} زیرنویس ساخته شد",
+                "cues": [{"start": cue.start, "end": cue.end, "text": cue.text} for cue in cues],
+            }
+
+        return worker
+
+    def run_brand_kit(self, request: dict) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            name = str(request.get("name") or "ARTA")[:60]
+            slogan = str(request.get("slogan") or "")[:90]
+            palette = str(request.get("palette") or "violet")
+            symbol = str(request.get("symbol") or "spark")
+            prefix = f"arta-brand-{uuid.uuid4().hex[:8]}"
+            self.log(job_id, "ابزار brand.kit: طراحی هم‌زمان لوگو، پوستر و اینترو")
+            logo_result = generate_logo(
+                OUTPUT_DIR, name=name, slogan=slogan, palette=palette, symbol=symbol, prefix=prefix
+            )
+            artifacts = [
+                registry.add(Path(logo_result["preview"]), name=f"{prefix}-preview.jpg", kind="image", source="brand-kit"),
+                registry.add(Path(logo_result["lockup_png"]), name=f"{prefix}-lockup.png", kind="image", source="brand-kit"),
+                registry.add(Path(logo_result["mark_png"]), name=f"{prefix}-mark.png", kind="image", source="brand-kit"),
+                registry.add(Path(logo_result["svg"]), name=f"{prefix}.svg", kind="image", source="brand-kit"),
+            ]
+            poster_path = new_output_path(f"{prefix}-poster", ".png")
+            generate_poster(
+                poster_path,
+                prompt=f"{name} {slogan}",
+                aspect="4:5",
+                palette=palette,
+                style="geometric",
+            )
+            artifacts.append(registry.add(poster_path, name=poster_path.name, kind="image", source="brand-kit"))
+            intro_path = new_output_path(f"{prefix}-intro", ".mp4")
+            intro = create_motion_video(
+                intro_path,
+                title=name,
+                subtitle=slogan,
+                aspect="16:9",
+                duration=6,
+                palette=palette,
+                sound=True,
+                progress=self._progress(job_id, 0.55, 0.95),
+            )
+            video = registry.add(intro_path, name=intro_path.name, kind="video", source="brand-kit")
+            artifacts.append(video)
+            return {
+                "primary": video,
+                "artifacts": artifacts,
+                "brand": {"name": name, "slogan": slogan, "palette": palette, "symbol": symbol},
+                "summary": f"کیت برند «{name}» شامل لوگو، پوستر و اینترو ساخته شد",
+                "media": intro.get("media"),
+            }
+
+        return worker
+
+    def run_social_pack(self, file_id: str) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            source = registry.get(file_id)
+            if not source or source["kind"] not in {"video", "image"}:
+                raise MediaError("خروجی شبکه‌های اجتماعی به ویدیو یا تصویر نیاز دارد.")
+            artifacts = []
+            for index, aspect in enumerate(("16:9", "9:16", "1:1", "4:5")):
+                self.log(job_id, f"ابزار social.pack: ساخت نسخهٔ {aspect}")
+                output = new_output_path(f"arta-social-{aspect.replace(':', 'x')}", ".mp4")
+                if source["kind"] == "image":
+                    temp = TMP_DIR / f"{job_id}-social-{index}.mp4"
+                    image_to_video(Path(source["path"]), temp, duration=5, aspect=aspect)
+                    edit_video(temp, output, {"aspect": aspect})
+                else:
+                    edit_video(Path(source["path"]), output, {"aspect": aspect})
+                artifacts.append(registry.add(output, name=output.name, kind="video", source="social-pack"))
+            return {
+                "primary": artifacts[1] if len(artifacts) > 1 else artifacts[0],
+                "artifacts": artifacts,
+                "summary": "چهار نسخهٔ 16:9، 9:16، 1:1 و 4:5 ساخته شد",
+            }
+
+        return worker
+
+    def run_project_bundle(self, file_ids: list[str]) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            registry: FileRegistry = self.registry  # type: ignore[attr-defined]
+            records = []
+            for file_id in file_ids[:30]:
+                record = registry.get(file_id)
+                if record:
+                    records.append(record)
+            if not records:
+                raise MediaError("برای بسته‌بندی، فایلی پیدا نشد.")
+            output = new_output_path("arta-project", ".zip")
+            manifest = {
+                "created_at": utc_now(),
+                "files": [
+                    {key: value for key, value in registry.public(record).items() if key != "media"}
+                    for record in records
+                ],
+            }
+            with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
+                archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+                for record in records:
+                    path = Path(record["path"])
+                    archive.write(path, arcname=f"media/{path.name}")
+            bundle = registry.add(output, name=output.name, kind="archive", source="project-bundle")
+            return {
+                "primary": bundle,
+                "artifacts": [bundle],
+                "summary": f"بستهٔ ZIP شامل {len(records)} فایل ساخته شد",
+                "manifest": manifest,
+            }
+
+        return worker
+
+    def run_agent_workflow(
+        self,
+        tasks: list[dict],
+        file_id: str | None = None,
+        subtitle_file_id: str | None = None,
+    ) -> Callable[[str], dict]:
+        def worker(job_id: str) -> dict:
+            sections: list[dict] = []
+            all_artifacts: list[dict] = []
+            research_context = ""
+            current_file_id = file_id
+            for index, task in enumerate(tasks):
+                intent = task.get("intent")
+                self.log(job_id, f"مرحلهٔ {index + 1} از {len(tasks)}: {intent}")
+                result: dict = {}
+                if intent == "web_search":
+                    result = self.run_search(str((task.get("search") or {}).get("query") or ""), "web")(job_id)
+                    titles = [str(item.get("title") or "") for item in result.get("results", [])[:4]]
+                    snippets = [str(item.get("snippet") or "") for item in result.get("results", [])[:3]]
+                    research_context = " | ".join([*titles, *snippets])[:1600]
+                    sections.append({"kind": "search", "title": "جست‌وجو", **result})
+                elif intent == "music_search":
+                    result = self.run_search(str((task.get("music") or {}).get("query") or ""), "music")(job_id)
+                    sections.append({"kind": "search", "title": "جست‌وجوی موسیقی", **result})
+                elif intent == "logo_generate":
+                    result = self.run_logo_generation(dict(task.get("logo") or {}))(job_id)
+                    sections.append({"kind": "logo", "title": "طراحی لوگو", **result})
+                elif intent == "image_generate":
+                    result = self.run_image_generation(dict(task.get("image") or {}))(job_id)
+                    sections.append({"kind": "image", "title": "تولید تصویر", **result})
+                elif intent == "direct_video":
+                    options = dict(task.get("director") or {})
+                    if research_context:
+                        options["prompt"] = f"{options.get('prompt', '')}\nیافته‌های جست‌وجو: {research_context}"
+                    result = self.run_directed_video(options)(job_id)
+                    sections.append({"kind": "director", "title": "ساخت ویدیو", **result})
+                elif intent == "create_motion":
+                    result = self.run_motion(dict(task.get("motion") or {}))(job_id)
+                    sections.append({"kind": "motion", "title": "موشن‌گرافیک", **result})
+                elif intent == "edit_media":
+                    if not current_file_id:
+                        raise MediaError("برای بخش ویرایش، فایل ورودی لازم است.")
+                    result = self.run_media_plan(current_file_id, task, subtitle_file_id)(job_id)
+                    sections.append({"kind": "edit", "title": "ویرایش ویدیو", **result})
+                elif intent == "music_generate":
+                    music = task.get("music") or {}
+                    result = self.run_music_generation(
+                        str(music.get("mood") or "energy"),
+                        float(music.get("duration") or 30),
+                    )(job_id)
+                    sections.append({"kind": "music", "title": "ساخت موسیقی", **result})
+                elif intent == "music_add":
+                    music = task.get("music") or {}
+                    if not current_file_id:
+                        video = next(
+                            (item for section in reversed(sections) for item in section.get("artifacts", []) if item.get("kind") == "video"),
+                            None,
+                        )
+                        current_file_id = video.get("id") if video else None
+                    if not current_file_id:
+                        raise MediaError("برای افزودن موسیقی، ویدیویی پیدا نشد.")
+                    result = self.run_music_add(current_file_id, str(music.get("query") or ""))(job_id)
+                    sections.append({"kind": "music", "title": "میکس موسیقی", **result})
+                elif intent == "listen_audio":
+                    if not current_file_id:
+                        raise MediaError("برای گوش‌دادن، یک فایل صوتی یا ویدیویی لازم است.")
+                    result = self.run_audio_analysis(current_file_id)(job_id)
+                    sections.append({"kind": "listen", "title": "تحلیل صدا", **result})
+                elif intent == "github_import":
+                    result = self.run_github_import(str(task.get("url") or ""))(job_id)
+                    sections.append({"kind": "github", "title": "بررسی GitHub", **result})
+                else:
+                    raise MediaError(f"ابزار '{intent}' برای اجرای خودکار شناخته نشده است.")
+
+                section_artifacts = result.get("artifacts") or []
+                for artifact in section_artifacts:
+                    if not any(item.get("id") == artifact.get("id") for item in all_artifacts):
+                        all_artifacts.append(artifact)
+                primary = result.get("primary")
+                if primary and primary.get("kind") == "video":
+                    current_file_id = primary.get("id")
+            if not sections:
+                raise MediaError("هیچ کاری برای اجرا پیدا نشد.")
+            primary = next(
+                (section.get("primary") for section in reversed(sections) if (section.get("primary") or {}).get("kind") == "video"),
+                None,
+            )
+            primary = primary or next(
+                (section.get("primary") for section in reversed(sections) if section.get("primary")),
+                all_artifacts[0] if all_artifacts else None,
+            )
+            return {
+                "primary": primary,
+                "artifacts": all_artifacts,
+                "sections": sections,
+                "summary": f"{len(sections)} بخش انجام شد و {len(all_artifacts)} خروجی ساخته شد",
+            }
+
         return worker
 
     def run_motion(self, motion: dict) -> Callable[[str], dict]:

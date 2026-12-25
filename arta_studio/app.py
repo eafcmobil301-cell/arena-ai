@@ -101,6 +101,8 @@ class DirectorRequest(BaseModel):
     aspect: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1|4:5)$")
     total_duration: float | None = Field(default=None, ge=8.0, le=45.0)
     sound: bool = True
+    headline: str | None = Field(default=None, max_length=120)
+    subject: str | None = Field(default=None, max_length=120)
 
 
 class ImageRequest(BaseModel):
@@ -138,6 +140,14 @@ class MusicUrlRequest(BaseModel):
 class MusicGenerateRequest(BaseModel):
     mood: str = Field(default="energy", pattern=r"^(energy|calm|epic|ambient)$")
     duration: float = Field(default=30.0, ge=4.0, le=90.0)
+
+
+class ToolRunRequest(BaseModel):
+    tool: str = Field(min_length=3, max_length=80)
+    file_id: str | None = None
+    file_ids: list[str] = Field(default_factory=list, max_length=30)
+    watermark_id: str | None = None
+    options: dict = Field(default_factory=dict)
 
 
 class AudioAnalyzeRequest(BaseModel):
@@ -197,14 +207,109 @@ async def health() -> dict:
 
 @app.get("/api/tools")
 async def tools() -> dict:
-    return {
-        "tools": [
+    items = [
             {
                 "id": "director.auto",
                 "name": "Autonomous Video Director",
                 "category": "Director",
                 "status": "active",
                 "description": "تبدیل یک ایده به استوری‌بورد، چند صحنهٔ متحرک، ترانزیشن، موسیقی و خروجی MP4.",
+            },
+            {
+                "id": "video.grade",
+                "name": "Color Grading",
+                "category": "Color",
+                "status": "active",
+                "description": "پنج Look سینمایی، گرم، سرد، نوآر و شاد روی ویدیو.",
+                "example": "به این ویدیو رنگ سینمایی بده",
+            },
+            {
+                "id": "video.freeze",
+                "name": "Freeze Frame",
+                "category": "Video",
+                "status": "active",
+                "description": "ثابت‌کردن فریم پایانی برای تاکید یا پایان‌بندی.",
+                "example": "آخر ویدیو را ۲ ثانیه فریز کن",
+            },
+            {
+                "id": "video.reverse",
+                "name": "Reverse Video",
+                "category": "Video",
+                "status": "active",
+                "description": "معکوس‌کردن هم‌زمان تصویر و صدا در کلیپ‌های کوتاه.",
+                "example": "این کلیپ را برعکس کن",
+            },
+            {
+                "id": "audio.denoise",
+                "name": "Audio Denoise",
+                "category": "Audio",
+                "status": "active",
+                "description": "کاهش نویز و محدودکردن فرکانس‌های مزاحم گفتار.",
+                "example": "نویز صدای این ویدیو را کم کن",
+            },
+            {
+                "id": "audio.normalize",
+                "name": "Loudness Normalize",
+                "category": "Audio",
+                "status": "active",
+                "description": "یکسان‌سازی بلندی صدا با استاندارد -14 LUFS.",
+                "example": "بلندی صدای این ویدیو را نرمال کن",
+            },
+            {
+                "id": "video.watermark",
+                "name": "Watermark Studio",
+                "category": "Video",
+                "status": "active",
+                "description": "قرار دادن لوگو یا تصویر روی ویدیو با کنترل موقعیت و شفافیت.",
+                "example": "این لوگو را گوشهٔ ویدیو بگذار",
+            },
+            {
+                "id": "image.cutout",
+                "name": "Background Cutout",
+                "category": "Design",
+                "status": "active",
+                "description": "حذف پس‌زمینهٔ یکدست و خروجی PNG شفاف؛ مناسب محصول و لوگو.",
+                "example": "پس‌زمینهٔ این تصویر را حذف کن",
+            },
+            {
+                "id": "image.upscale",
+                "name": "Image Upscaler",
+                "category": "Design",
+                "status": "active",
+                "description": "بزرگ‌نمایی ۲× یا ۴× با Lanczos و شارپنینگ ملایم.",
+                "example": "این تصویر را دو برابر شارپ کن",
+            },
+            {
+                "id": "caption.srt",
+                "name": "SRT Composer",
+                "category": "Caption",
+                "status": "active",
+                "description": "تبدیل متن یا جمله‌های جداشده به فایل زیرنویس زمان‌بندی‌شده.",
+                "example": "از این متن SRT بساز. متن: سلام||خداحافظ",
+            },
+            {
+                "id": "brand.kit",
+                "name": "Brand Kit",
+                "category": "Brand",
+                "status": "active",
+                "description": "ساخت هم‌زمان لوگو، قفل‌بندی، پوستر و ویدیوی اینترو برای برند.",
+                "example": "برای برند «آرتا» کیت برند کامل بساز",
+            },
+            {
+                "id": "social.pack",
+                "name": "Social Pack",
+                "category": "Social",
+                "status": "active",
+                "description": "خروجی هم‌زمان 16:9، 9:16، 1:1 و 4:5 از یک ویدیو یا تصویر.",
+                "example": "از این ویدیو خروجی همهٔ شبکه‌های اجتماعی بگیر",
+            },
+            {
+                "id": "project.bundle",
+                "name": "Project Bundle",
+                "category": "Package",
+                "status": "active",
+                "description": "بسته‌بندی خروجی‌ها و Manifest پروژه در یک فایل ZIP.",
+                "example": "از خروجی‌های پروژه یک فایل ZIP بساز",
             },
             {
                 "id": "agent.planner",
@@ -298,7 +403,23 @@ async def tools() -> dict:
                 "description": "در صورت نصب Blender، امکان اجرای اسکریپت‌های تأییدشده از طریق صف Job اضافه می‌شود.",
             },
         ]
+    input_kinds = {
+        "video.grade": "video",
+        "video.freeze": "video",
+        "video.reverse": "video",
+        "video.watermark": "video",
+        "video.edit": "video_or_image",
+        "audio.denoise": "audio_or_video",
+        "audio.normalize": "audio_or_video",
+        "audio.silence": "audio_or_video",
+        "audio.listen": "audio_or_video",
+        "image.cutout": "image",
+        "image.upscale": "image",
+        "social.pack": "video_or_image",
     }
+    for item in items:
+        item["input"] = input_kinds.get(item["id"], "none")
+    return {"tools": items}
 
 
 @app.post("/api/upload")
@@ -415,7 +536,34 @@ async def agent_command(payload: CommandRequest) -> dict:
     plan = build_plan(payload.message, has_media=bool(media_record), media_info=media_info)
     response: dict = {"plan": plan, "reply": plan["reply"]}
 
-    if plan["intent"] == "direct_video":
+    if plan["intent"] == "agent_workflow":
+        job = jobs.submit(
+            "agent",
+            "اجرای خودکار چندابزار",
+            jobs.run_agent_workflow(
+                plan["tasks"],
+                media_record["id"] if media_record else None,
+                payload.subtitle_file_id,
+            ),
+            payload={"message": payload.message, "file_id": payload.file_id},
+        )
+        response["job"] = job
+    elif plan["intent"] == "tool_run":
+        title, worker = _resolve_tool_worker(
+            str(plan.get("tool") or ""),
+            dict(plan.get("options") or {}),
+            file_id=media_record["id"] if media_record else None,
+            file_ids=list(plan.get("file_ids") or []),
+            watermark_id=plan.get("watermark_id"),
+        )
+        job = jobs.submit(
+            "tool",
+            title,
+            worker,
+            payload={"message": payload.message, "tool": plan.get("tool"), "file_id": payload.file_id},
+        )
+        response["job"] = job
+    elif plan["intent"] == "direct_video":
         job = jobs.submit(
             "director",
             "ویدیوساز خودکار",
@@ -585,6 +733,113 @@ async def music_generate(payload: MusicGenerateRequest) -> dict:
         payload=payload.model_dump(),
     )
     return {"job": job, "reply": "موسیقی اورجینال در صف ساخت قرار گرفت."}
+
+
+def _resolve_tool_worker(
+    tool: str,
+    options: dict,
+    *,
+    file_id: str | None,
+    file_ids: list[str],
+    watermark_id: str | None = None,
+) -> tuple[str, callable]:
+    def require_media(kind: str | set[str] | None = None) -> dict:
+        if not file_id:
+            raise HTTPException(status_code=400, detail="برای این ابزار اول یک فایل انتخاب کن.")
+        record = _file_or_404(file_id)
+        allowed = {kind} if isinstance(kind, str) else kind
+        if allowed and record["kind"] not in allowed:
+            raise HTTPException(status_code=400, detail="نوع فایل انتخاب‌شده برای این ابزار مناسب نیست.")
+        return record
+
+    title = tool
+    if tool == "video.grade":
+        require_media("video")
+        preset = str(options.get("preset") or "cinematic")
+        if preset not in {"cinematic", "warm", "cool", "noir", "vivid"}:
+            preset = "cinematic"
+        worker = jobs.run_color_grade(file_id, preset)
+        title = "رنگ‌بندی سینمایی"
+    elif tool in {"video.freeze", "video.reverse"}:
+        require_media("video")
+        effect = "reverse" if tool.endswith("reverse") else "freeze"
+        seconds = float(options.get("seconds") or 2.0)
+        worker = jobs.run_video_effect(file_id, effect, seconds)
+        title = "افکت ویدیو"
+    elif tool in {"audio.denoise", "audio.normalize"}:
+        require_media({"video", "audio"})
+        mode = "denoise" if tool.endswith("denoise") else "normalize"
+        worker = jobs.run_audio_repair(file_id, mode)
+        title = "بهبود صدا"
+    elif tool == "video.watermark":
+        require_media("video")
+        watermark_id = watermark_id or str(options.get("watermark_id") or "")
+        if not watermark_id or watermark_id == "latest":
+            watermark_id = next((item["id"] for item in files.list(100) if item["kind"] == "image"), "")
+        if not watermark_id:
+            raise HTTPException(status_code=400, detail="برای واترمارک، اول یک تصویر یا لوگو بساز یا آپلود کن.")
+        worker = jobs.run_watermark(
+            file_id,
+            watermark_id,
+            str(options.get("position") or "bottom-right"),
+            float(options.get("opacity") or 0.78),
+        )
+        title = "درج واترمارک"
+    elif tool == "image.cutout":
+        require_media("image")
+        worker = jobs.run_image_cutout(file_id, int(options.get("tolerance") or 42))
+        title = "حذف پس‌زمینه"
+    elif tool == "image.upscale":
+        require_media("image")
+        worker = jobs.run_image_upscale(file_id, int(options.get("scale") or 2))
+        title = "بزرگ‌نمایی تصویر"
+    elif tool == "caption.srt":
+        text = str(options.get("text") or "").strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="متن زیرنویس را وارد کن.")
+        worker = jobs.run_srt_export(text, float(options.get("duration") or 30.0))
+        title = "ساخت SRT"
+    elif tool == "brand.kit":
+        name = str(options.get("name") or "ARTA").strip()[:60]
+        worker = jobs.run_brand_kit(
+            {
+                "name": name or "ARTA",
+                "slogan": str(options.get("slogan") or "")[:90],
+                "palette": str(options.get("palette") or "violet"),
+                "symbol": str(options.get("symbol") or "spark"),
+            }
+        )
+        title = "کیت هویت برند"
+    elif tool == "social.pack":
+        require_media({"video", "image"})
+        worker = jobs.run_social_pack(file_id)
+        title = "خروجی شبکه‌های اجتماعی"
+    elif tool == "project.bundle":
+        selected = list(file_ids)
+        if not selected:
+            selected = [item["id"] for item in files.list(12)]
+        if not selected:
+            raise HTTPException(status_code=400, detail="هنوز فایلی برای بسته‌بندی وجود ندارد.")
+        worker = jobs.run_project_bundle(selected)
+        title = "بسته‌بندی پروژه"
+    else:
+        raise HTTPException(status_code=404, detail=f"ابزار '{tool}' شناخته نشد.")
+    return title, worker
+
+
+@app.post("/api/tools/run")
+async def run_tool(payload: ToolRunRequest) -> dict:
+    """Run a typed tool from the same workspace; no shell command is accepted."""
+    options = payload.options or {}
+    title, worker = _resolve_tool_worker(
+        payload.tool,
+        options,
+        file_id=payload.file_id,
+        file_ids=list(payload.file_ids or []),
+        watermark_id=payload.watermark_id,
+    )
+    job = jobs.submit("tool", title, worker, payload={"tool": payload.tool, "options": options})
+    return {"job": job, "reply": f"ابزار {payload.tool} در همین صفحه اجرا می‌شود."}
 
 
 @app.post("/api/audio/analyze")

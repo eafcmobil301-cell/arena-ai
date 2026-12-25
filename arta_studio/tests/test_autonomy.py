@@ -8,7 +8,8 @@ from arta_studio.agent import build_plan
 from arta_studio.app import app
 from arta_studio.director import build_storyboard, create_directed_video
 from arta_studio.image_studio import generate_logo
-from arta_studio.media import probe_media
+from arta_studio.media import color_grade_video, probe_media, reverse_video
+from arta_studio.motion import create_motion_video
 from arta_studio.search_service import is_safe_remote_url
 
 
@@ -78,6 +79,113 @@ def test_logo_assets_include_svg_and_transparent_png(tmp_path: Path):
     with Image.open(mark) as image:
         assert image.mode == "RGBA"
         assert image.getpixel((0, 0))[3] == 0
+
+
+def test_compound_persian_request_becomes_one_agent_workflow():
+    plan = build_plan("یه لوگو برای پرنده فروشی بساز و یه ویدیو بساز روش نوشته باشه آرتا")
+    assert plan["intent"] == "agent_workflow"
+    assert [task["intent"] for task in plan["tasks"]] == ["logo_generate", "direct_video"]
+    logo, video = plan["tasks"]
+    assert logo["logo"]["name"] == "پرنده فروشی"
+    assert logo["logo"]["symbol"] == "bird"
+    assert logo["logo"]["slogan"] == "آرتا"
+    assert video["director"]["headline"] == "آرتا"
+    assert video["director"]["subject"] == "پرنده فروشی"
+
+
+def test_colloquial_overlay_text_and_english_planning():
+    cases = {
+        "یه ویدیو بساز برای پرنده فروشی که توش آرتا نوشته باشه": ("آرتا", "پرنده فروشی"),
+        "یه ویدیو بساز توش نوشته باشه «آرتا» و پرنده فروشی رو معرفی کنه": ("آرتا", "پرنده فروشی"),
+        "یه ویدیو بساز برای فروشگاه پرنده فروشی روش نوشته باشه آرتا": ("آرتا", "پرنده فروشی"),
+    }
+    for prompt, (headline, subject) in cases.items():
+        plan = build_plan(prompt)
+        assert plan["director"]["headline"] == headline
+        assert plan["director"]["subject"] == subject
+
+    logo_only = build_plan("یه لوگو برای پرنده فروشی بساز روش نوشته باشه آرتا")
+    assert logo_only["intent"] == "logo_generate"
+    assert logo_only["logo"]["name"] == "پرنده فروشی"
+    assert logo_only["logo"]["slogan"] == "آرتا"
+
+    desire = build_plan("یه ویدیو می‌خوام برای پرنده فروشی روش نوشته باشه آرتا")
+    assert desire["intent"] == "direct_video"
+    assert desire["director"]["headline"] == "آرتا"
+    assert desire["director"]["subject"] == "پرنده فروشی"
+
+    with_search = build_plan("یه ویدیو برای پرنده فروشی بساز، اول درباره‌اش جست‌وجو کن و روش بنویس آرتا")
+    assert with_search["intent"] == "agent_workflow"
+    assert [task["intent"] for task in with_search["tasks"]] == ["web_search", "direct_video"]
+    assert with_search["tasks"][0]["search"]["query"] == "پرنده فروشی"
+    assert with_search["tasks"][1]["director"]["headline"] == "آرتا"
+
+    english = build_plan("make a logo for a bird shop and a video with ARTA on it")
+    assert english["intent"] == "agent_workflow"
+    logo, video = english["tasks"]
+    assert logo["logo"]["name"] == "bird shop"
+    assert logo["logo"]["symbol"] == "bird"
+    assert video["director"]["headline"] == "ARTA"
+    assert video["director"]["subject"] == "bird shop"
+
+
+def test_custom_storyboard_uses_headline_and_subject():
+    scenes = build_storyboard(
+        "معرفی پرنده فروشی",
+        headline="آرتا",
+        subject="پرنده فروشی",
+    )
+    assert scenes[0]["title"] == "آرتا"
+    assert scenes[0]["subtitle"] == "پرنده فروشی"
+    assert scenes[-1]["title"] == "آرتا"
+
+
+def test_video_effect_tools_render_real_outputs(tmp_path: Path):
+    source = tmp_path / "tool-source.mp4"
+    create_motion_video(source, title="ابزار", duration=2, sound=True)
+    graded = tmp_path / "graded.mp4"
+    reversed_path = tmp_path / "reversed.mp4"
+    color_grade_video(source, graded, preset="cinematic")
+    reverse_video(source, reversed_path)
+    assert probe_media(graded)["valid"] is True
+    assert probe_media(reversed_path)["has_audio"] is True
+
+
+def test_tool_registry_srt_and_brand_kit():
+    with TestClient(app) as client:
+        tools = client.get("/api/tools").json()["tools"]
+        tool_ids = {tool["id"] for tool in tools}
+        assert {
+            "video.grade", "video.freeze", "video.reverse", "audio.denoise",
+            "audio.normalize", "video.watermark", "image.cutout", "image.upscale",
+            "caption.srt", "brand.kit", "social.pack", "project.bundle",
+        } <= tool_ids
+        by_id = {tool["id"]: tool for tool in tools}
+        assert by_id["video.grade"]["input"] == "video"
+        assert by_id["image.cutout"]["input"] == "image"
+        assert by_id["caption.srt"]["input"] == "none"
+
+        response = client.post(
+            "/api/tools/run",
+            json={"tool": "caption.srt", "options": {"text": "سلام||خداحافظ", "duration": 4}},
+        )
+        assert response.status_code == 200, response.text
+        job = _wait_job(client, response.json()["job"]["id"])
+        assert job["status"] == "completed", job.get("error")
+        assert job["result"]["primary"]["kind"] == "subtitle"
+        srt = client.get(job["result"]["primary"]["url"])
+        assert srt.status_code == 200
+        assert "سلام" in srt.text
+
+        response = client.post(
+            "/api/tools/run",
+            json={"tool": "brand.kit", "options": {"name": "آرتا", "symbol": "spark"}},
+        )
+        assert response.status_code == 200, response.text
+        job = _wait_job(client, response.json()["job"]["id"])
+        assert job["status"] == "completed", job.get("error")
+        assert job["result"]["primary"]["kind"] == "video"
+        assert len(job["result"]["artifacts"]) >= 6
 
 
 def test_new_api_endpoints_and_search_status():

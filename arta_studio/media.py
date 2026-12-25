@@ -431,6 +431,8 @@ def edit_video(
         video_filters.append("transpose=2")
     if options.get("grayscale"):
         video_filters.append("hue=s=0")
+    if options.get("grade"):
+        video_filters.append(color_grade_filter(str(options.get("grade"))))
     if options.get("flip_h"):
         video_filters.append("hflip")
     if options.get("flip_v"):
@@ -455,6 +457,10 @@ def edit_video(
     volume = float(options.get("volume") if options.get("volume") is not None else 1.0)
     if abs(volume - 1.0) > 0.001:
         audio_filters.append(f"volume={max(0.0, min(volume, 3.0)):.4f}")
+    if options.get("denoise"):
+        audio_filters.extend(["highpass=f=70", "lowpass=f=14000", "afftdn=nf=-25"])
+    if options.get("normalize"):
+        audio_filters.append("loudnorm=I=-14:TP=-1.5:LRA=11")
     if fade:
         audio_filters.append("afade=t=in:st=0:d=0.35")
         audio_filters.append(f"afade=t=out:st={max(0, output_duration - 0.35):.3f}:d=0.35")
@@ -889,3 +895,180 @@ def analyze_audio(path: Path, max_seconds: float = 120.0) -> dict:
         "waveform": waveform,
         "summary": f"بلندی {loudness_db} dBFS، سکوت {round(silence_ratio * 100)}٪، رنگ صدا {brightness}" + (f"، تمپو حدود {round(bpm)} BPM" if bpm else ""),
     }
+
+
+GRADE_FILTERS = {
+    "cinematic": "eq=contrast=1.08:saturation=1.12:gamma=0.96,colorbalance=rs=0.03:gs=0.01:bs=-0.04:rh=0.02:gh=-0.01:bh=0.05",
+    "warm": "colorbalance=rs=0.08:gs=0.03:bs=-0.06,eq=saturation=1.08:contrast=1.04",
+    "cool": "colorbalance=rs=-0.05:gs=0.01:bs=0.08,eq=saturation=1.05:contrast=1.05",
+    "noir": "hue=s=0,eq=contrast=1.25:brightness=-0.03",
+    "vivid": "eq=contrast=1.12:saturation=1.35:gamma=1.02",
+}
+
+
+def color_grade_filter(preset: str) -> str:
+    return GRADE_FILTERS.get(preset, GRADE_FILTERS["cinematic"])
+
+
+def color_grade_video(
+    input_path: Path,
+    output_path: Path,
+    *,
+    preset: str = "cinematic",
+    progress: ProgressCallback | None = None,
+) -> dict:
+    info = probe_media(input_path)
+    if not info.get("valid") or not info.get("has_video"):
+        raise MediaError("برای Color Grade یک ویدیوی معتبر لازم است.")
+    duration = float(info.get("duration") or 0.0)
+    args: list[str | Path] = [
+        "-i", input_path,
+        "-vf", color_grade_filter(preset),
+        "-map", "0:v:0", "-map", "0:a:0?",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
+        "-movflags", "+faststart", output_path,
+    ]
+    _run_ffmpeg(args, duration=duration, progress=progress)
+    return {"media": probe_media(output_path), "preset": preset}
+
+
+def freeze_end_video(
+    input_path: Path,
+    output_path: Path,
+    *,
+    seconds: float = 2.0,
+    progress: ProgressCallback | None = None,
+) -> dict:
+    info = probe_media(input_path)
+    if not info.get("valid") or not info.get("has_video"):
+        raise MediaError("برای Freeze Frame یک ویدیوی معتبر لازم است.")
+    seconds = min(6.0, max(0.5, seconds))
+    duration = float(info.get("duration") or 0.0) + seconds
+    args: list[str | Path] = [
+        "-i", input_path,
+        "-vf", f"tpad=stop_mode=clone:stop_duration={seconds:.3f}",
+        "-map", "0:v:0",
+    ]
+    if info.get("has_audio"):
+        args.extend(["-map", "0:a:0", "-af", f"apad=pad_dur={seconds:.3f}", "-c:a", "aac", "-b:a", "160k"])
+    else:
+        args.append("-an")
+    args.extend([
+        "-t", f"{duration:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", output_path,
+    ])
+    _run_ffmpeg(args, duration=duration, progress=progress)
+    return {"media": probe_media(output_path), "freeze_seconds": seconds}
+
+
+def reverse_video(
+    input_path: Path,
+    output_path: Path,
+    *,
+    progress: ProgressCallback | None = None,
+) -> dict:
+    info = probe_media(input_path)
+    if not info.get("valid") or not info.get("has_video"):
+        raise MediaError("برای Reverse یک ویدیوی معتبر لازم است.")
+    duration = float(info.get("duration") or 0.0)
+    if duration > 45:
+        raise MediaError("Reverse برای کلیپ‌های حداکثر ۴۵ ثانیه‌ای ایمن است؛ اول برش بزن.")
+    graph = "[0:v]reverse[v]"
+    args: list[str | Path] = ["-i", input_path]
+    if info.get("has_audio"):
+        graph += ";[0:a]areverse[a]"
+    args.extend(["-filter_complex", graph, "-map", "[v]"])
+    if info.get("has_audio"):
+        args.extend(["-map", "[a]", "-c:a", "aac", "-b:a", "160k"])
+    else:
+        args.append("-an")
+    args.extend([
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", output_path,
+    ])
+    _run_ffmpeg(args, duration=duration, progress=progress)
+    return {"media": probe_media(output_path)}
+
+
+def repair_audio(
+    input_path: Path,
+    output_path: Path,
+    *,
+    mode: str = "denoise",
+    progress: ProgressCallback | None = None,
+) -> dict:
+    info = probe_media(input_path)
+    if not info.get("valid") or not info.get("has_audio"):
+        raise MediaError("فایل ورودی صدا ندارد.")
+    audio_filter = (
+        "highpass=f=70,lowpass=f=14000,afftdn=nf=-25"
+        if mode == "denoise"
+        else "loudnorm=I=-14:TP=-1.5:LRA=11"
+    )
+    duration = float(info.get("duration") or 0.0)
+    args: list[str | Path] = ["-i", input_path]
+    if info.get("has_video"):
+        args.extend(["-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy"])
+    else:
+        args.append("-vn")
+    args.extend(["-af", audio_filter, "-c:a", "aac", "-b:a", "192k"])
+    if info.get("has_video"):
+        args.extend(["-movflags", "+faststart"])
+    args.append(output_path)
+    _run_ffmpeg(args, duration=duration, progress=progress)
+    return {"media": probe_media(output_path), "mode": mode}
+
+
+def watermark_video(
+    video_path: Path,
+    watermark_path: Path,
+    output_path: Path,
+    *,
+    position: str = "bottom-right",
+    opacity: float = 0.78,
+    progress: ProgressCallback | None = None,
+) -> dict:
+    info = probe_media(video_path)
+    if not info.get("valid") or not info.get("has_video"):
+        raise MediaError("برای واترمارک یک ویدیوی معتبر لازم است.")
+    width = int(info.get("width") or 1280)
+    wm_width = max(48, int(width * 0.18))
+    positions = {
+        "bottom-right": "W-w-24:H-h-24",
+        "bottom-left": "24:H-h-24",
+        "top-right": "W-w-24:24",
+        "top-left": "24:24",
+        "center": "(W-w)/2:(H-h)/2",
+    }
+    overlay = positions.get(position, positions["bottom-right"])
+    opacity = min(1.0, max(0.1, opacity))
+    graph = (
+        f"[1:v]scale={wm_width}:-1,format=rgba,colorchannelmixer=aa={opacity:.3f}[wm];"
+        f"[0:v][wm]overlay={overlay}:format=auto[v]"
+    )
+    args: list[str | Path] = [
+        "-i", video_path, "-i", watermark_path,
+        "-filter_complex", graph, "-map", "[v]", "-map", "0:a:0?",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
+        "-shortest", "-movflags", "+faststart", output_path,
+    ]
+    _run_ffmpeg(args, duration=float(info.get("duration") or 0.0), progress=progress)
+    return {"media": probe_media(output_path), "position": position, "opacity": opacity}
+
+
+def write_srt(path: Path, cues: Sequence[SubtitleCue]) -> None:
+    def stamp(seconds: float) -> str:
+        millis = max(0, int(round(seconds * 1000)))
+        hours, millis = divmod(millis, 3_600_000)
+        minutes, millis = divmod(millis, 60_000)
+        secs, millis = divmod(millis, 1000)
+        return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+    blocks = [
+        f"{index}\n{stamp(cue.start)} --> {stamp(cue.end)}\n{cue.text.strip()}"
+        for index, cue in enumerate(cues, start=1)
+        if cue.text.strip() and cue.end > cue.start
+    ]
+    Path(path).write_text("\n\n".join(blocks) + "\n", encoding="utf-8")

@@ -69,12 +69,74 @@ def _topic_from_prompt(prompt: str) -> str:
     return text[:90] or "ایدهٔ تو"
 
 
-def build_storyboard(prompt: str, *, aspect: str = "16:9", total_duration: float | None = None) -> list[dict]:
+def build_storyboard(
+    prompt: str,
+    *,
+    aspect: str = "16:9",
+    total_duration: float | None = None,
+    headline: str | None = None,
+    subject: str | None = None,
+) -> list[dict]:
     lowered = prompt.lower()
-    if any(word in lowered for word in ("قابلیت", "خودت", "خودتو", "آرتا", "arta", "معرفی")) and any(
-        word in lowered for word in ("معرفی", "قابلیت", "خودت", "خودتو")
-    ):
+    capability_request = any(
+        word in lowered for word in ("قابلیت", "خودت", "خودتو", "خودش", "خودشو", "آرتا", "arta")
+    ) and any(word in lowered for word in ("معرفی", "قابلیت", "خودت", "خودتو", "خودش", "خودشو"))
+    if capability_request:
         scenes = capabilities_storyboard()
+        if headline:
+            scenes[0]["title"] = clean_text(headline)[:80]
+            scenes[-1]["title"] = clean_text(headline)[:80]
+    elif headline or subject:
+        brand = clean_text(subject or _topic_from_prompt(prompt))[:90] or "برند تو"
+        title = clean_text(headline or brand)[:80]
+        scenes = [
+            _scene(
+                "hero",
+                title,
+                brand,
+                eyebrow="ARTA / BRAND FILM",
+                icon="spark",
+                palette="violet",
+                duration=3.6,
+            ),
+            _scene(
+                "feature",
+                brand,
+                "یک معرفی کوتاه، مدرن و به‌یادماندنی",
+                eyebrow="01 / BRAND",
+                icon="spark",
+                palette="ocean",
+                duration=3.2,
+            ),
+            _scene(
+                "cards",
+                "قصهٔ برند، در چند قاب",
+                "",
+                eyebrow="02 / STORY",
+                bullets=[title, brand, "طراحی و حرکت"],
+                icon="layers",
+                palette="sunset",
+                duration=3.6,
+            ),
+            _scene(
+                "feature",
+                "یک انتخاب متفاوت",
+                "ساخته‌شده از روی دستور تو",
+                eyebrow="03 / IDENTITY",
+                icon="image",
+                palette="gold",
+                duration=3.0,
+            ),
+            _scene(
+                "outro",
+                title,
+                brand,
+                eyebrow="ARTA STUDIO",
+                icon="logo",
+                palette="violet",
+                duration=3.2,
+            ),
+        ]
     else:
         topic = _topic_from_prompt(prompt)
         supplied = [part.strip() for part in re.split(r"\n+|\s*\|\|\s*", prompt) if part.strip()]
@@ -152,6 +214,20 @@ def draw_icon(draw: ImageDraw.ImageDraw, kind: str, box: tuple[int, int, int, in
         draw.polygon([(cx, y0 + h * 0.08), (x1 - w * 0.12, y1 - h * 0.18), (cx, y1 - h * 0.35), (x0 + w * 0.12, y1 - h * 0.18)], outline=color)
         draw.line((cx, y0 + h * 0.08, cx, y1 - h * 0.35), fill=color, width=width)
         draw.line((x0 + w * 0.12, y1 - h * 0.18, x1 - w * 0.12, y1 - h * 0.18), fill=color, width=width)
+    elif kind == "bird":
+        # Stylized bird: body, wing, beak and tail.
+        draw.ellipse((x0 + w * 0.22, y0 + h * 0.30, x0 + w * 0.72, y0 + h * 0.78), outline=color, width=width)
+        draw.arc((x0 + w * 0.30, y0 + h * 0.40, x0 + w * 0.76, y0 + h * 0.90), 195, 335, fill=color, width=width)
+        draw.polygon([(x0 + w * 0.70, y0 + h * 0.42), (x1 - w * 0.06, y0 + h * 0.52), (x0 + w * 0.70, y0 + h * 0.60)], fill=color)
+        draw.line((x0 + w * 0.28, y0 + h * 0.65, x0 + w * 0.06, y0 + h * 0.82), fill=color, width=width)
+        draw.line((x0 + w * 0.36, y0 + h * 0.72, x0 + w * 0.18, y1 - h * 0.06), fill=color, width=width)
+        draw.ellipse((x0 + w * 0.58, y0 + h * 0.32, x0 + w * 0.67, y0 + h * 0.41), fill=color)
+    elif kind == "leaf":
+        draw.ellipse((x0 + w * 0.16, y0 + h * 0.10, x1 - w * 0.10, y1 - h * 0.22), outline=color, width=width)
+        draw.line((x0 + w * 0.22, y1 - h * 0.12, x1 - w * 0.18, y0 + h * 0.20), fill=color, width=width)
+    elif kind == "heart":
+        draw.polygon([(cx, y1 - h * 0.12), (x0 + w * 0.10, cy), (x0 + w * 0.20, y0 + h * 0.18), (cx, y0 + h * 0.42), (x1 - w * 0.20, y0 + h * 0.18), (x1 - w * 0.10, cy)], outline=color)
+        draw.line((cx, y0 + h * 0.42, cx, y1 - h * 0.12), fill=color, width=width)
     else:  # spark
         draw.polygon(
             [(cx, y0), (cx + w * 0.10, cy - h * 0.10), (x1, cy), (cx + w * 0.10, cy + h * 0.10), (cx, y1), (cx - w * 0.10, cy + h * 0.10), (x0, cy), (cx - w * 0.10, cy - h * 0.10)],
@@ -469,9 +545,17 @@ def create_directed_video(
     aspect: str = "16:9",
     total_duration: float | None = None,
     sound: bool = True,
+    headline: str | None = None,
+    subject: str | None = None,
     progress: ProgressCallback | None = None,
 ) -> dict:
-    scenes = build_storyboard(prompt, aspect=aspect, total_duration=total_duration)
+    scenes = build_storyboard(
+        prompt,
+        aspect=aspect,
+        total_duration=total_duration,
+        headline=headline,
+        subject=subject,
+    )
     fps = 24
     transition = 0.32
     width, height, out_width, out_height = _render_dimensions(aspect)

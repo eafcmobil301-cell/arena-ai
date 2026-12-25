@@ -23,6 +23,12 @@ def _seed_for(text: str) -> int:
 
 def _icon_for(prompt: str) -> str:
     lowered = prompt.lower()
+    if any(word in lowered for word in ("bird", "پرنده", "طوطی", "قناری")):
+        return "bird"
+    if any(word in lowered for word in ("leaf", "گل", "طبیعت", "nature")):
+        return "leaf"
+    if any(word in lowered for word in ("heart", "قلب", "عشق")):
+        return "heart"
     if any(word in lowered for word in ("code", "کد", "برنامه", "تکنولوژی")):
         return "code"
     if any(word in lowered for word in ("music", "آهنگ", "موزیک", "صدا")):
@@ -154,6 +160,12 @@ def _svg_symbol(symbol: str, color: str, secondary: str) -> str:
         )
     if symbol == "hex":
         return f'<path d="M256 48 L444 156 L444 356 L256 464 L68 356 L68 156 Z" fill="url(#g)"/><path d="M256 132 L284 228 L384 256 L284 284 L256 380 L228 284 L128 256 L228 228 Z" fill="white"/>'
+    if symbol == "bird":
+        return f'<rect x="64" y="64" width="384" height="384" rx="112" fill="url(#g)"/><path d="M142 330 C180 210 312 164 394 220 C330 225 294 265 284 335 C266 405 176 420 142 330 Z" fill="white"/><path d="M370 214 L446 254 L366 282 Z" fill="white"/><path d="M170 342 L76 420 L225 388 Z" fill="white"/><circle cx="330" cy="232" r="15" fill="{color}"/>'
+    if symbol == "leaf":
+        return f'<rect x="64" y="64" width="384" height="384" rx="112" fill="url(#g)"/><path d="M412 122 C210 124 116 220 142 350 C164 438 306 396 412 122 Z" fill="white"/><path d="M128 420 L354 182" stroke="white" stroke-width="22" stroke-linecap="round"/>'
+    if symbol == "heart":
+        return f'<rect x="64" y="64" width="384" height="384" rx="112" fill="url(#g)"/><path d="M256 398 C214 350 118 282 118 202 C118 108 226 88 256 168 C286 88 394 108 394 202 C394 282 298 350 256 398 Z" fill="white"/>'
     return f'<rect x="64" y="64" width="384" height="384" rx="112" fill="url(#g)"/><path d="M256 108 L290 222 L404 256 L290 290 L256 404 L222 290 L108 256 L222 222 Z" fill="white"/>'
 
 
@@ -168,7 +180,7 @@ def generate_logo(
 ) -> dict:
     name = clean_text(name)[:60] or "ARTA"
     slogan = clean_text(slogan)[:90]
-    if symbol not in {"spark", "play", "code", "wave", "hex"}:
+    if symbol not in {"spark", "play", "code", "wave", "hex", "bird", "leaf", "heart"}:
         symbol = "spark"
     colors = PALETTES.get(palette, PALETTES["violet"])
     primary = "#%02x%02x%02x" % colors[2]
@@ -226,4 +238,83 @@ def generate_logo(
         "mark_png": str(mark_path),
         "lockup_png": str(lockup_path),
         "preview": str(card_path),
+    }
+
+
+def remove_image_background(
+    input_path: Path,
+    output_path: Path,
+    *,
+    tolerance: int = 42,
+    feather: int = 12,
+) -> dict:
+    """Remove a near-solid background and export a transparent PNG.
+
+    This is a deterministic chroma/luma-distance cutout, not an AI segmentation
+    model; it works best on product shots and logos with a clean background.
+    """
+    import numpy as np
+
+    source = Image.open(input_path).convert("RGBA")
+    rgb = np.asarray(source.convert("RGB")).astype(np.float32)
+    height, width = rgb.shape[:2]
+    sample = max(2, min(width, height) // 24)
+    corners = np.concatenate(
+        [
+            rgb[:sample, :sample].reshape(-1, 3),
+            rgb[:sample, -sample:].reshape(-1, 3),
+            rgb[-sample:, :sample].reshape(-1, 3),
+            rgb[-sample:, -sample:].reshape(-1, 3),
+        ],
+        axis=0,
+    )
+    background = np.median(corners, axis=0)
+    distance = np.sqrt(np.sum((rgb - background) ** 2, axis=2))
+    tolerance = max(8, min(140, int(tolerance)))
+    feather = max(1, min(60, int(feather)))
+    alpha = np.clip((distance - tolerance) / feather, 0.0, 1.0)
+    # Keep the original alpha for images that already have transparency.
+    original_alpha = np.asarray(source.getchannel("A")).astype(np.float32) / 255.0
+    alpha = np.minimum(alpha, original_alpha)
+    output = source.copy()
+    output.putalpha(Image.fromarray(np.uint8(alpha * 255), mode="L"))
+    output.save(output_path)
+    removed = round(float(np.mean(alpha < 0.05)) * 100, 1)
+    return {
+        "path": str(output_path),
+        "width": width,
+        "height": height,
+        "background": [int(value) for value in background],
+        "removed_percent": removed,
+    }
+
+
+def upscale_image(
+    input_path: Path,
+    output_path: Path,
+    *,
+    scale: int = 2,
+) -> dict:
+    scale = 4 if int(scale) >= 4 else 2
+    source = Image.open(input_path)
+    has_alpha = source.mode in {"RGBA", "LA"} or "transparency" in source.info
+    image = source.convert("RGBA" if has_alpha else "RGB")
+    width, height = image.size
+    factor = min(scale, max(1, 4096 / max(width, height)))
+    if factor < 1:
+        factor = 1
+    target = (max(1, int(width * factor)), max(1, int(height * factor)))
+    resized = image.resize(target, Image.Resampling.LANCZOS)
+    if not has_alpha:
+        from PIL import ImageFilter
+
+        resized = resized.filter(ImageFilter.UnsharpMask(radius=1.2, percent=120, threshold=3))
+    resized.save(output_path)
+    return {
+        "path": str(output_path),
+        "width": target[0],
+        "height": target[1],
+        "scale": round(factor, 2),
+        "source_width": width,
+        "source_height": height,
     }
