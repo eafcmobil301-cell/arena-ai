@@ -132,7 +132,6 @@ jobs:
                 --data-urlencode "cpanel_jsonapi_module=Cron" \
                 --data-urlencode "cpanel_jsonapi_func=remove_line" \
                 --data-urlencode "linekey=${cleanup_key}" >/dev/null 2>&1 || true
-            fi
             elif [ -n "$cleanup_line" ]; then
               curl -sS -o "/tmp/arta_cleanup_line_${cleanup_line}.json" --connect-timeout 15 --max-time 45 \
                 -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
