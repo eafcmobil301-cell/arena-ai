@@ -2,6 +2,13 @@ name: Simorgh Visual Audit
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - "scripts/visual_audit.mjs"
+      - "scripts/visual-prompts.json"
+      - ".github/workflows/arta-visual-audit.yml"
 
 permissions:
   contents: write
