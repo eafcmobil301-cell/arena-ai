@@ -1,0 +1,55 @@
+name: Simorgh Permanent cPanel Worker Check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - "scripts/cpanel_worker_check.py"
+      - ".github/workflows/arta-cpanel-worker-check.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  permanent-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify permanent cPanel Worker round trip
+        env:
+          CPANEL_WORKER_REPORT: /tmp/cpanel-worker-report.json
+        run: |
+          set +e
+          python3 scripts/cpanel_worker_check.py > /tmp/cpanel-worker.log 2>&1
+          rc=$?
+          cat /tmp/cpanel-worker.log
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          exit 0
+        id: check
+      - name: Publish permanent Worker evidence
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_EXIT: ${{ steps.check.outputs.exit_code }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          report_path=Path('/tmp/cpanel-worker-report.json')
+          report=json.loads(report_path.read_text()) if report_path.exists() else {}
+          ok=os.environ.get('CHECK_EXIT')=='0' and bool(report.get('ok'))
+          payload={
+              'name':'simorgh-permanent-cpanel-worker',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success' if ok else 'failure',
+              'output':{'title':'Permanent cPanel Worker real LLM round trip','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/cpanel-worker-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          Path('/tmp/cpanel-worker-ok').write_text('yes' if ok else 'no')
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/cpanel-worker-check.json >/dev/null
+          test "$(cat /tmp/cpanel-worker-ok)" = yes
