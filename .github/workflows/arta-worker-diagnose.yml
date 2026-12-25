@@ -101,6 +101,8 @@ jobs:
           report={
               'worker_log_tail': log[-12000:],
               'cron_probe_log': redact(content('/tmp/cron-probe.json'))[-8000:],
+              'cron_add_response': Path('/tmp/probe-cron-add.json').read_text(errors='replace')[-3000:],
+              'cron_after': Path('/tmp/worker-cron-after.json').read_text(errors='replace')[-5000:],
               'worker_config_present': bool(config),
               'worker_config': redact(config),
               'worker_state': state[-4000:],
