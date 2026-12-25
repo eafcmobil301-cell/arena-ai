@@ -1,0 +1,85 @@
+name: Simorgh Real Worker E2E
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - "scripts/real_worker_e2e.py"
+      - "arta_worker/connector.php"
+      - ".github/workflows/simorgh-real-worker-e2e.yml"
+
+permissions:
+  contents: read
+  checks: write
+  models: read
+
+concurrency:
+  group: simorgh-real-worker-e2e
+  cancel-in-progress: false
+
+jobs:
+  real-worker:
+    name: Real PHP Worker with GitHub Models brain
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run authenticated production Worker round trips
+        id: worker
+        shell: bash
+        env:
+          ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REAL_WORKER_REPORT: /tmp/real-worker-report.json
+        run: |
+          set +e
+          php -v | head -2
+          python3 scripts/real_worker_e2e.py > /tmp/real-worker.log 2>&1
+          rc=$?
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          cat /tmp/real-worker.log
+          exit 0
+
+      - name: Publish real Worker evidence
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKER_EXIT: ${{ steps.worker.outputs.exit_code }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path=Path('/tmp/real-worker-report.json')
+          report=json.loads(path.read_text()) if path.exists() else {}
+          log_path=Path('/tmp/real-worker.log')
+          log=log_path.read_text(errors='replace')[-30000:] if log_path.exists() else ''
+          ok=os.environ.get('WORKER_EXIT') == '0' and bool(report.get('ok'))
+          payload={
+              'name':'simorgh-real-worker-e2e',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success' if ok else 'failure',
+              'output':{
+                  'title':'Simorgh real Worker and same-conversation answers',
+                  'summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)[:60000]+'\n```\n\nLog tail:\n```\n'+log[-12000:]+'\n```',
+              },
+          }
+          Path('/tmp/real-worker-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          Path('/tmp/real-worker-ok').write_text('yes' if ok else 'no')
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/real-worker-check.json >/dev/null
+          test "$(cat /tmp/real-worker-ok)" = yes
+
+      - name: Upload Worker report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simorgh-real-worker-report
+          path: /tmp/real-worker-report.json
+          retention-days: 7
+          if-no-files-found: warn
