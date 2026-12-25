@@ -146,6 +146,7 @@ jobs:
         id: upload
         shell: bash
         run: |
+          exec > >(tee /tmp/arta_upload.log) 2>&1
           set -u
           api="https://${HOST}:2083"
           mkdir -p /tmp/arta-agent-key
@@ -302,6 +303,9 @@ jobs:
           report_path=Path('/tmp/arta_public_report.json')
           report=json.loads(report_path.read_text()) if report_path.exists() else {}
           report['agent_key_fingerprint']=os.environ.get('KEY_FINGERPRINT', '')
+          log_path=Path('/tmp/arta_upload.log')
+          if log_path.exists():
+              report['upload_log']=log_path.read_text(errors='replace')[-30000:]
           summary='```json\n'+json.dumps(report, ensure_ascii=False, indent=2)[:50000]+'\n```'
           payload={
               'name':'arta-public-deploy-report',
