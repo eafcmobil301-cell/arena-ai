@@ -62,7 +62,9 @@ jobs:
               Appl/list_apps \
               Lang/php_get_vhosts \
               SSL/list_certs \
-              SSH/get_port
+              SSH/get_port \
+              Branding/get_applications \
+              Cron/list_cron
             do
               safe_name=$(printf '%s' "$endpoint" | tr '/' '_')
               code=$(request "$endpoint" "/tmp/${safe_name}.json")
@@ -112,6 +114,8 @@ jobs:
               'apps': [],
               'php_vhosts': [],
               'ssl_certificates': [],
+              'branding_python': {},
+              'cron': {},
               'ssh': {},
           }
 
@@ -137,6 +141,26 @@ jobs:
                   key: item.get(key) for key in ('domain', 'documentroot', 'docroot', 'phpversion', 'php_version', 'type', 'servername')
                   if item.get(key) is not None
               })
+
+          branding = load('Branding_get_applications')
+          branding_data = branding.get('data')
+          if isinstance(branding_data, dict):
+              report['branding_python'] = {
+                  key: value for key, value in branding_data.items()
+                  if any(word in str(key).lower() for word in ('python', 'lve', 'passenger'))
+              }
+          elif isinstance(branding_data, list):
+              report['branding_python'] = {
+                  'matches': [item for item in branding_data if any(word in str(item).lower() for word in ('python', 'lve', 'passenger'))]
+              }
+
+          cron = load('Cron_list_cron')
+          report['cron'] = {
+              'status': cron.get('status'),
+              'errors': cron.get('errors') or [],
+              'data_type': type(cron.get('data')).__name__,
+              'data_preview': str(cron.get('data'))[:1500],
+          }
 
           passenger = load('PassengerApps_list_applications')
           if passenger:
@@ -196,7 +220,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          port=$(python3 - <<'PY'
+          reported_port=$(python3 - <<'PY'
           import json
           from pathlib import Path
           try:
@@ -207,23 +231,25 @@ jobs:
           PY
           )
           sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/tmp/arta_sshpass_install.log 2>&1
-          sshpass -p "$PASS" ssh             -p "$port"             -o StrictHostKeyChecking=no             -o UserKnownHostsFile=/dev/null             -o LogLevel=ERROR             -o ConnectTimeout=15             -o NumberOfPasswordPrompts=1             -o PreferredAuthentications=password             -o PubkeyAuthentication=no             "${CPANEL_ACCOUNT_USER}@${HOST}"             "echo SSH_OK; hostname; python3 --version 2>&1; command -v cloudlinux-selector 2>&1; cloudlinux-selector get --json --interpreter python 2>&1; echo '--- directories ---'; ls -ld ~/public_html ~/virtualenv 2>&1"             >/tmp/arta_ssh_output.txt 2>&1
-          rc=$?
-          PORT="$port" RC="$rc" python3 - <<'PY'
+          rm -f /tmp/arta_ssh_result.json
+          PORTS="22 $reported_port"
+          for port in $PORTS; do
+            sshpass -p "$PASS" timeout 28 ssh               -p "$port"               -o StrictHostKeyChecking=no               -o UserKnownHostsFile=/dev/null               -o LogLevel=ERROR               -o ConnectTimeout=10               -o NumberOfPasswordPrompts=1               -o PreferredAuthentications=password,publickey               -o PubkeyAuthentication=no               "${CPANEL_ACCOUNT_USER}@${HOST}"               "echo SSH_OK; hostname; python3 --version 2>&1; command -v cloudlinux-selector 2>&1; cloudlinux-selector get --json --interpreter python 2>&1; echo '--- directories ---'; ls -ld ~/public_html ~/virtualenv 2>&1"               >"/tmp/arta_ssh_${port}.txt" 2>&1
+            rc=$?
+            PORT="$port" RC="$rc" python3 - <<'PY'
           import json
           import os
           from pathlib import Path
-          output_path = Path('/tmp/arta_ssh_output.txt')
+          path = Path('/tmp/arta_ssh_result.json')
+          result = json.loads(path.read_text()) if path.exists() else {'reported_port': int(os.environ['PORT']), 'attempts': []}
+          output_path = Path('/tmp/arta_ssh_' + os.environ['PORT'] + '.txt')
           output = output_path.read_text(errors='replace')[:24000] if output_path.exists() else ''
-          result = {
-              'port': int(os.environ.get('PORT') or 22),
-              'exit': int(os.environ.get('RC') or 1),
-              'output': output,
-          }
-          Path('/tmp/arta_ssh_result.json').write_text(json.dumps(result))
-          print('ssh_exit=' + str(result['exit']))
-          print(output[:12000])
+          result['attempts'].append({'port': int(os.environ['PORT']), 'exit': int(os.environ['RC']), 'output': output})
+          path.write_text(json.dumps(result))
+          print('ssh_port=' + os.environ['PORT'] + ' exit=' + os.environ['RC'])
+          print(output[:4000])
           PY
+          done
 
       - name: Publish non-secret report and quick status
         if: always()
