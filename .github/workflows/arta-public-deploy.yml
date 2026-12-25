@@ -360,6 +360,79 @@ jobs:
           echo "verify_rc=$verify_rc"
           exit "$verify_rc"
 
+      - name: Upload APK to GoFile
+        id: gofile
+        if: success()
+        shell: bash
+        run: |
+          set +e
+          servers_code=$(curl -sS -o /tmp/arta_gofile_servers.json -w '%{http_code}' \
+            --connect-timeout 20 --max-time 60 "https://api.gofile.io/servers")
+          echo "GoFile server discovery HTTP $servers_code"
+          server=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/arta_gofile_servers.json').read_text())
+              servers=(data.get('data') or {}).get('servers') or []
+              if servers:
+                  print(str(servers[0].get('name') or ''))
+          except Exception:
+              pass
+          PY
+          )
+          if [ -z "$server" ]; then
+            echo "Modern GoFile discovery did not return a server; trying legacy discovery"
+            curl -sS -o /tmp/arta_gofile_server_legacy.json --connect-timeout 20 --max-time 60 \
+              "https://api.gofile.io/getServer" || true
+            server=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/arta_gofile_server_legacy.json').read_text())
+              print(str((data.get('data') or {}).get('server') or ''))
+          except Exception:
+              pass
+          PY
+          )
+          fi
+          gofile_http=''
+          if [ -n "$server" ]; then
+            echo "Uploading ARTA APK to GoFile server: $server"
+            gofile_http=$(curl -sS -o /tmp/arta_gofile_upload.json -w '%{http_code}' \
+              --connect-timeout 20 --max-time 180 \
+              -F "file=@/tmp/arta_public_apk.apk" \
+              "https://${server}.gofile.io/contents/uploadfile")
+            echo "GoFile upload HTTP $gofile_http"
+            cat /tmp/arta_gofile_upload.json 2>/dev/null
+            echo
+          fi
+          python3 - "$servers_code" "$gofile_http" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          servers_code, upload_http = sys.argv[1:]
+          report={'server_discovery_http': servers_code, 'upload_http': upload_http,
+                  'ok': False, 'download_page': '', 'file_id': '', 'error': ''}
+          path=Path('/tmp/arta_gofile_upload.json')
+          if path.exists():
+              try:
+                  data=json.loads(path.read_text())
+                  payload=data.get('data') or {}
+                  report['ok']=data.get('status') == 'ok'
+                  report['download_page']=str(payload.get('downloadPage') or payload.get('download_page') or '')
+                  report['file_id']=str(payload.get('fileId') or payload.get('id') or '')
+                  report['error']=str(data.get('error') or data.get('message') or '')
+              except Exception as exc:
+                  report['error']=f'invalid GoFile response: {exc}'
+          elif not report['error']:
+              report['error']='GoFile did not provide an upload server'
+          Path('/tmp/arta_gofile_report.json').write_text(json.dumps(report, ensure_ascii=False))
+          print(json.dumps(report, ensure_ascii=False))
+          PY
+          # A GoFile outage must not roll back the working HTTPS bridge.
+          exit 0
+
       - name: Publish deployment report
         if: always()
         shell: bash
@@ -378,6 +451,12 @@ jobs:
           report['agent_key_fingerprint']=os.environ.get('KEY_FINGERPRINT', '')
           report['encrypted_agent_key']=os.environ.get('ENCRYPTED_AGENT_KEY', '')
           report['web_public_key']=os.environ.get('WEB_PUBLIC_KEY', '')
+          gofile_path=Path('/tmp/arta_gofile_report.json')
+          if gofile_path.exists():
+              try:
+                  report['gofile']=json.loads(gofile_path.read_text())
+              except Exception:
+                  pass
           log_path=Path('/tmp/arta_upload.log')
           if log_path.exists():
               report['upload_log']=log_path.read_text(errors='replace')[-30000:]
