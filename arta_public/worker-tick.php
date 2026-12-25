@@ -26,6 +26,35 @@ if (!$valid) {
     echo '{"detail":"forbidden"}';
     exit;
 }
+if (isset($_GET['probe']) && $_GET['probe'] === 'brain') {
+    $body = json_encode([
+        'model' => 'openai',
+        'messages' => [['role' => 'user', 'content' => 'Reply with exactly: OK']],
+        'temperature' => 0,
+    ], JSON_UNESCAPED_SLASHES);
+    $ch = curl_init('https://text.pollinations.ai/openai');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_TIMEOUT => 60,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'http' => $status,
+        'curl_error' => $error,
+        'body_preview' => substr((string) $raw, 0, 1000),
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
 $connector = '/home/unsite/arta-worker/connector.php';
 $config = '/home/unsite/arta-worker/worker-01.json';
 if (!is_file($connector) || !is_file($config)) {
