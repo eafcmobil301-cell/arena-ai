@@ -33,3 +33,11 @@ tmp/
 # ARTA Studio runtime data and local test media
 arta_studio/data/
 arta_studio/.pytest_cache/
+
+# Android build products (source and build script stay tracked)
+android/build/
+android/.toolchain/
+arta_studio/static/downloads/*.apk
+
+# ARTA public bridge build output
+arta_public/dist/

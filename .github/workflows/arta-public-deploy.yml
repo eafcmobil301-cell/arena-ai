@@ -1,0 +1,328 @@
+name: ARTA Public Bridge Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - "arta_public/**"
+      - ".github/workflows/arta-public-deploy.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  deploy:
+    name: Deploy ARTA public PHP bridge
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HOST: 765433128.cloudylink.com
+      CPANEL_ACCOUNT_USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      PUBLIC_DIR: /home/unsite/public_html/arta-studio
+      DATA_DIR: /home/unsite/arta-studio-data-3b4707a6
+      PUBLIC_ORIGIN: https://unlimited313.site
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build public bridge
+        shell: bash
+        run: |
+          python3 arta_public/build_public_bridge.py
+          printf '%s\n' 'ARTA public bridge owned directory' > arta_public/dist/.arta-public-owned
+
+      - name: Verify target directories are new or ARTA-owned
+        shell: bash
+        run: |
+          set -u
+          api="https://${HOST}:2083"
+          listing_code=$(curl -sS -o /tmp/arta_public_listing.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/list_files" \
+            --data-urlencode "dir=/home/unsite/public_html" \
+            --data-urlencode "types=dir")
+          echo "public_html listing HTTP $listing_code"
+          if [ "$listing_code" != "200" ]; then
+            cat /tmp/arta_public_listing.json
+            exit 1
+          fi
+          public_exists=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/arta_public_listing.json').read_text())
+          rows=data.get('data') or []
+          if isinstance(rows, dict):
+              rows=list(rows.values())
+          names={str(row.get('file') or row.get('name') or '') for row in rows if isinstance(row, dict)}
+          print('yes' if 'arta-studio' in names else 'no')
+          PY
+          )
+          echo "public_target_exists=$public_exists"
+          if [ "$public_exists" = "yes" ]; then
+            marker_code=$(curl -sS -o /tmp/arta_public_marker.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "${api}/execute/Fileman/get_file_content" \
+              --data-urlencode "dir=${PUBLIC_DIR}" \
+              --data-urlencode "file=.arta-public-owned")
+            echo "ownership marker HTTP $marker_code"
+            if [ "$marker_code" != "200" ]; then
+              cat /tmp/arta_public_marker.json
+              exit 1
+            fi
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/arta_public_marker.json').read_text())
+          content=str((data.get('data') or {}).get('content') or '')
+          if data.get('status') != 1 or 'ARTA public bridge owned directory' not in content:
+              raise SystemExit('Refusing to touch an existing non-ARTA public_html/arta-studio directory')
+          print('Existing public target is ARTA-owned')
+          PY
+          else
+            mkdir_code=$(curl -sS -o /tmp/arta_public_mkdir.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "${api}/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Fileman" \
+              --data-urlencode "cpanel_jsonapi_func=mkdir" \
+              --data-urlencode "path=/home/unsite/public_html" \
+              --data-urlencode "name=arta-studio")
+            echo "create public target HTTP $mkdir_code"
+            cat /tmp/arta_public_mkdir.json
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/arta_public_mkdir.json').read_text())
+          row=((data.get('cpanelresult') or {}).get('data') or [{}])[0]
+          if row.get('result') not in (1, '1', True) and not row.get('name'):
+              raise SystemExit('Could not create public_html/arta-studio')
+          PY
+          fi
+
+          # The data directory is outside public_html and protected by a separate marker.
+          data_listing_code=$(curl -sS -o /tmp/arta_data_listing.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/list_files" \
+            --data-urlencode "dir=/home/unsite" \
+            --data-urlencode "types=dir")
+          echo "home listing HTTP $data_listing_code"
+          data_exists=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/arta_data_listing.json').read_text())
+          rows=data.get('data') or []
+          if isinstance(rows, dict):
+              rows=list(rows.values())
+          names={str(row.get('file') or row.get('name') or '') for row in rows if isinstance(row, dict)}
+          print('yes' if 'arta-studio-data-3b4707a6' in names else 'no')
+          PY
+          )
+          echo "data_target_exists=$data_exists"
+          if [ "$data_exists" = "no" ]; then
+            data_mkdir_code=$(curl -sS -o /tmp/arta_data_mkdir.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "${api}/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Fileman" \
+              --data-urlencode "cpanel_jsonapi_func=mkdir" \
+              --data-urlencode "path=/home/unsite" \
+              --data-urlencode "name=arta-studio-data-3b4707a6")
+            echo "create data target HTTP $data_mkdir_code"
+            cat /tmp/arta_data_mkdir.json
+          fi
+
+      - name: Upload ARTA files and preserve agent key
+        id: upload
+        shell: bash
+        run: |
+          set -u
+          api="https://${HOST}:2083"
+          mkdir -p /tmp/arta-agent-key
+          key_response_code=$(curl -sS -o /tmp/arta_existing_key.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/get_file_content" \
+            --data-urlencode "dir=${DATA_DIR}" \
+            --data-urlencode "file=agent-key")
+          existing_key=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/arta_existing_key.json').read_text())
+              content=str((data.get('data') or {}).get('content') or '').strip()
+              if data.get('status') == 1 and len(content) >= 32:
+                  print(content)
+          except Exception:
+              pass
+          PY
+          )
+          if [ -n "$existing_key" ]; then
+            agent_key="$existing_key"
+            echo "Reusing existing ARTA agent key"
+          else
+            agent_key=$(openssl rand -hex 32)
+            echo "Generated a new ARTA agent key"
+          fi
+          printf '%s' "$agent_key" > /tmp/arta-agent-key/agent-key
+          chmod 600 /tmp/arta-agent-key/agent-key
+
+          upload_file() {
+            local local_path="$1"
+            local remote_dir="$2"
+            local response_file
+            response_file=$(mktemp)
+            local http_code
+            http_code=$(curl -sS -o "$response_file" -w '%{http_code}' \
+              --connect-timeout 15 --max-time 90 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              -F "dir=${remote_dir}" \
+              -F "overwrite=1" \
+              -F "file-1=@${local_path}" \
+              "${api}/execute/Fileman/upload_files")
+            local ok
+            ok=$(python3 - "$response_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          try:
+              data=json.loads(Path(sys.argv[1]).read_text())
+              print('yes' if data.get('status') == 1 else 'no')
+          except Exception:
+              print('no')
+          PY
+          )
+            if [ "$http_code" != "200" ] || [ "$ok" != "yes" ]; then
+              echo "UPLOAD_FAILED $local_path -> $remote_dir HTTP=$http_code"
+              cat "$response_file"
+              rm -f "$response_file"
+              return 1
+            fi
+            echo "uploaded $local_path -> $remote_dir"
+            rm -f "$response_file"
+            return 0
+          }
+
+          # Ensure static sub-directories exist (upload_files also creates missing dirs).
+          for relative in static static/downloads; do
+            curl -sS -o /tmp/arta_subdir.json --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "${api}/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Fileman" \
+              --data-urlencode "cpanel_jsonapi_func=mkdir" \
+              --data-urlencode "path=${PUBLIC_DIR}" \
+              --data-urlencode "name=${relative}" >/dev/null || true
+          done
+
+          failed=0
+          while IFS= read -r local_path; do
+            relative=${local_path#arta_public/dist/}
+            remote_dir="$PUBLIC_DIR"
+            case "$relative" in
+              */*)
+                remote_dir="$PUBLIC_DIR/${relative%/*}"
+                ;;
+            esac
+            upload_file "$local_path" "$remote_dir" || failed=1
+          done < <(find arta_public/dist -type f | sort)
+          if [ "$failed" != "0" ]; then
+            echo "One or more ARTA files failed to upload"
+            exit 1
+          fi
+
+          upload_file /tmp/arta-agent-key/agent-key "$DATA_DIR" || exit 1
+          key_fingerprint=$(printf '%s' "$agent_key" | sha256sum | cut -d' ' -f1)
+          echo "agent_key_fingerprint=$key_fingerprint" >> "$GITHUB_OUTPUT"
+
+      - name: Verify public HTTPS and bridge health
+        id: verify
+        shell: bash
+        run: |
+          set +e
+          health_code=$(curl -sS -o /tmp/arta_public_health.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 "${PUBLIC_ORIGIN}/arta-studio/api/health")
+          index_code=$(curl -sS -o /tmp/arta_public_index.html -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 "${PUBLIC_ORIGIN}/arta-studio/")
+          bootstrap_code=$(curl -sS -o /tmp/arta_bootstrap_response.txt -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 "${PUBLIC_ORIGIN}/arta-studio/bootstrap.php")
+          apk_code=$(curl -sS -o /tmp/arta_public_apk.apk -w '%{http_code}' \
+            --connect-timeout 15 --max-time 60 "${PUBLIC_ORIGIN}/arta-studio/static/downloads/ARTA-Studio.apk")
+          echo "health=$health_code index=$index_code bootstrap=$bootstrap_code apk=$apk_code"
+          cat /tmp/arta_public_health.json 2>/dev/null
+          echo
+          python3 - "$health_code" "$index_code" "$bootstrap_code" "$apk_code" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          health_code,index_code,bootstrap_code,apk_code=sys.argv[1:]
+          report={
+              'health_http': health_code,
+              'index_http': index_code,
+              'bootstrap_http': bootstrap_code,
+              'apk_http': apk_code,
+              'health': {},
+          }
+          try:
+              report['health']=json.loads(Path('/tmp/arta_public_health.json').read_text())
+          except Exception:
+              pass
+          Path('/tmp/arta_public_report.json').write_text(json.dumps(report, ensure_ascii=False))
+          ok=(health_code == '200' and index_code == '200' and bootstrap_code in ('403','404') and apk_code == '200')
+          if not ok:
+              print(json.dumps(report, ensure_ascii=False))
+              raise SystemExit(1)
+          PY
+          verify_rc=$?
+          echo "verify_rc=$verify_rc"
+          exit "$verify_rc"
+
+      - name: Publish deployment report
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY_FINGERPRINT: ${{ steps.upload.outputs.agent_key_fingerprint }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report_path=Path('/tmp/arta_public_report.json')
+          report=json.loads(report_path.read_text()) if report_path.exists() else {}
+          report['agent_key_fingerprint']=os.environ.get('KEY_FINGERPRINT', '')
+          summary='```json\n'+json.dumps(report, ensure_ascii=False, indent=2)[:50000]+'\n```'
+          payload={
+              'name':'arta-public-deploy-report',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success' if report.get('health_http')=='200' else 'failure',
+              'output':{
+                  'title':'ARTA public HTTPS deployment',
+                  'summary':summary,
+              },
+          }
+          Path('/tmp/arta_deploy_check.json').write_text(json.dumps(payload))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/arta_deploy_check.json >/tmp/arta_deploy_check_response.json 2>&1 || true
+          cat /tmp/arta_deploy_check_response.json
+
+      - name: Upload agent key artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arta-agent-key
+          path: /tmp/arta-agent-key/agent-key
+          retention-days: 1
+          if-no-files-found: error
