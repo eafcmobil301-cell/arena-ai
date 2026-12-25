@@ -1,0 +1,66 @@
+name: Simorgh Visual Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: simorgh-visual-audit
+  cancel-in-progress: false
+
+jobs:
+  visual-audit:
+    name: Exercise the real UI and capture outputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ github.token }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install browser runtime
+        shell: bash
+        run: |
+          mkdir -p /tmp/simorgh-visual
+          cd /tmp/simorgh-visual
+          npm init -y >/dev/null 2>&1
+          npm install --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+          cp "$GITHUB_WORKSPACE/scripts/visual_audit.mjs" /tmp/simorgh-visual/audit.mjs
+
+      - name: Run browser audit against public Simorgh
+        shell: bash
+        env:
+          SIMORGH_BASE: https://unlimited313.site/arta-studio
+          SIMORGH_VISUAL_OUT: ${{ github.workspace }}/output/visual-audit
+          SIMORGH_PROMPTS: ${{ github.workspace }}/scripts/visual-prompts.json
+          LD_LIBRARY_PATH: /tmp/al2023/lib
+        run: node /tmp/simorgh-visual/audit.mjs
+
+      - name: Publish visual artifacts on this branch
+        if: always()
+        shell: bash
+        run: |
+          set -e
+          if [ ! -d output/visual-audit ]; then
+            echo "No visual artifacts were produced"
+            exit 0
+          fi
+          git config user.name "Arena Agent"
+          git config user.email "arena-agent@users.noreply.github.com"
+          git add -f output/visual-audit
+          if git diff --cached --quiet; then
+            echo "No visual artifact changes"
+            exit 0
+          fi
+          git commit -m "test: capture Simorgh visual audit [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

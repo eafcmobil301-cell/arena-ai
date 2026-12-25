@@ -276,7 +276,7 @@ function messageNode(message) {
   if (!isUser) {
     const actions = document.createElement("div");
     actions.className = "message-actions";
-    actions.innerHTML = '<button type="button" data-action="copy">کپی</button><button type="button" data-action="pdf">PDF</button><button type="button" data-action="md">Markdown</button><button type="button" data-action="txt">Text</button>';
+    actions.innerHTML = '<button type="button" data-action="copy">کپی</button><button type="button" data-action="pdf">PDF</button><button type="button" data-action="md">Markdown</button><button type="button" data-action="txt">Text</button><button type="button" data-action="json">JSON</button>';
     actions.querySelectorAll("button").forEach((button) => button.addEventListener("click", () => exportMessage(message, button.dataset.action)));
     body.appendChild(actions);
   }
@@ -455,7 +455,8 @@ async function exportMessage(message, format) {
     return;
   }
   const content = format === "json" ? JSON.stringify(message, null, 2) : message.content || "";
-  downloadBlob(new Blob([content], { type: format === "json" ? "application/json;charset=utf-8" : "text/plain;charset=utf-8" }), `simorgh-${message.id}.${format}`);
+  const mime = format === "json" ? "application/json;charset=utf-8" : format === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8";
+  downloadBlob(new Blob([content], { type: mime }), `simorgh-${message.id}.${format}`);
 }
 function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
