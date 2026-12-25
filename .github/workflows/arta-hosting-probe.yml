@@ -105,25 +105,17 @@ jobs:
             --data-urlencode "name=${PROBE_DIR_NAME}" 2>/tmp/arta_probe_mkdir_error || true)
           echo "API2 Fileman mkdir HTTP $mkdir_code"
 
-          cat > /tmp/arta_probe_script.sh <<SH
-#!/bin/sh
-{
-  date -u
-  echo SHELL_OK
-  command -v python3
-  python3 --version
-  command -v python3.11
-  python3.11 --version
-  command -v cloudlinux-selector
-  cloudlinux-selector get --json --interpreter python
-  command -v node
-  node --version
-  command -v npm
-  command -v ffmpeg
-  ffmpeg -version | head -1
-  command -v pip3
-} > "${PROBE_DIR}/report.txt" 2>&1
-SH
+          {
+            printf '%s\n' '#!/bin/sh' '{' '  date -u' '  echo SHELL_OK'
+            printf '%s\n' '  command -v python3' '  python3 --version'
+            printf '%s\n' '  command -v python3.11' '  python3.11 --version'
+            printf '%s\n' '  command -v cloudlinux-selector'
+            printf '%s\n' '  cloudlinux-selector get --json --interpreter python'
+            printf '%s\n' '  command -v node' '  node --version' '  command -v npm'
+            printf '%s\n' '  command -v ffmpeg' '  ffmpeg -version | head -1'
+            printf '%s\n' '  command -v pip3'
+            printf '} > "%s/report.txt" 2>&1\n' "${PROBE_DIR}"
+          } > /tmp/arta_probe_script.sh
           probe_script_content=$(cat /tmp/arta_probe_script.sh)
           save_script_code=$(curl -sS -o /tmp/arta_probe_save_script.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
