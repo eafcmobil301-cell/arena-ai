@@ -1,0 +1,665 @@
+from __future__ import annotations
+
+import mimetypes
+import re
+import shutil
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Iterator
+
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import APP_NAME, APP_NAME_FA, __version__
+from .agent import build_plan
+from .config import (
+    ALLOWED_MEDIA_EXTENSIONS,
+    DATA_DIR,
+    FONT_DIR,
+    MAX_UPLOAD_BYTES,
+    MAX_VIDEO_SECONDS,
+    MUSIC_DIR,
+    OUTPUT_DIR,
+    REPO_DIR,
+    STATIC_DIR,
+    UPLOAD_DIR,
+    ensure_data_dirs,
+)
+from .jobs import FileRegistry, JobManager
+from .media import ffmpeg_version, probe_media
+from .motion import create_motion_video
+from .music_synth import seed_music_library
+from .search_service import search_music, search_provider_status
+
+ensure_data_dirs()
+files = FileRegistry()
+jobs = JobManager()
+jobs.registry = files  # type: ignore[attr-defined]
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Create a demo clip and an original music library on a fresh install."""
+    if not any(item.get("source") == "demo" for item in files.list(100)):
+        demo_path = OUTPUT_DIR / "arta-demo.mp4"
+        if not demo_path.exists():
+            create_motion_video(
+                demo_path,
+                title="آرتا",
+                subtitle="برای تست، یک دستور بده.",
+                aspect="16:9",
+                duration=6,
+                palette="violet",
+                sound=True,
+            )
+        files.add(demo_path, name="ARTA-demo.mp4", kind="video", source="demo")
+    known_paths = {record["path"] for record in files.records()}
+    for item in seed_music_library(MUSIC_DIR):
+        if item["path"] not in known_paths:
+            files.add(Path(item["path"]), name=f"ARTA-{item['mood']}.wav", kind="audio", source="music-library")
+    yield
+
+
+app = FastAPI(
+    title=f"{APP_NAME} API",
+    version=__version__,
+    description="Local tool-using creative agent for video, motion graphics and code workspaces.",
+    lifespan=lifespan,
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/fonts", StaticFiles(directory=FONT_DIR), name="fonts")
+
+
+class CommandRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    file_id: str | None = None
+    subtitle_file_id: str | None = None
+
+
+class MotionRequest(BaseModel):
+    title: str = Field(default="آرتا", min_length=1, max_length=160)
+    subtitle: str = Field(default="", max_length=300)
+    aspect: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1|4:5)$")
+    duration: float = Field(default=4.0, ge=2.0, le=12.0)
+    palette: str = Field(default="violet", pattern=r"^(violet|ocean|sunset|gold)$")
+    sound: bool = True
+
+
+class DirectorRequest(BaseModel):
+    prompt: str = Field(min_length=2, max_length=2000)
+    aspect: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1|4:5)$")
+    total_duration: float | None = Field(default=None, ge=8.0, le=45.0)
+    sound: bool = True
+
+
+class ImageRequest(BaseModel):
+    prompt: str = Field(min_length=2, max_length=1000)
+    aspect: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1|4:5)$")
+    palette: str = Field(default="violet", pattern=r"^(violet|ocean|sunset|gold)$")
+    style: str = Field(default="neon", pattern=r"^(neon|minimal|geometric)$")
+    count: int = Field(default=2, ge=1, le=3)
+
+
+class LogoRequest(BaseModel):
+    name: str = Field(default="ARTA", min_length=1, max_length=60)
+    slogan: str = Field(default="", max_length=90)
+    palette: str = Field(default="violet", pattern=r"^(violet|ocean|sunset|gold)$")
+    symbol: str = Field(default="spark", pattern=r"^(spark|play|code|wave|hex)$")
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+    type: str = Field(default="web", pattern=r"^(web|music)$")
+
+
+class MusicAddRequest(BaseModel):
+    file_id: str = Field(min_length=8)
+    query: str = Field(default="پرانرژی", min_length=1, max_length=500)
+    music_id: str | None = None
+
+
+class MusicUrlRequest(BaseModel):
+    file_id: str = Field(min_length=8)
+    url: str = Field(min_length=12, max_length=2000)
+    title: str = Field(default="Online audio", max_length=200) 
+
+
+class MusicGenerateRequest(BaseModel):
+    mood: str = Field(default="energy", pattern=r"^(energy|calm|epic|ambient)$")
+    duration: float = Field(default=30.0, ge=4.0, le=90.0)
+
+
+class AudioAnalyzeRequest(BaseModel):
+    file_id: str = Field(min_length=8)
+
+
+class GithubRequest(BaseModel):
+    url: str = Field(min_length=12, max_length=500)
+
+
+def _kind_for(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix in {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}:
+        return "video"
+    if suffix in {".mp3", ".wav", ".m4a", ".aac", ".ogg"}:
+        return "audio"
+    if suffix in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
+        return "image"
+    if suffix == ".srt":
+        return "subtitle"
+    return "other"
+
+
+def _validate_github_url(url: str) -> str:
+    url = url.strip()
+    if not re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?", url):
+        raise HTTPException(status_code=400, detail="فقط URL مستقیم یک مخزن github.com پذیرفته می‌شود.")
+    return url.rstrip("/")
+
+
+def _file_or_404(file_id: str) -> dict:
+    record = files.get(file_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="فایل پیدا نشد یا حذف شده است.")
+    return record
+
+
+@app.get("/", response_class=HTMLResponse)
+async def index() -> HTMLResponse:
+    return HTMLResponse((STATIC_DIR / "index.html").read_text(encoding="utf-8"))
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    return {
+        "ok": True,
+        "app": APP_NAME,
+        "app_fa": APP_NAME_FA,
+        "version": __version__,
+        "ffmpeg": ffmpeg_version(),
+        "data_dir": str(DATA_DIR),
+        "speech": "browser-web-speech",
+        "search": search_provider_status(),
+        "director": True,
+    }
+
+
+@app.get("/api/tools")
+async def tools() -> dict:
+    return {
+        "tools": [
+            {
+                "id": "director.auto",
+                "name": "Autonomous Video Director",
+                "category": "Director",
+                "status": "active",
+                "description": "تبدیل یک ایده به استوری‌بورد، چند صحنهٔ متحرک، ترانزیشن، موسیقی و خروجی MP4.",
+            },
+            {
+                "id": "agent.planner",
+                "name": "مغز برنامه‌ریز آرتا",
+                "category": "Agent",
+                "status": "active",
+                "description": "فهم دستور فارسی/انگلیسی و تبدیل آن به برنامهٔ چندمرحله‌ای؛ بدون نیاز به کلید API.",
+            },
+            {
+                "id": "video.edit",
+                "name": "FFmpeg Video Engine",
+                "category": "Video",
+                "status": "active",
+                "description": "برش، نسبت تصویر، سرعت، صدا، چرخش، محوشدن، فشرده‌سازی، زیرنویس و عنوان.",
+            },
+            {
+                "id": "audio.silence",
+                "name": "Silence Detector",
+                "category": "Audio",
+                "status": "active",
+                "description": "تشخیص بازه‌های سکوت و اتصال بخش‌های دارای صدا.",
+            },
+            {
+                "id": "motion.render",
+                "name": "ARTA Motion Renderer",
+                "category": "Motion",
+                "status": "active",
+                "description": "تایپوگرافی متحرک فارسی، ذرات، گرید، گرادیان و موسیقی متنی داخلی.",
+            },
+            {
+                "id": "speech.browser",
+                "name": "Browser Speech",
+                "category": "Voice",
+                "status": "browser",
+                "description": "تبدیل گفتار فارسی به دستور با Web Speech API در Chrome/Edge؛ بدون آپلود صدا به ARTA.",
+            },
+            {
+                "id": "audio.listen",
+                "name": "Audio Listening & Analysis",
+                "category": "Audio",
+                "status": "active",
+                "description": "شنیدن سیگنال و اندازه‌گیری بلندی، سکوت، طیف، BPM و شکل موج.",
+            },
+            {
+                "id": "music.search",
+                "name": "Music Search & Mix",
+                "category": "Music",
+                "status": "active",
+                "description": "جست‌وجوی کتابخانهٔ اورجینال/آپلودی، ساخت موسیقی و میکس با ویدیو.",
+            },
+            {
+                "id": "search.web",
+                "name": "Web Search Adapter",
+                "category": "Search",
+                "status": "active" if search_provider_status()["configured"] else "local",
+                "description": search_provider_status().get("note", "جست‌وجوی وب با موتور پیکربندی‌شده؛ جست‌وجوی GitHub همیشه فعال است."),
+            },
+            {
+                "id": "image.generate",
+                "name": "Image & Poster Generator",
+                "category": "Design",
+                "status": "active",
+                "description": "تولید آفلاین پوستر، کاور و ترکیب‌بندی گرافیکی در اندازه‌های مختلف.",
+            },
+            {
+                "id": "logo.generate",
+                "name": "Logo Generator",
+                "category": "Design",
+                "status": "active",
+                "description": "طراحی نشان هندسی، لوگوی افقی، SVG و PNG شفاف.",
+            },
+            {
+                "id": "github.import",
+                "name": "GitHub Workspace",
+                "category": "Code",
+                "status": "active",
+                "description": "دریافت مخزن با git clone کم‌عمق و بررسی ساختار؛ اجرا و نصب خودکار غیرفعال است.",
+            },
+            {
+                "id": "remotion.adapter",
+                "name": "Remotion Adapter",
+                "category": "Motion",
+                "status": "available" if shutil.which("node") else "missing",
+                "description": "Node.js شناسایی شد؛ اتصال پروژه‌های Remotion در فاز بعد از طریق Worker ایزوله.",
+            },
+            {
+                "id": "blender.adapter",
+                "name": "Blender Adapter",
+                "category": "3D",
+                "status": "available" if shutil.which("blender") else "not_installed",
+                "description": "در صورت نصب Blender، امکان اجرای اسکریپت‌های تأییدشده از طریق صف Job اضافه می‌شود.",
+            },
+        ]
+    }
+
+
+@app.post("/api/upload")
+async def upload(file: UploadFile = File(...)) -> dict:
+    original_name = Path(file.filename or "upload.bin").name
+    suffix = Path(original_name).suffix.lower()
+    if suffix not in ALLOWED_MEDIA_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"پسوند {suffix or 'نامشخص'} پشتیبانی نمی‌شود.")
+    destination = UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
+    size = 0
+    try:
+        with destination.open("wb") as handle:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="حجم فایل از سقف مجاز بیشتر است.")
+                handle.write(chunk)
+    except HTTPException:
+        destination.unlink(missing_ok=True)
+        raise
+    finally:
+        await file.close()
+    if size == 0:
+        destination.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="فایل خالی است.")
+    kind = _kind_for(destination)
+    media = probe_media(destination) if kind in {"video", "audio", "image"} else {}
+    if kind in {"video", "audio", "image"} and not media.get("valid"):
+        destination.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="فایل رسانه‌ای معتبر تشخیص داده نشد.")
+    if kind == "video" and float(media.get("duration") or 0) > MAX_VIDEO_SECONDS:
+        destination.unlink(missing_ok=True)
+        raise HTTPException(status_code=413, detail="مدت ویدیو از سقف مجاز این محیط بیشتر است.")
+    record = files.add(destination, name=original_name, kind=kind, source="upload")
+    return {"file": record, "media": media}
+
+
+@app.get("/api/files")
+async def list_files(limit: int = 50) -> dict:
+    return {"files": files.list(max(1, min(limit, 100)))}
+
+
+@app.delete("/api/files/{file_id}")
+async def delete_file(file_id: str) -> dict:
+    if not files.delete(file_id):
+        raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
+    return {"ok": True}
+
+
+def _range_response(path: Path, request: Request) -> Response:
+    size = path.stat().st_size
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    range_header = request.headers.get("range")
+    common_headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Disposition": f'inline; filename="{path.name}"',
+        "Cache-Control": "private, max-age=3600",
+    }
+    if not range_header:
+        return FileResponse(path, media_type=media_type, headers=common_headers)
+    match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
+    if not match:
+        return FileResponse(path, media_type=media_type, headers=common_headers)
+    start_text, end_text = match.groups()
+    if start_text:
+        start = int(start_text)
+        end = min(int(end_text) if end_text else size - 1, size - 1)
+    else:
+        suffix_length = min(int(end_text or 0), size)
+        start = max(0, size - suffix_length)
+        end = size - 1
+    if start >= size or end < start:
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+    length = end - start + 1
+
+    def iterator() -> Iterator[bytes]:
+        with path.open("rb") as handle:
+            handle.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = handle.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+
+    return StreamingResponse(
+        iterator(),
+        status_code=206,
+        media_type=media_type,
+        headers={
+            **common_headers,
+            "Content-Range": f"bytes {start}-{end}/{size}",
+            "Content-Length": str(length),
+        },
+    )
+
+
+@app.get("/api/files/{file_id}")
+async def get_file(file_id: str, request: Request) -> Response:
+    record = _file_or_404(file_id)
+    return _range_response(Path(record["path"]), request)
+
+
+@app.post("/api/agent/command")
+async def agent_command(payload: CommandRequest) -> dict:
+    media_record = files.get(payload.file_id) if payload.file_id else None
+    media_info = probe_media(Path(media_record["path"])) if media_record else {}
+    if media_record:
+        media_info = {**media_info, "kind": media_record["kind"]}
+    plan = build_plan(payload.message, has_media=bool(media_record), media_info=media_info)
+    response: dict = {"plan": plan, "reply": plan["reply"]}
+
+    if plan["intent"] == "direct_video":
+        job = jobs.submit(
+            "director",
+            "ویدیوساز خودکار",
+            jobs.run_directed_video(plan["director"]),
+            payload={"message": payload.message},
+        )
+        response["job"] = job
+    elif plan["intent"] == "create_motion":
+        job = jobs.submit(
+            "motion",
+            f"موشن: {plan['motion']['title']}",
+            jobs.run_motion(plan["motion"]),
+            payload={"message": payload.message},
+        )
+        response["job"] = job
+    elif plan["intent"] == "image_generate":
+        job = jobs.submit("image", "تولید تصویر", jobs.run_image_generation(plan["image"]), payload={"message": payload.message})
+        response["job"] = job
+    elif plan["intent"] == "logo_generate":
+        job = jobs.submit("image", "طراحی لوگو", jobs.run_logo_generation(plan["logo"]), payload={"message": payload.message})
+        response["job"] = job
+    elif plan["intent"] == "listen_audio":
+        if not media_record:
+            raise HTTPException(status_code=400, detail="برای گوش‌دادن، یک فایل صوتی یا ویدیویی انتخاب کن.")
+        job = jobs.submit("listen", "تحلیل صدا", jobs.run_audio_analysis(media_record["id"]), payload={"file_id": media_record["id"]})
+        response["job"] = job
+    elif plan["intent"] == "music_add":
+        if not media_record or media_record["kind"] != "video":
+            raise HTTPException(status_code=400, detail="برای افزودن موسیقی، یک ویدیو انتخاب کن.")
+        job = jobs.submit(
+            "media",
+            "افزودن موسیقی",
+            jobs.run_music_add(media_record["id"], plan["music"]["query"]),
+            payload={"message": payload.message, "file_id": media_record["id"]},
+        )
+        response["job"] = job
+    elif plan["intent"] == "music_search":
+        job = jobs.submit("search", "جست‌وجوی موسیقی", jobs.run_search(plan["music"]["query"], "music"), payload={"message": payload.message})
+        response["job"] = job
+    elif plan["intent"] == "music_generate":
+        job = jobs.submit(
+            "music",
+            "ساخت موسیقی",
+            jobs.run_music_generation(plan["music"]["mood"], plan["music"]["duration"]),
+            payload={"message": payload.message},
+        )
+        response["job"] = job
+    elif plan["intent"] == "web_search":
+        job = jobs.submit("search", "جست‌وجوی وب", jobs.run_search(plan["search"]["query"], "web"), payload={"message": payload.message})
+        response["job"] = job
+    elif plan["intent"] == "github_import":
+        url = _validate_github_url(plan["url"])
+        job = jobs.submit("github", "دریافت مخزن GitHub", jobs.run_github_import(url), payload={"url": url})
+        response["job"] = job
+    elif plan["intent"] == "edit_media":
+        if not media_record or media_record["kind"] not in {"video", "image"}:
+            raise HTTPException(status_code=400, detail="برای این عملیات یک فایل ویدیویی یا تصویری انتخاب کن.")
+        if payload.subtitle_file_id:
+            subtitle = _file_or_404(payload.subtitle_file_id)
+            if subtitle["kind"] != "subtitle":
+                raise HTTPException(status_code=400, detail="فایل زیرنویس باید SRT باشد.")
+            plan.setdefault("options", {})["burn_subtitle"] = True
+        elif (plan.get("options") or {}).get("burn_subtitle"):
+            raise HTTPException(
+                status_code=400,
+                detail="برای درج زیرنویس، یک فایل SRT آپلود کن یا متن را به شکل «زیرنویس: متن» بنویس.",
+            )
+        job = jobs.submit(
+            "media",
+            "ویرایش ویدیو",
+            jobs.run_media_plan(media_record["id"], plan, payload.subtitle_file_id),
+            payload={"message": payload.message, "file_id": media_record["id"]},
+        )
+        response["job"] = job
+    return response
+
+
+@app.post("/api/motion")
+async def motion(payload: MotionRequest) -> dict:
+    motion_options = payload.model_dump()
+    job = jobs.submit(
+        "motion",
+        f"موشن: {payload.title}",
+        jobs.run_motion(motion_options),
+        payload={"motion": motion_options},
+    )
+    return {"job": job, "reply": "درخواست موشن در صف رندر قرار گرفت."}
+
+
+@app.post("/api/director")
+async def director(payload: DirectorRequest) -> dict:
+    options = payload.model_dump()
+    job = jobs.submit(
+        "director",
+        "ویدیوساز خودکار",
+        jobs.run_directed_video(options),
+        payload={"director": options},
+    )
+    return {"job": job, "reply": "Director استوری‌بورد و رندر خودکار را شروع کرد."}
+
+
+@app.post("/api/search")
+async def search(payload: SearchRequest) -> dict:
+    job = jobs.submit(
+        "search",
+        "جست‌وجوی موسیقی" if payload.type == "music" else "جست‌وجوی وب",
+        jobs.run_search(payload.query, payload.type),
+        payload={"query": payload.query, "type": payload.type},
+    )
+    return {"job": job, "reply": "جست‌وجو در صف اجرا قرار گرفت."}
+
+
+@app.get("/api/search/status")
+async def search_status() -> dict:
+    return search_provider_status()
+
+
+@app.get("/api/music/catalog")
+async def music_catalog() -> dict:
+    catalog = jobs._music_catalog()  # noqa: SLF001 - same application service
+    records = {record["path"]: record for record in files.records("audio")}
+    items = []
+    for item in catalog:
+        record = records.get(item.get("path"))
+        public = {key: value for key, value in item.items() if key != "path"}
+        if record:
+            public["file_id"] = record["id"]
+            public["url"] = f"/api/files/{record['id']}"
+        items.append(public)
+    return {"tracks": items, "provider": search_provider_status()}
+
+
+@app.post("/api/music/add")
+async def music_add(payload: MusicAddRequest) -> dict:
+    source = _file_or_404(payload.file_id)
+    if source["kind"] != "video":
+        raise HTTPException(status_code=400, detail="فایل مقصد باید ویدیو باشد.")
+    job = jobs.submit(
+        "media",
+        "افزودن موسیقی",
+        jobs.run_music_add(payload.file_id, payload.query, payload.music_id),
+        payload=payload.model_dump(),
+    )
+    return {"job": job, "reply": "موسیقی انتخاب و میکس می‌شود."}
+
+
+@app.post("/api/music/import-url")
+async def music_import_url(payload: MusicUrlRequest) -> dict:
+    source = _file_or_404(payload.file_id)
+    if source["kind"] != "video":
+        raise HTTPException(status_code=400, detail="فایل مقصد باید ویدیو باشد.")
+    job = jobs.submit(
+        "media",
+        "افزودن موسیقی آنلاین",
+        jobs.run_music_import(payload.file_id, payload.url, payload.title),
+        payload=payload.model_dump(),
+    )
+    return {"job": job, "reply": "فایل صوتی مستقیم دریافت و با ویدیو میکس می‌شود."}
+
+
+@app.post("/api/music/generate")
+async def music_generate(payload: MusicGenerateRequest) -> dict:
+    job = jobs.submit(
+        "music",
+        "ساخت موسیقی",
+        jobs.run_music_generation(payload.mood, payload.duration),
+        payload=payload.model_dump(),
+    )
+    return {"job": job, "reply": "موسیقی اورجینال در صف ساخت قرار گرفت."}
+
+
+@app.post("/api/audio/analyze")
+async def audio_analyze(payload: AudioAnalyzeRequest) -> dict:
+    _file_or_404(payload.file_id)
+    job = jobs.submit("listen", "تحلیل صدا", jobs.run_audio_analysis(payload.file_id), payload=payload.model_dump())
+    return {"job": job, "reply": "در حال گوش‌دادن و تحلیل سیگنال صدا هستم."}
+
+
+@app.post("/api/image/generate")
+async def image_generate(payload: ImageRequest) -> dict:
+    options = payload.model_dump()
+    job = jobs.submit("image", "تولید تصویر", jobs.run_image_generation(options), payload=options)
+    return {"job": job, "reply": "دو واریانت تصویر در صف رندر قرار گرفت."}
+
+
+@app.post("/api/logo/generate")
+async def logo_generate(payload: LogoRequest) -> dict:
+    options = payload.model_dump()
+    job = jobs.submit("image", "طراحی لوگو", jobs.run_logo_generation(options), payload=options)
+    return {"job": job, "reply": "طراحی لوگو شروع شد."}
+
+
+@app.post("/api/demo")
+async def demo() -> dict:
+    motion_options = {
+        "title": "آرتا",
+        "subtitle": "ویدیوی آزمایشی برای تست دستورها و ابزارهای استودیو",
+        "aspect": "16:9",
+        "duration": 6.0,
+        "palette": "violet",
+        "sound": True,
+    }
+    job = jobs.submit("motion", "ساخت ویدیوی آزمایشی", jobs.run_motion(motion_options), payload={"demo": True})
+    return {"job": job, "reply": "ویدیوی آزمایشی در حال ساخت است."}
+
+
+@app.get("/api/jobs")
+async def list_jobs(limit: int = 30) -> dict:
+    return {"jobs": [jobs.public(job) for job in jobs.list(max(1, min(limit, 100)))]}
+
+
+@app.get("/api/jobs/{job_id}")
+async def get_job(job_id: str) -> dict:
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job پیدا نشد.")
+    return {"job": jobs.public(job)}
+
+
+@app.get("/api/jobs/{job_id}/plan")
+async def get_job_plan(job_id: str) -> FileResponse:
+    path = DATA_DIR / "outputs" / f"{job_id}-plan.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="فایل برنامه برای این Job وجود ندارد.")
+    return FileResponse(path, media_type="application/json", filename=f"arta-{job_id}-plan.json")
+
+
+@app.post("/api/github/import")
+async def github_import(payload: GithubRequest) -> dict:
+    url = _validate_github_url(payload.url)
+    job = jobs.submit("github", "دریافت مخزن GitHub", jobs.run_github_import(url), payload={"url": url})
+    return {"job": job, "reply": "مخزن در صف دریافت قرار گرفت؛ هیچ کدی اجرا نمی‌شود."}
+
+
+@app.get("/api/repos")
+async def list_repos() -> dict:
+    repos = []
+    for path in sorted(REPO_DIR.glob("repo-*"), key=lambda item: item.stat().st_mtime, reverse=True):
+        if path.is_dir():
+            file_count = sum(1 for item in path.rglob("*") if item.is_file() and ".git" not in item.parts)
+            repos.append({"name": path.name, "path": str(path), "file_count": file_count})
+    return {"repos": repos[:30]}
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(_: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=500, content={"detail": f"خطای داخلی: {str(exc)[:500]}"})

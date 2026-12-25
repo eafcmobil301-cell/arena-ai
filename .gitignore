@@ -29,3 +29,7 @@ tmp/
 !assets/fonts/*.ttf
 !assets/fonts/*.txt
 !assets/vangar_profile_logo.png
+
+# ARTA Studio runtime data and local test media
+arta_studio/data/
+arta_studio/.pytest_cache/

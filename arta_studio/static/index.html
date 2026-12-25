@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#090b12" />
+  <title>آرتا استودیو — Agent ویدیو و موشن</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><span>A</span></div>
+        <div>
+          <strong>آرتا</strong>
+          <small>ARTA STUDIO</small>
+        </div>
+      </div>
+      <div class="agent-state">
+        <span class="pulse-dot"></span>
+        <div><b>Agent آماده است</b><small id="engine-status">در حال اتصال…</small></div>
+      </div>
+      <nav class="nav" aria-label="بخش‌های استودیو">
+        <button class="nav-item active" data-view="studio">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M8 5v4"/></svg>
+          <span>استودیو</span>
+        </button>
+        <button class="nav-item" data-view="director">
+          <svg viewBox="0 0 24 24"><path d="m4 8 16-3-1 14-16 3zM4 8l15 2M8 6l2 4M13 5l2 4M8 14h5M8 17h8"/></svg>
+          <span>ویدیوساز خودکار</span>
+        </button>
+        <button class="nav-item" data-view="design">
+          <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8h.01"/></svg>
+          <span>تصویر و لوگو</span>
+        </button>
+        <button class="nav-item" data-view="search">
+          <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M7 10h7M10.5 7v7"/></svg>
+          <span>جست‌وجو و موسیقی</span>
+        </button>
+        <button class="nav-item" data-view="motion">
+          <svg viewBox="0 0 24 24"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2zM19 3v4M21 5h-4"/></svg>
+          <span>موشن‌گرافیک</span>
+        </button>
+        <button class="nav-item" data-view="tools">
+          <svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5-5L12 3.6 9.6 6 7.3 3.7a4 4 0 0 0 5 5L4 17l3 3 8.3-8.3a4 4 0 0 0 5-5L18 9l-2.4-2.4 2.3-2.3a4 4 0 0 0-3.2 2Z"/></svg>
+          <span>ابزارها</span>
+        </button>
+        <button class="nav-item" data-view="history">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5M12 7v5l3 2"/></svg>
+          <span>تاریخچه</span>
+        </button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="local-badge"><span>●</span> Local-first</div>
+        <p>فایل‌ها روی همین محیط پردازش می‌شوند.</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">CREATIVE AGENT</p>
+          <h1 id="view-title">استودیو</h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="button ghost" id="demo-button" type="button">
+            <span>✦</span> ساخت ویدیوی آزمایشی
+          </button>
+          <div class="server-pill" id="server-pill"><span></span> آنلاین</div>
+        </div>
+      </header>
+
+      <section class="view active" id="view-studio">
+        <div class="studio-grid">
+          <section class="panel chat-panel">
+            <div class="panel-head">
+              <div>
+                <h2>گفت‌وگو با آرتا</h2>
+                <p>دستور بده؛ برنامه و ابزارهای اجرا را می‌بینی.</p>
+              </div>
+              <span class="tag">فارسی · English</span>
+            </div>
+
+            <div class="messages" id="messages" aria-live="polite">
+              <div class="message agent">
+                <div class="avatar">A</div>
+                <div class="bubble">
+                  <b>سلام، من آرتا هستم.</b>
+                  <p>یک ویدیو آپلود کن یا اول «ساخت ویدیوی آزمایشی» را بزن. بعد بگو چه ویرایشی انجام دهم.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="upload-zone" id="upload-zone">
+              <input id="file-input" type="file" accept=".mp4,.mov,.mkv,.webm,.avi,.m4v,.mp3,.wav,.m4a,.aac,.ogg,.jpg,.jpeg,.png,.webp,.srt" hidden />
+              <div class="upload-icon">⇧</div>
+              <div><b>ویدیو، تصویر یا زیرنویس SRT را اینجا رها کن</b><small id="upload-hint">یا برای انتخاب فایل کلیک کن · حداکثر ۵۰۰ مگابایت</small></div>
+            </div>
+
+            <div class="attachment-row" id="attachment-row" hidden>
+              <div class="attachment">
+                <span class="file-icon">▶</span>
+                <div><b id="attachment-name"></b><small id="attachment-meta"></small></div>
+                <button id="remove-attachment" title="حذف انتخاب" type="button">×</button>
+              </div>
+              <div class="attachment subtitle-attachment" id="subtitle-attachment" hidden>
+                <span class="file-icon">CC</span>
+                <div><b id="subtitle-name"></b><small>زیرنویس برای درج روی ویدیو</small></div>
+                <button id="remove-subtitle" title="حذف زیرنویس" type="button">×</button>
+              </div>
+            </div>
+
+            <div class="quick-actions" aria-label="دستورهای سریع">
+              <button type="button" data-prompt="یه ویدیوی موشن گرافیک خفن بساز توش خودت و قابلیت‌هات رو معرفی کن">ویدیوی معرفی خودکار</button>
+              <button type="button" data-prompt="یک موسیقی پرانرژی متناسب با ویدیو بذار">افزودن موسیقی</button>
+              <button type="button" data-prompt="به این فایل گوش بده و صدا را تحلیل کن">گوش دادن به صدا</button>
+              <button type="button" data-prompt="یک لوگوی مینیمال برای برند «آرتا» با شعار خلاقیت، با یک دستور بساز">ساخت لوگو</button>
+              <button type="button" data-prompt="یک پوستر نئونی برای جشنواره موسیقی بساز">تولید تصویر</button>
+              <button type="button" data-prompt="این ویدیو را ۹:۱۶ کن و برای اینستاگرام آماده کن">۹:۱۶ اینستاگرام</button>
+              <button type="button" data-prompt="سکوت‌های ویدیو را حذف کن">حذف سکوت</button>
+              <button type="button" data-prompt="۵ ثانیه اول ویدیو را نگه دار">۵ ثانیهٔ اول</button>
+              <button type="button" data-prompt="سرعت ویدیو را ۱.۵ برابر کن">سرعت ۱.۵×</button>
+              <button type="button" data-prompt="از ثانیه ۲ تا ۸ را به GIF تبدیل کن">ساخت GIF</button>
+              <button type="button" data-prompt="یک کاور با عنوان: آرتا بساز">کاور</button>
+            </div>
+
+            <form class="composer" id="command-form">
+              <textarea id="command-input" rows="1" maxlength="4000" placeholder="مثلاً: از ثانیه ۲ تا ۸ را عمودی کن، سکوت‌ها را حذف کن و عنوان: سلام آرتا"></textarea>
+              <div class="composer-bottom">
+                <span class="hint">Enter برای ارسال · Shift+Enter برای خط جدید</span>
+                <div class="composer-buttons">
+                  <button class="icon-button mic-button" id="mic-button" type="button" title="گوش دادن و فرمان صوتی فارسی" aria-label="شروع گوش دادن">●</button>
+                  <button class="send-button" id="send-button" type="submit" aria-label="ارسال دستور">↑</button>
+                </div>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel preview-panel">
+            <div class="panel-head preview-head">
+              <div><h2>پیش‌نمایش</h2><p id="preview-caption">خروجی Agent اینجا نمایش داده می‌شود.</p></div>
+              <div class="preview-actions" id="preview-actions" hidden>
+                <a class="button small" id="download-button" href="#" download>دانلود</a>
+                <a class="button small ghost" id="plan-button" href="#" target="_blank" rel="noopener">JSON برنامه</a>
+              </div>
+            </div>
+            <div class="preview-stage" id="preview-stage">
+              <div class="empty-preview" id="empty-preview">
+                <div class="empty-orb"><span>▶</span></div>
+                <b>هنوز خروجی انتخاب نشده</b>
+                <p>ویدیو را آپلود کن و اولین دستور را بده.</p>
+              </div>
+              <video id="video-preview" controls playsinline preload="metadata" hidden></video>
+              <audio id="audio-preview" controls hidden></audio>
+              <img id="image-preview" alt="پیش‌نمایش خروجی" hidden />
+            </div>
+            <div class="job-card" id="job-card" hidden>
+              <div class="job-top"><div><b id="job-title">در حال اجرا</b><small id="job-message"></small></div><span id="job-percent">۰٪</span></div>
+              <div class="progress"><span id="job-progress"></span></div>
+              <details id="job-log-wrap"><summary>گزارش ابزارها</summary><ol id="job-log"></ol></details>
+            </div>
+            <div class="artifacts" id="artifacts"></div>
+            <div class="media-facts" id="media-facts"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" id="view-director">
+        <div class="director-layout">
+          <section class="panel director-panel">
+            <span class="tag">AUTONOMOUS DIRECTOR</span>
+            <h2>از یک جمله، یک ویدیوی کامل بساز.</h2>
+            <p class="section-lead">فقط ایده را بگو. آرتا خودش استوری‌بورد، صحنه‌ها، حرکت، ترانزیشن، موسیقی و کاور را می‌سازد.</p>
+            <form id="director-form" class="director-form">
+              <label>ایده یا دستور کلی
+                <textarea id="director-prompt" rows="5" maxlength="2000" required>یه ویدیوی موشن گرافیک خفن بساز توش خودت و قابلیت‌هات رو معرفی کن</textarea>
+              </label>
+              <div class="form-row">
+                <label>نسبت تصویر
+                  <select id="director-aspect">
+                    <option value="16:9">افقی · 16:9</option>
+                    <option value="9:16">عمودی · 9:16</option>
+                    <option value="1:1">مربع · 1:1</option>
+                    <option value="4:5">پست · 4:5</option>
+                  </select>
+                </label>
+                <label>مدت
+                  <select id="director-duration">
+                    <option value="">خودکار</option>
+                    <option value="15">حدود ۱۵ ثانیه</option>
+                    <option value="25">حدود ۲۵ ثانیه</option>
+                    <option value="35">حدود ۳۵ ثانیه</option>
+                  </select>
+                </label>
+              </div>
+              <label class="switch-row"><span>موسیقی اورجینال<small>ریتم و هارمونی بدون نمونهٔ کپی‌شده</small></span><input id="director-sound" type="checkbox" checked /><i aria-hidden="true"></i></label>
+              <button class="button primary full" type="submit">ساخت خودکار ویدیو <span>←</span></button>
+            </form>
+            <div class="sample-prompts">
+              <button type="button" data-director-prompt="یه ویدیوی عمودی ۲۰ ثانیه‌ای برای معرفی قابلیت‌های آرتا بساز؛energetic و مدرن">معرفی قابلیت‌های آرتا</button>
+              <button type="button" data-director-prompt="یک تیزر سینمایی ۲۵ ثانیه‌ای برای یک استودیوی خلاقیت دیجیتال بساز">تیزر استودیوی خلاقیت</button>
+              <button type="button" data-director-prompt="یک ویدیوی مربعی ۱۵ ثانیه‌ای مینیمال برای افتتاحیهٔ یک کافه بساز">افتتاحیهٔ کافه</button>
+            </div>
+          </section>
+          <section class="panel director-pipeline">
+            <div class="director-screen">
+              <span>DIRECTOR'S ROOM</span>
+              <div class="director-orb">✦</div>
+              <b>تو کارگردان را brief می‌کنی؛<br>آرتا بقیه را می‌سازد.</b>
+            </div>
+            <div class="pipeline-list">
+              <div><span>01</span><p><b>Storyboard</b><small>تقسیم ایده به قلاب، فصل‌ها و پایان‌بندی</small></p></div>
+              <div><span>02</span><p><b>Motion</b><small>تایپوگرافی، کارت، آیکون، ترمینال و ترانزیشن</small></p></div>
+              <div><span>03</span><p><b>Sound</b><small>موسیقی اورجینال متناسب با حال‌وهوا</small></p></div>
+              <div><span>04</span><p><b>Render</b><small>MP4 واقعی، کاور و استوری‌بورد JSON</small></p></div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" id="view-design">
+        <div class="design-grid">
+          <section class="panel design-panel">
+            <div class="panel-head"><div><h2>تولید تصویر</h2><p>پوستر، کاور و ترکیب‌بندی گرافیکی آفلاین</p></div><span class="tag">2 VARIANTS</span></div>
+            <form id="image-form" class="motion-form">
+              <label>ایدهٔ تصویر<textarea id="image-prompt" rows="4" required placeholder="مثلاً: پوستر نئونی برای جشنوارهٔ موسیقی الکترونیک">پوستر نئونی برای جشنوارهٔ موسیقی الکترونیک</textarea></label>
+              <div class="form-row">
+                <label>نسبت تصویر
+                  <select id="image-aspect"><option value="16:9">افقی</option><option value="9:16">عمودی</option><option value="1:1">مربع</option><option value="4:5">پست</option></select>
+                </label>
+                <label>سبک
+                  <select id="image-style"><option value="neon">نئون</option><option value="geometric">هندسی</option><option value="minimal">مینیمال</option></select>
+                </label>
+              </div>
+              <label>پالت
+                <select id="image-palette"><option value="violet">بنفش</option><option value="ocean">اقیانوس</option><option value="sunset">غروب</option><option value="gold">طلایی</option></select>
+              </label>
+              <button class="button primary full" type="submit">تولید دو تصویر <span>←</span></button>
+            </form>
+          </section>
+          <section class="panel design-panel">
+            <div class="panel-head"><div><h2>طراحی لوگو</h2><p>نشان، قفل‌بندی افقی، SVG و PNG شفاف</p></div><span class="tag">SVG + PNG</span></div>
+            <form id="logo-form" class="motion-form">
+              <div class="form-row">
+                <label>نام برند<input id="logo-name" type="text" value="آرتا" maxlength="60" required /></label>
+                <label>نشان
+                  <select id="logo-symbol"><option value="spark">ستاره</option><option value="play">پلی</option><option value="code">کد</option><option value="wave">موج</option><option value="hex">شش‌ضلعی</option></select>
+                </label>
+              </div>
+              <label>شعار<input id="logo-slogan" type="text" value="خلاقیت، با یک دستور." maxlength="90" /></label>
+              <label>پالت
+                <select id="logo-palette"><option value="violet">بنفش</option><option value="ocean">اقیانوس</option><option value="sunset">غروب</option><option value="gold">طلایی</option></select>
+              </label>
+              <div class="logo-preview-mini"><span>✦</span><div><b id="logo-live-name">آرتا</b><small id="logo-live-slogan">خلاقیت، با یک دستور.</small></div></div>
+              <button class="button primary full" type="submit">طراحی لوگو <span>←</span></button>
+            </form>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" id="view-search">
+        <div class="search-layout">
+          <section class="panel search-panel">
+            <div class="panel-head"><div><h2>جست‌وجو و موسیقی</h2><p id="search-provider-note">در حال بررسی منابع…</p></div><span class="tag" id="search-provider">LOCAL</span></div>
+            <form id="search-form" class="search-form">
+              <input id="search-query" type="search" placeholder="مثلاً: موسیقی حماسی یا ابزار ادیت ویدیو در GitHub" required />
+              <select id="search-type"><option value="web">وب / GitHub</option><option value="music">موسیقی</option></select>
+              <button class="button primary" type="submit">جست‌وجو</button>
+            </form>
+            <div class="search-results" id="search-results"><div class="empty-jobs">نتیجه‌ها اینجا نمایش داده می‌شوند.</div></div>
+          </section>
+          <section class="panel music-library">
+            <div class="panel-head"><div><h2>کتابخانهٔ اورجینال</h2><p>چهار موسیقی ساخته‌شده با سینت‌سایزر داخلی</p></div><button class="button small ghost" id="refresh-music" type="button">به‌روزرسانی</button></div>
+            <div class="music-list" id="music-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" id="view-motion">
+        <div class="motion-layout">
+          <section class="panel motion-form-panel">
+            <div class="panel-head"><div><h2>موشن‌ساز آرتا</h2><p>یک تایپوگرافی متحرک واقعی با موسیقی رندر کن.</p></div><span class="tag">MP4 · 24fps</span></div>
+            <form id="motion-form" class="motion-form">
+              <label>عنوان<input id="motion-title" name="title" value="آرتا" maxlength="160" required /></label>
+              <label>زیرعنوان<textarea id="motion-subtitle" name="subtitle" rows="3" maxlength="300" placeholder="یک جملهٔ کوتاه برای زیر عنوان">خلاقیت، با یک دستور.</textarea></label>
+              <div class="form-row">
+                <label>نسبت تصویر
+                  <select id="motion-aspect" name="aspect">
+                    <option value="16:9">افقی · 16:9</option>
+                    <option value="9:16">عمودی · 9:16</option>
+                    <option value="1:1">مربع · 1:1</option>
+                    <option value="4:5">پست · 4:5</option>
+                  </select>
+                </label>
+                <label>مدت: <output id="duration-output">۴ ثانیه</output>
+                  <input id="motion-duration" name="duration" type="range" min="2" max="12" step="1" value="4" />
+                </label>
+              </div>
+              <fieldset><legend>پالت رنگی</legend>
+                <div class="palette-options">
+                  <label class="palette violet"><input type="radio" name="palette" value="violet" checked /><span></span>بنفش</label>
+                  <label class="palette ocean"><input type="radio" name="palette" value="ocean" /><span></span>اقیانوس</label>
+                  <label class="palette sunset"><input type="radio" name="palette" value="sunset" /><span></span>غروب</label>
+                  <label class="palette gold"><input type="radio" name="palette" value="gold" /><span></span>طلایی</label>
+                </div>
+              </fieldset>
+              <label class="switch-row"><span>موسیقی متنی داخلی<small>بدون نمونهٔ دارای حق‌نشر</small></span><input id="motion-sound" name="sound" type="checkbox" checked /><i aria-hidden="true"></i></label>
+              <button class="button primary full" type="submit">رندر موشن <span>←</span></button>
+            </form>
+          </section>
+          <section class="panel motion-info">
+            <div class="motion-poster"><div class="poster-grid"></div><span>ARTA</span><b>حرکت، از یک جمله.</b><small>TYPOGRAPHY · PARTICLES · SOUND</small></div>
+            <div class="feature-list">
+              <div><span>۰۱</span><p><b>فارسیِ خوانا</b><small>چیدمان و شکل‌دهی متن با فونت وزیرمتن</small></p></div>
+              <div><span>۰۲</span><p><b>رندر واقعی</b><small>فریم‌ها با Pillow ساخته و با FFmpeg رمزگذاری می‌شوند</small></p></div>
+              <div><span>۰۳</span><p><b>بدون سرویس پولی</b><small>روی همین محیط اجرا می‌شود و MP4 تحویل می‌دهد</small></p></div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" id="view-tools">
+        <div class="tools-hero panel">
+          <div><span class="tag">TOOL REGISTRY</span><h2>ابزارهای متصل به Agent</h2><p>مدل ابزار را انتخاب می‌کند؛ Worker آن را اجرا می‌کند و نتیجه را برمی‌گرداند.</p></div>
+          <div class="security-badge">🛡 اجرای خودکار کد GitHub غیرفعال است</div>
+        </div>
+        <div class="tools-grid" id="tools-grid"></div>
+        <section class="panel github-panel">
+          <div><span class="tag">CODE WORKSPACE</span><h2>افزودن مخزن GitHub</h2><p>فقط دریافت و بررسی ساختار؛ بدون نصب یا اجرای خودکار.</p></div>
+          <form id="github-form"><input id="github-url" type="url" dir="ltr" placeholder="https://github.com/owner/repository" required /><button class="button primary" type="submit">دریافت مخزن</button></form>
+          <div id="repo-result" class="repo-result" hidden></div>
+        </section>
+      </section>
+
+      <section class="view" id="view-history">
+        <section class="panel">
+          <div class="panel-head"><div><h2>تاریخچهٔ اجراها</h2><p>وضعیت Jobها و خروجی‌های اخیر</p></div><button class="button small ghost" id="refresh-jobs" type="button">به‌روزرسانی</button></div>
+          <div class="jobs-list" id="jobs-list"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
