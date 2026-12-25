@@ -133,7 +133,7 @@ jobs:
                 --data-urlencode "cpanel_jsonapi_func=remove_line" \
                 --data-urlencode "linekey=${cleanup_key}" >/dev/null 2>&1 || true
             fi
-            if [ -n "$cleanup_line" ]; then
+            elif [ -n "$cleanup_line" ]; then
               curl -sS -o "/tmp/arta_cleanup_line_${cleanup_line}.json" --connect-timeout 15 --max-time 45 \
                 -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
                 --get "https://${HOST}:2083/json-api/cpanel" \
@@ -183,11 +183,13 @@ jobs:
               'command -v pip3',
               'uname -a'
           );
+          file_put_contents($dir . '/started.txt', 'started ' . date('c'));
           $out = "PHP_SAPI=" . PHP_SAPI . "\n";
           $out .= "DISABLE_FUNCTIONS=" . ini_get('disable_functions') . "\n";
           $out .= "OPEN_BASEDIR=" . ini_get('open_basedir') . "\n";
           $out .= "PATH_ENV=" . getenv('PATH') . "\n";
           $out .= "CWD=" . getcwd() . "\n";
+          file_put_contents($dir . '/report.txt', $out);
           foreach (array('exec','shell_exec','system','passthru','proc_open','popen','pcntl_exec','curl_exec','fsockopen','stream_socket_client') as $fn) {
               $out .= "FUNCTION_" . $fn . "=" . (function_exists($fn) ? 'yes' : 'no') . "\n";
           }
@@ -204,6 +206,7 @@ jobs:
           }
           foreach ($commands as $command) {
               $out .= "\n$ " . $command . "\n";
+              file_put_contents($dir . '/report.txt', $out);
               $result = null;
               $backtick = @`echo BACKTICK_OK`;
               if ($backtick) {
@@ -252,13 +255,46 @@ jobs:
               }
               $out .= $result === null ? "NO_EXEC_FUNCTION\n" : $result;
           }
+          $out .= "\nPROBE_COMPLETE\n";
           file_put_contents($dir . '/report.txt', $out);
           echo $out;
           ?>"""
           script = script.replace('__PROBE_DIR__', os.environ['PROBE_DIR'])
           Path('/tmp/arta_probe_script.php').write_text(script)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          launcher = """          <?php
+          $dir = __DIR__;
+          error_reporting(E_ALL);
+          ini_set('display_errors', '1');
+          ini_set('log_errors', '1');
+          ini_set('error_log', $dir . '/php-error.log');
+          register_shutdown_function(function () use ($dir) {
+              $error = error_get_last();
+              if ($error) {
+                  file_put_contents($dir . '/shutdown-error.txt', print_r($error, true));
+              }
+          });
+          try {
+              include $dir . '/probe.php';
+          } catch (Throwable $error) {
+              file_put_contents($dir . '/shutdown-error.txt', (string) $error);
+          }
+          ?>
+          """
+          Path('/tmp/arta_probe_launcher.php').write_text(launcher)
+          PY
           probe_script_content=$(cat /tmp/arta_probe_script.php)
+          launcher_content=$(sed 's/^          //' /tmp/arta_probe_launcher.php)
+          launcher_code=$(curl -sS -o /tmp/arta_probe_save_launcher.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --data-urlencode "dir=${PROBE_DIR}" \
+            --data-urlencode "file=run.php" \
+            --data-urlencode "content=${launcher_content}" \
+            "${base}/Fileman/save_file_content" 2>/tmp/arta_probe_save_launcher_error || true)
+          echo "Fileman/save_file_content launcher HTTP $launcher_code"
           save_script_code=$(curl -sS -o /tmp/arta_probe_save_script.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
             -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
@@ -268,7 +304,7 @@ jobs:
             "${base}/Fileman/save_file_content" 2>/tmp/arta_probe_save_script_error || true)
           echo "Fileman/save_file_content HTTP $save_script_code"
 
-          cron_probe_command="/usr/bin/php ${PROBE_DIR}/probe.php"
+          cron_probe_command="/usr/bin/php ${PROBE_DIR}/run.php"
           cron_add_code=$(curl -sS -o /tmp/arta_cron_add.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
             -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
@@ -298,8 +334,8 @@ jobs:
           )
           rm -f /tmp/arta_cron_probe_content.json
           if [ "$cron_added" = "yes" ]; then
-            for attempt in $(seq 1 15); do
-              sleep 5
+            for attempt in $(seq 1 18); do
+              sleep 10
               probe_code=$(curl -sS -o /tmp/arta_cron_probe_content.json -w '%{http_code}' \
                 --connect-timeout 15 --max-time 45 \
                 -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
@@ -307,7 +343,7 @@ jobs:
                 --data-urlencode "dir=${PROBE_DIR}" \
                 --data-urlencode "file=report.txt" 2>/tmp/arta_cron_probe_content_error || true)
               if [ "$probe_code" = "200" ]; then
-                if python3 -c "import json; d=json.load(open('/tmp/arta_cron_probe_content.json')); raise SystemExit(0 if d.get('status')==1 and (d.get('data') or {}).get('content') else 1)"; then
+                if python3 -c "import json; d=json.load(open('/tmp/arta_cron_probe_content.json')); raise SystemExit(0 if d.get('status')==1 and 'PROBE_COMPLETE' in str((d.get('data') or {}).get('content') or '') else 1)"; then
                   break
                 fi
               fi
@@ -539,6 +575,7 @@ jobs:
               'probe_directory': os.environ.get('PROBE_DIR_NAME'),
               'mkdir_response': load('arta_probe_mkdir'),
               'save_script_response': load('arta_probe_save_script'),
+              'save_launcher_response': load('arta_probe_save_launcher'),
               'status': cron_probe.get('status'),
               'errors': cron_probe.get('errors') or [],
               'content': cron_probe_data.get('content') if isinstance(cron_probe_data, dict) else None,
