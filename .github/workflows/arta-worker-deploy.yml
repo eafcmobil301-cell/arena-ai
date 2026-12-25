@@ -161,6 +161,38 @@ jobs:
           done < <(find /tmp/simorgh-worker-upload -maxdepth 1 -type f | sort)
           test "$failed" = "0"
 
+          # Bootstrap a real no-key LLM so the Worker is useful immediately.
+          # An admin-configured paid provider is never overwritten.
+          brain_code=$(curl -sS -o /tmp/worker_brain_existing.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/get_file_content" \
+            --data-urlencode "dir=${DATA_DIR}" \
+            --data-urlencode "file=worker-brain.json")
+          if [ "$brain_code" != "200" ]; then
+            brain_config=$(python3 - <<'PY'
+          import json
+          print(json.dumps({
+              'provider': 'pollinations',
+              'base_url': 'https://text.pollinations.ai/openai',
+              'api_key': 'public',
+              'model': 'openai',
+              'model_pro': 'openai',
+              'model_pro_max': 'openai',
+              'allow_without_key': False,
+          }, ensure_ascii=False))
+          PY
+          )
+            curl -sS -o /tmp/worker_brain_save.json --connect-timeout 15 --max-time 60 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --data-urlencode "dir=${DATA_DIR}" \
+              --data-urlencode "file=worker-brain.json" \
+              --data-urlencode "content=${brain_config}" \
+              "${api}/execute/Fileman/save_file_content"
+            cat /tmp/worker_brain_save.json
+            echo
+          fi
+
           cron_command="/usr/bin/php ${WORKER_DIR}/worker-cron.php"
           curl -sS -o /tmp/worker_cron_before.json --connect-timeout 15 --max-time 45 \
             -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
