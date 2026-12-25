@@ -93,6 +93,59 @@ jobs:
             --data-urlencode "cpanel_jsonapi_func=listcron" 2>/tmp/arta_api2_cron_error || true)
           echo "API2 Cron listcron HTTP $api2_cron_code"
 
+          fetch_cron_code=$(curl -sS -o /tmp/arta_cron_fetch_before.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron" 2>/tmp/arta_cron_fetch_before_error || true)
+          echo "API2 Cron fetchcron-before HTTP $fetch_cron_code"
+          cleanup_targets=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              d=json.loads(Path('/tmp/arta_cron_fetch_before.json').read_text())
+              rows=(d.get('cpanelresult') or {}).get('data') or []
+              for row in rows:
+                  if not isinstance(row, dict):
+                      continue
+                  command=str(row.get('command') or row.get('command_htmlsafe') or '')
+                  if 'arta-deploy-probe-' in command and '/probe.php' in command:
+                      line=row.get('line') or row.get('count') or row.get('commandnumber') or ''
+                      key=row.get('linekey') or ''
+                      if line or key:
+                          print(str(line) + '|' + str(key))
+          except Exception:
+              pass
+          PY
+          )
+          while IFS='|' read -r cleanup_line cleanup_key; do
+            [ -n "$cleanup_line$cleanup_key" ] || continue
+            if [ -n "$cleanup_key" ]; then
+              curl -sS -o "/tmp/arta_cleanup_${cleanup_key}.json" --connect-timeout 15 --max-time 45 \
+                -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+                --get "https://${HOST}:2083/json-api/cpanel" \
+                --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+                --data-urlencode "cpanel_jsonapi_apiversion=2" \
+                --data-urlencode "cpanel_jsonapi_module=Cron" \
+                --data-urlencode "cpanel_jsonapi_func=remove_line" \
+                --data-urlencode "linekey=${cleanup_key}" >/dev/null 2>&1 || true
+            fi
+            if [ -n "$cleanup_line" ]; then
+              curl -sS -o "/tmp/arta_cleanup_line_${cleanup_line}.json" --connect-timeout 15 --max-time 45 \
+                -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+                --get "https://${HOST}:2083/json-api/cpanel" \
+                --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+                --data-urlencode "cpanel_jsonapi_apiversion=2" \
+                --data-urlencode "cpanel_jsonapi_module=Cron" \
+                --data-urlencode "cpanel_jsonapi_func=remove_line" \
+                --data-urlencode "line=${cleanup_line}" >/dev/null 2>&1 || true
+            fi
+            echo "Cleanup attempted for temporary cron line=$cleanup_line linekey=$cleanup_key"
+          done <<< "$cleanup_targets"
+
           mkdir_code=$(curl -sS -o /tmp/arta_probe_mkdir.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
             -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
@@ -130,11 +183,33 @@ jobs:
               'command -v pip3',
               'uname -a'
           );
-          $out = '';
+          $out = "PHP_SAPI=" . PHP_SAPI . "\n";
+          $out .= "DISABLE_FUNCTIONS=" . ini_get('disable_functions') . "\n";
+          $out .= "OPEN_BASEDIR=" . ini_get('open_basedir') . "\n";
+          $out .= "PATH_ENV=" . getenv('PATH') . "\n";
+          $out .= "CWD=" . getcwd() . "\n";
+          foreach (array('exec','shell_exec','system','passthru','proc_open','popen','pcntl_exec','curl_exec','fsockopen','stream_socket_client') as $fn) {
+              $out .= "FUNCTION_" . $fn . "=" . (function_exists($fn) ? 'yes' : 'no') . "\n";
+          }
+          $patterns = array(
+              '/usr/bin/python*', '/usr/local/bin/python*', '/opt/alt/python*/bin/python*',
+              '/opt/cpanel/ea-python*/bin/python*', '/opt/cloudlinux/alt-python*/bin/python*',
+              '/usr/bin/node*', '/usr/local/bin/node*', '/opt/alt/node*/bin/node',
+              '/usr/bin/ffmpeg*', '/usr/local/bin/ffmpeg*', '/usr/bin/php*',
+              '/usr/local/bin/php*', '/opt/cpanel/ea-php*/bin/php*'
+          );
+          foreach ($patterns as $pattern) {
+              $matches = glob($pattern);
+              $out .= "GLOB " . $pattern . "=" . json_encode($matches) . "\n";
+          }
           foreach ($commands as $command) {
               $out .= "\n$ " . $command . "\n";
               $result = null;
-              if (function_exists('shell_exec')) {
+              $backtick = @`echo BACKTICK_OK`;
+              if ($backtick) {
+                  $result = $backtick;
+              }
+              if ($result === null && function_exists('shell_exec')) {
                   $result = @shell_exec($command . ' 2>&1');
               }
               if ($result === null && function_exists('exec')) {
@@ -147,6 +222,33 @@ jobs:
                   ob_start();
                   @system($command . ' 2>&1', $code);
                   $result = ob_get_clean() . "\nexit=" . $code . "\n";
+              }
+              if ($result === null && function_exists('passthru')) {
+                  ob_start();
+                  @passthru($command . ' 2>&1', $code);
+                  $result = ob_get_clean() . "\nexit=" . $code . "\n";
+              }
+              if ($result === null && function_exists('proc_open')) {
+                  $desc = array(1 => array('pipe', 'w'), 2 => array('pipe', 'w'));
+                  $pipes = array();
+                  $proc = @proc_open($command, $desc, $pipes);
+                  if (is_resource($proc)) {
+                      $result = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+                      fclose($pipes[1]);
+                      fclose($pipes[2]);
+                      $result .= "\nexit=" . proc_close($proc) . "\n";
+                  } else {
+                      $result = "PROC_OPEN_FAILED\n";
+                  }
+              }
+              if ($result === null && function_exists('popen')) {
+                  $pipe = @popen($command . ' 2>&1', 'r');
+                  if ($pipe) {
+                      $result = stream_get_contents($pipe);
+                      $result .= "\nexit=" . pclose($pipe) . "\n";
+                  } else {
+                      $result = "POPEN_FAILED\n";
+                  }
               }
               $out .= $result === null ? "NO_EXEC_FUNCTION\n" : $result;
           }
@@ -212,31 +314,50 @@ jobs:
             done
           fi
 
-          cron_list_after_code=$(curl -sS -o /tmp/arta_cron_list_after.json -w '%{http_code}' \
+          cron_fetch_after_code=$(curl -sS -o /tmp/arta_cron_fetch_after.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
             -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
             --get "https://${HOST}:2083/json-api/cpanel" \
             --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
             --data-urlencode "cpanel_jsonapi_apiversion=2" \
             --data-urlencode "cpanel_jsonapi_module=Cron" \
-            --data-urlencode "cpanel_jsonapi_func=listcron" 2>/tmp/arta_cron_list_after_error || true)
-          echo "API2 Cron list-after HTTP $cron_list_after_code"
-          cron_remove_line=$(python3 - <<'PY'
+            --data-urlencode "cpanel_jsonapi_func=fetchcron" 2>/tmp/arta_cron_fetch_after_error || true)
+          echo "API2 Cron fetchcron-after HTTP $cron_fetch_after_code"
+          cron_remove_target=$(python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
           try:
-              d=json.loads(Path('/tmp/arta_cron_list_after.json').read_text())
+              d=json.loads(Path('/tmp/arta_cron_fetch_after.json').read_text())
               rows=(d.get('cpanelresult') or {}).get('data') or []
+              wanted=os.environ.get('PROBE_DIR_NAME', '') + '/probe.php'
               for row in rows:
-                  if os.environ.get('PROBE_DIR_NAME', '') + '/probe.php' in str(row.get('command') or ''):
-                      print(row.get('count') or '')
+                  if not isinstance(row, dict):
+                      continue
+                  command=str(row.get('command') or row.get('command_htmlsafe') or '')
+                  if wanted in command:
+                      line=row.get('line') or row.get('count') or row.get('commandnumber') or ''
+                      key=row.get('linekey') or ''
+                      print(str(line) + '|' + str(key))
                       break
           except Exception:
               pass
           PY
           )
+          cron_remove_line=${cron_remove_target%%|*}
+          cron_remove_key=${cron_remove_target#*|}
           cron_remove_code=skipped
-          if [ -n "$cron_remove_line" ]; then
+          if [ -n "$cron_remove_key" ]; then
+            cron_remove_code=$(curl -sS -o /tmp/arta_cron_remove.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "https://${HOST}:2083/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Cron" \
+              --data-urlencode "cpanel_jsonapi_func=remove_line" \
+              --data-urlencode "linekey=${cron_remove_key}" 2>/tmp/arta_cron_remove_error || true)
+          elif [ -n "$cron_remove_line" ]; then
             cron_remove_code=$(curl -sS -o /tmp/arta_cron_remove.json -w '%{http_code}' \
               --connect-timeout 15 --max-time 45 \
               -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
@@ -247,7 +368,7 @@ jobs:
               --data-urlencode "cpanel_jsonapi_func=remove_line" \
               --data-urlencode "line=${cron_remove_line}" 2>/tmp/arta_cron_remove_error || true)
           fi
-          echo "API2 Cron remove_line HTTP $cron_remove_code line=$cron_remove_line"
+          echo "API2 Cron remove_line HTTP $cron_remove_code line=$cron_remove_line linekey=$cron_remove_key"
           echo "before-python" >> /tmp/arta_shell_markers.txt
 
           AUTH_CODE="$auth_code" python3 - 2>/tmp/arta_python_error.txt <<'PY'
@@ -423,6 +544,8 @@ jobs:
               'content': cron_probe_data.get('content') if isinstance(cron_probe_data, dict) else None,
               'add_response': load('arta_cron_add'),
               'remove_response': load('arta_cron_remove'),
+              'fetch_before': load('arta_cron_fetch_before'),
+              'fetch_after': load('arta_cron_fetch_after'),
           }
 
           summary = '```json\n' + json.dumps(report, ensure_ascii=False, indent=2)[:60000] + '\n```'
