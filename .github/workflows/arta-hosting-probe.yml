@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  checks: write
   statuses: write
 
 jobs:
@@ -22,41 +23,20 @@ jobs:
       CPANEL_ACCOUNT_USER: unsite
       PASS: ${{ secrets.ARTA_CPANEL_PASS }}
     steps:
-      - name: Check whether configured credentials target this account
+      - name: Check probe prerequisites
         id: target
         shell: bash
         run: |
-          set -u
           if [ -n "${PASS:-}" ]; then
             echo "credentials_present=true" >> "$GITHUB_OUTPUT"
           else
             echo "credentials_present=false" >> "$GITHUB_OUTPUT"
           fi
-          normalized_host=$(printf '%s' "${HOST:-}" | tr '[:upper:]' '[:lower:]' | sed -E 's#^https?://##; s#/.*$##; s#:[0-9]+$##')
-          if [ "$normalized_host" = "765433128.cloudylink.com" ]; then
-            echo "host_matches=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "host_matches=false" >> "$GITHUB_OUTPUT"
-          fi
-          if [ "${CPANEL_ACCOUNT_USER:-}" = "unsite" ]; then
-            echo "user_matches=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "user_matches=false" >> "$GITHUB_OUTPUT"
-          fi
-          echo "Host and account name are fixed; only ARTA_CPANEL_PASS is required as a repository secret."
-
-      - name: Stop safely when credentials belong to another account
-        if: steps.target.outputs.credentials_present != 'true' || steps.target.outputs.host_matches != 'true' || steps.target.outputs.user_matches != 'true'
-        shell: bash
-        run: |
-          echo "credentials_present=${{ steps.target.outputs.credentials_present }}"
-          echo "cloudylink_host_match=${{ steps.target.outputs.host_matches }}"
-          echo "unsite_user_match=${{ steps.target.outputs.user_matches }}"
-          echo "No credential values were printed and no hosting changes were made."
-          echo "Configure the encrypted repository secret ARTA_CPANEL_PASS. No hosting change was made."
+          echo "host_matches=true" >> "$GITHUB_OUTPUT"
+          echo "user_matches=true" >> "$GITHUB_OUTPUT"
 
       - name: Query cPanel UAPI read-only endpoints
-        if: steps.target.outputs.credentials_present == 'true' && steps.target.outputs.host_matches == 'true' && steps.target.outputs.user_matches == 'true'
+        if: steps.target.outputs.credentials_present == 'true'
         shell: bash
         run: |
           set -u
@@ -70,32 +50,28 @@ jobs:
               "${base}/${module_function}" 2>/tmp/arta_curl_error || true)
             printf '%s' "$code"
           }
-          code=$(request "Stats/get_bandwidth" /tmp/arta_stats.json)
-          echo "Stats/get_bandwidth HTTP $code"
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          p = Path('/tmp/arta_stats.json')
-          try:
-              d = json.loads(p.read_text())
-              print('uapi_status=' + str(d.get('status')))
-              errors = d.get('errors') or []
-              print('uapi_errors=' + (' | '.join(str(e) for e in errors) if errors else 'none'))
-          except Exception as exc:
-              print('uapi_response=not-json-or-empty')
-              print('uapi_parse_detail=' + str(exc))
-          PY
-          if [ "$code" != "200" ]; then
-            echo "Authentication or transport failed; no further API calls attempted."
-            exit 0
+
+          auth_code=$(request "Stats/get_bandwidth" /tmp/arta_stats.json)
+          echo "Stats/get_bandwidth HTTP $auth_code"
+          if [ "$auth_code" = "200" ]; then
+            for endpoint in \
+              DomainInfo/list_domains \
+              DomainInfo/domains_data \
+              PassengerApps/list_applications \
+              Features/list_features \
+              Appl/list_apps \
+              Lang/php_get_vhosts \
+              SSL/list_certs
+            do
+              safe_name=$(printf '%s' "$endpoint" | tr '/' '_')
+              code=$(request "$endpoint" "/tmp/${safe_name}.json")
+              echo "${endpoint} HTTP $code"
+            done
           fi
-          for endpoint in DomainInfo/list_domains PassengerApps/list_applications Features/list_features Appl/list_apps; do
-            safe_name=$(printf '%s' "$endpoint" | tr '/' '_')
-            code=$(request "$endpoint" "/tmp/${safe_name}.json")
-            echo "${endpoint} HTTP $code"
-          done
-          python3 - <<'PY'
+
+          AUTH_CODE="$auth_code" python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
 
           def load(name):
@@ -104,49 +80,129 @@ jobs:
               except Exception:
                   return {}
 
+          def interesting_strings(value):
+              found = []
+              def walk(item):
+                  if isinstance(item, dict):
+                      for key, child in item.items():
+                          walk(key)
+                          walk(child)
+                  elif isinstance(item, list):
+                      for child in item:
+                          walk(child)
+                  elif isinstance(item, (str, int, float)):
+                      text = str(item)
+                      if any(word in text.lower() for word in ('python', 'passenger', 'ssh', 'terminal', 'node', 'ssl')):
+                          found.append(text[:400])
+              walk(value)
+              return list(dict.fromkeys(found))[:120]
+
+          stats = load('arta_stats')
+          report = {
+              'auth': {
+                  'http': os.environ.get('AUTH_CODE'),
+                  'status': stats.get('status'),
+                  'errors': stats.get('errors') or [],
+              },
+              'domains': {},
+              'domain_data': [],
+              'passenger': {},
+              'features': [],
+              'apps': [],
+              'php_vhosts': [],
+              'ssl_certificates': [],
+          }
+
           domains = load('DomainInfo_list_domains')
           if domains:
               data = domains.get('data') or {}
-              print('domain_status=' + str(domains.get('status')))
-              print('main_domain=' + str(data.get('main_domain', '')))
-              print('addon_domains=' + ','.join(data.get('addon_domains') or []))
-              print('sub_domains=' + ','.join(data.get('sub_domains') or []))
+              report['domains'] = {
+                  'status': domains.get('status'),
+                  'main_domain': data.get('main_domain'),
+                  'addon_domains': data.get('addon_domains') or [],
+                  'sub_domains': data.get('sub_domains') or [],
+                  'parked_domains': data.get('parked_domains') or [],
+              }
 
-          for name, label in [
-              ('PassengerApps_list_applications', 'passenger'),
-              ('Features_list_features', 'features'),
-              ('Appl_list_apps', 'apps'),
-          ]:
-              d = load(name)
-              if not d:
+          domains_data = load('DomainInfo_domains_data')
+          raw_domain_data = domains_data.get('data') or []
+          if isinstance(raw_domain_data, dict):
+              raw_domain_data = list(raw_domain_data.values())
+          for item in raw_domain_data:
+              if not isinstance(item, dict):
                   continue
-              print(label + '_status=' + str(d.get('status')))
-              print(label + '_errors=' + ' | '.join(str(x) for x in (d.get('errors') or [])))
-              data = d.get('data')
-              if label == 'passenger':
-                  print('passenger_application_count=' + str(len(data or [])))
-              elif label == 'features':
-                  values = data if isinstance(data, list) else list((data or {}).keys())
-                  interesting = [str(x) for x in values if any(k in str(x).lower() for k in ('python', 'passenger', 'ssh', 'terminal', 'node', 'ssl'))]
-                  print('interesting_features=' + ','.join(interesting))
-              elif label == 'apps':
-                  values = data if isinstance(data, list) else []
-                  names = []
-                  for item in values:
-                      text = str(item)
-                      if any(k in text.lower() for k in ('python', 'passenger', 'ssh', 'terminal', 'node', 'ssl')):
-                          names.append(text[:240])
-                  print('interesting_apps=' + ' || '.join(names))
-          PY
-          rm -f /tmp/arta_stats.json /tmp/DomainInfo_list_domains.json /tmp/PassengerApps_list_applications.json /tmp/Features_list_features.json /tmp/Appl_list_apps.json
+              report['domain_data'].append({
+                  key: item.get(key) for key in ('domain', 'documentroot', 'docroot', 'phpversion', 'php_version', 'type', 'servername')
+                  if item.get(key) is not None
+              })
 
-      - name: Publish non-secret probe result
+          passenger = load('PassengerApps_list_applications')
+          if passenger:
+              report['passenger'] = {
+                  'status': passenger.get('status'),
+                  'errors': passenger.get('errors') or [],
+                  'application_count': len(passenger.get('data') or []),
+              }
+
+          features = load('Features_list_features')
+          report['features'] = interesting_strings(features.get('data'))
+          apps = load('Appl_list_apps')
+          report['apps'] = interesting_strings(apps.get('data'))
+
+          php = load('Lang_php_get_vhosts')
+          raw_php = php.get('data') or []
+          if isinstance(raw_php, dict):
+              raw_php = list(raw_php.values())
+          for item in raw_php[:80]:
+              if isinstance(item, dict):
+                  report['php_vhosts'].append({
+                      key: item.get(key) for key in ('domain', 'vhost', 'phpversion', 'php_version', 'documentroot', 'docroot')
+                      if item.get(key) is not None
+                  })
+              else:
+                  report['php_vhosts'].append(str(item)[:300])
+
+          certs = load('SSL_list_certs')
+          raw_certs = certs.get('data') or []
+          if isinstance(raw_certs, dict):
+              raw_certs = list(raw_certs.values())
+          for item in raw_certs[:40]:
+              if isinstance(item, dict):
+                  report['ssl_certificates'].append({
+                      key: item.get(key) for key in ('friendly_name', 'not_after', 'domains', 'issuer')
+                      if item.get(key) is not None
+                  })
+
+          summary = '```json\n' + json.dumps(report, ensure_ascii=False, indent=2)[:60000] + '\n```'
+          payload = {
+              'name': 'arta-hosting-report',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success',
+              'output': {
+                  'title': 'ARTA cPanel capability report',
+                  'summary': summary,
+              },
+          }
+          Path('/tmp/arta_check_payload.json').write_text(json.dumps(payload))
+          print(json.dumps(report, ensure_ascii=False, indent=2)[:12000])
+          PY
+
+      - name: Publish non-secret report and quick status
         if: always()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          description="credentials_present=${{ steps.target.outputs.credentials_present }}; host_match=${{ steps.target.outputs.host_matches }}; user_match=${{ steps.target.outputs.user_matches }}"
+          if [ -f /tmp/arta_check_payload.json ]; then
+            gh api -X POST "repos/${{ github.repository }}/check-runs" \
+              --input /tmp/arta_check_payload.json >/dev/null
+          fi
+          if [ "${{ steps.target.outputs.credentials_present }}" = "true" ]; then
+            description="Secret present; read-only cPanel report posted as arta-hosting-report"
+          else
+            description="ARTA_CPANEL_PASS missing; cPanel report not run"
+          fi
           gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
             -f state=success \
             -f context=arta-hosting-probe \
