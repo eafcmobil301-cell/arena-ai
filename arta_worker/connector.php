@@ -213,7 +213,8 @@ function worker_http(string $method, string $url, array $headers = [], ?array $b
     }
     $decoded = json_decode((string) $raw, true);
     if (!is_array($decoded)) {
-        throw new RuntimeException('پاسخ سرور JSON معتبر نیست (HTTP ' . $status . ').');
+        $preview = substr(trim((string) preg_replace('/\s+/', ' ', (string) $raw)), 0, 500);
+        throw new RuntimeException('پاسخ سرور JSON معتبر نیست (HTTP ' . $status . '): ' . ($preview !== '' ? $preview : 'empty body'));
     }
     if ($status < 200 || $status >= 300) {
         $message = (string) ($decoded['detail'] ?? $decoded['error'] ?? 'خطای HTTP ' . $status);

@@ -28,6 +28,22 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Probe GitHub Models response
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -D /tmp/models-headers.txt -o /tmp/models-body.txt \
+            --connect-timeout 20 --max-time 90 \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -d '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"say ok"}],"temperature":0}' \
+            https://models.github.ai/inference/chat/completions || true
+          echo '--- headers'; cat /tmp/models-headers.txt 2>/dev/null || true
+          echo '--- body'; head -c 3000 /tmp/models-body.txt 2>/dev/null || true; echo
+
       - name: Run authenticated production Worker round trips
         id: worker
         shell: bash
