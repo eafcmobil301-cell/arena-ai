@@ -1,0 +1,76 @@
+name: Simorgh Worker Diagnose
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/arta-worker-diagnose.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      DIR: /home/unsite/arta-worker
+      DATA: /home/unsite/arta-studio-data-3b4707a6
+    steps:
+      - name: Read Worker state, logs and Cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          api="https://${HOST}:2083"
+          get_file() {
+            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+              --get "${api}/execute/Fileman/get_file_content" \
+              --data-urlencode "dir=$1" --data-urlencode "file=$2"
+          }
+          get_file "$DIR" worker-01.log > /tmp/worker-log.json
+          get_file "$DIR" worker-01.json > /tmp/worker-config.json
+          get_file "$DIR" worker-01-state.json > /tmp/worker-state.json
+          get_file "$DATA" worker-brain.json > /tmp/worker-brain.json
+          curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+            --get "${api}/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron" > /tmp/worker-cron.json
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          def content(name):
+              try:
+                  d=json.loads(Path(name).read_text())
+                  return str((d.get('data') or {}).get('content') or '')
+              except Exception:
+                  return ''
+          def redact(s):
+              s=re.sub(r'(?i)(agent_key|agent_token|api_key|password)(["\'\s:=]+)([^"\'\s,}]+)', r'\1\2[redacted]', s)
+              return re.sub(r'\b[a-f0-9]{32,}\b', '[redacted-hex]', s)
+          log=redact(content('/tmp/worker-log.json'))
+          config=content('/tmp/worker-config.json')
+          state=redact(content('/tmp/worker-state.json'))
+          brain=redact(content('/tmp/worker-brain.json'))
+          cron=Path('/tmp/worker-cron.json').read_text(errors='replace')
+          report={
+              'worker_log_tail': log[-12000:],
+              'worker_config_present': bool(config),
+              'worker_config': redact(config),
+              'worker_state': state[-4000:],
+              'brain_config': brain,
+              'cron': cron[-8000:],
+          }
+          summary='```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'
+          payload={'name':'simorgh-worker-diagnose','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success','output':{'title':'Permanent Worker diagnostic','summary':summary}}
+          Path('/tmp/diagnose-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          print(summary)
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/diagnose-check.json >/dev/null
