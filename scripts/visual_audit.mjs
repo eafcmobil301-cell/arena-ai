@@ -32,6 +32,7 @@ const context = await browser.newContext({
   deviceScaleFactor: 1,
   acceptDownloads: true,
   locale: 'fa-IR',
+  colorScheme: 'dark',
 });
 const page = await context.newPage();
 page.on('pageerror', (error) => report.page_errors.push(String(error)));
@@ -55,11 +56,37 @@ async function downloadFrom(button, name, timeout = 90000) {
   await saveDownload(download, name);
 }
 
+async function recordLayout(name) {
+  report.checks.layout = report.checks.layout || {};
+  report.checks.layout[name] = await page.evaluate(() => {
+    const viewport = document.documentElement.clientWidth;
+    const offenders = [...document.querySelectorAll('body *')].filter((element) => {
+      const style = getComputedStyle(element);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && (rect.right > viewport + 2 || rect.left < -2);
+    }).slice(0, 12).map((element) => ({
+      tag: element.tagName,
+      id: element.id,
+      className: String(element.className || '').slice(0, 80),
+      left: Math.round(element.getBoundingClientRect().left),
+      right: Math.round(element.getBoundingClientRect().right),
+    }));
+    return {
+      viewport,
+      scroll_width: document.documentElement.scrollWidth,
+      horizontal_overflow: document.documentElement.scrollWidth > viewport + 2,
+      offenders,
+    };
+  });
+}
 await page.goto(base + '/', { waitUntil: 'networkidle', timeout: 90000 });
 await page.screenshot({ path: path.join(outDir, '01-auth-dark.png'), fullPage: true });
+await recordLayout('auth_dark');
 await page.evaluate(() => localStorage.setItem('simorgh-theme', 'light'));
 await page.reload({ waitUntil: 'networkidle', timeout: 90000 });
 await page.screenshot({ path: path.join(outDir, '02-auth-light.png'), fullPage: true });
+await recordLayout('auth_light');
 
 await page.locator('[data-auth-tab="register"]').click();
 const email = `simorgh-visual-${Date.now()}@example.com`;
@@ -74,8 +101,10 @@ report.checks.registration = { email, authenticated_ui: true };
 await page.waitForSelector('#model-select', { state: 'visible', timeout: 30000 });
 await page.waitForFunction(() => document.querySelectorAll('#model-select option').length >= 3, null, { timeout: 30000 });
 await page.screenshot({ path: path.join(outDir, '03-app-light-empty.png'), fullPage: true });
+await recordLayout('app_light');
 await page.locator('#theme-toggle').click();
 await page.screenshot({ path: path.join(outDir, '04-app-dark-empty.png'), fullPage: true });
+await recordLayout('app_dark');
 
 for (let index = 0; index < prompts.length; index += 1) {
   const prompt = prompts[index];
@@ -92,6 +121,7 @@ for (let index = 0; index < prompts.length; index += 1) {
   if (!answer.trim()) throw new Error(`Assistant answer ${index + 1} is empty`);
   report.answers.push({ prompt, answer, characters: answer.length });
   await page.screenshot({ path: path.join(outDir, `05-chat-${String(index + 1).padStart(2, '0')}.png`), fullPage: true });
+  await recordLayout(`chat_${index + 1}`);
 
   if (index === 0) {
     const actions = page.locator('.message.assistant').last().locator('.message-actions button');
@@ -122,9 +152,11 @@ await page.setViewportSize({ width: 390, height: 844 });
 await page.reload({ waitUntil: 'networkidle', timeout: 90000 });
 await page.waitForSelector('#app-shell:not([hidden])', { timeout: 30000 });
 await page.screenshot({ path: path.join(outDir, '07-mobile-chat.png'), fullPage: true });
+await recordLayout('mobile_chat');
 await page.locator('#menu-button').click();
 await page.waitForSelector('#sidebar.open', { timeout: 10000 });
 await page.screenshot({ path: path.join(outDir, '08-mobile-menu.png'), fullPage: true });
+await recordLayout('mobile_menu');
 report.checks.mobile_menu = true;
 
 const admin = await context.newPage();
@@ -135,6 +167,9 @@ report.checks.admin_setup_text = (await admin.locator('body').innerText()).slice
 report.checks.answers_completed = report.answers.length;
 report.checks.export_formats_completed = report.downloads.map((item) => item.name);
 report.checks.page_error_count = report.page_errors.length;
+const overflowing = Object.entries(report.checks.layout || {}).filter(([, value]) => value.horizontal_overflow);
+report.checks.horizontal_overflow = overflowing.map(([name]) => name);
+if (overflowing.length) throw new Error('Horizontal overflow: ' + overflowing.map(([name]) => name).join(', '));
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));
 await browser.close();

@@ -185,6 +185,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: .35; } 30% { transform: translateY(-4px); opacity: 1; } }
 .message-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; opacity: 0; transition: opacity .15s; }
 .message:hover .message-actions, .message:focus-within .message-actions { opacity: 1; }
+@media (hover: none), (max-width: 620px) { .message-actions { opacity: 1; } }
 .message-actions button { border: 1px solid var(--border); background: transparent; color: var(--faint); border-radius: 8px; padding: 5px 9px; font-size: 9px; cursor: pointer; }
 .message-actions button:hover { color: var(--text); background: var(--surface-hover); }
 .attachments { display: grid; gap: 8px; margin-top: 10px; }
