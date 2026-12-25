@@ -734,6 +734,36 @@ function simorgh_append_assistant_message(string $requestId, string $answer, arr
     }
 }
 
+function simorgh_kick_worker(): void
+{
+    // cPanel Cron can be throttled or disabled on shared hosting. Kick the
+    // bounded, lock-protected Worker directly after a user message as well.
+    $worker = '/home/unsite/arta-worker/worker-cron.php';
+    if (!is_file($worker)) {
+        return;
+    }
+    $command = '/usr/bin/php ' . escapeshellarg($worker) . ' > /dev/null 2>&1 &';
+    try {
+        if (function_exists('exec')) {
+            @exec($command);
+            return;
+        }
+        if (function_exists('shell_exec')) {
+            @shell_exec($command);
+            return;
+        }
+        if (function_exists('system')) {
+            @system($command);
+            return;
+        }
+        if (function_exists('passthru')) {
+            @passthru($command);
+        }
+    } catch (Throwable $error) {
+        error_log('Simorgh Worker kick failed: ' . $error->getMessage());
+    }
+}
+
 function simorgh_send_user_message(array $user, string $conversationId, string $content, array $fileIds = [], string $route = 'worker'): array
 {
     $conversation = simorgh_conversation_for_user($conversationId, (string) $user['id']);
@@ -825,6 +855,9 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
         return $state['jobs'][$jobId];
     });
     simorgh_dispatch_requests();
+    if ($route !== 'assistant') {
+        simorgh_kick_worker();
+    }
     return [
         'message' => simorgh_public_message($message),
         'job' => arta_public_job($job),
