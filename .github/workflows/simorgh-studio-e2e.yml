@@ -2,6 +2,11 @@ name: Simorgh Studio Live E2E
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - "scripts/public_studio_e2e.py"
+      - ".github/workflows/simorgh-studio-e2e.yml"
 
 permissions:
   contents: read
