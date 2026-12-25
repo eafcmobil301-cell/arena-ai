@@ -1,0 +1,135 @@
+name: ARTA Hosting Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Read-only cPanel capability probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.ARTA_CPANEL_HOST || secrets.CPANEL_HOST }}
+      CPANEL_ACCOUNT_USER: ${{ secrets.ARTA_CPANEL_USER || secrets.CPANEL_USER }}
+      PASS: ${{ secrets.ARTA_CPANEL_PASS || secrets.CPANEL_PASS }}
+    steps:
+      - name: Check whether configured credentials target this account
+        id: target
+        shell: bash
+        run: |
+          set -u
+          if [ -n "${HOST:-}" ] && [ -n "${CPANEL_ACCOUNT_USER:-}" ] && [ -n "${PASS:-}" ]; then
+            echo "credentials_present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "credentials_present=false" >> "$GITHUB_OUTPUT"
+          fi
+          normalized_host=$(printf '%s' "${HOST:-}" | tr '[:upper:]' '[:lower:]' | sed -E 's#^https?://##; s#/.*$##; s#:[0-9]+$##')
+          if [ "$normalized_host" = "765433128.cloudylink.com" ]; then
+            echo "host_matches=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "host_matches=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "${CPANEL_ACCOUNT_USER:-}" = "unsite" ]; then
+            echo "user_matches=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "user_matches=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "ARTA_CPANEL_* secret set preferred over legacy CPANEL_* when both exist."
+
+      - name: Stop safely when credentials belong to another account
+        if: steps.target.outputs.credentials_present != 'true' || steps.target.outputs.host_matches != 'true' || steps.target.outputs.user_matches != 'true'
+        shell: bash
+        run: |
+          echo "credentials_present=${{ steps.target.outputs.credentials_present }}"
+          echo "cloudylink_host_match=${{ steps.target.outputs.host_matches }}"
+          echo "unsite_user_match=${{ steps.target.outputs.user_matches }}"
+          echo "No credential values were printed and no hosting changes were made."
+          echo "Configure ARTA_CPANEL_HOST, ARTA_CPANEL_USER, and ARTA_CPANEL_PASS in repository secrets."
+
+      - name: Query cPanel UAPI read-only endpoints
+        if: steps.target.outputs.credentials_present == 'true' && steps.target.outputs.host_matches == 'true' && steps.target.outputs.user_matches == 'true'
+        shell: bash
+        run: |
+          set -u
+          base="https://${HOST}:2083/execute"
+          request() {
+            local module_function="$1"
+            local output="$2"
+            local code
+            code=$(curl -sS -o "$output" -w '%{http_code}' --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              "${base}/${module_function}" 2>/tmp/arta_curl_error || true)
+            printf '%s' "$code"
+          }
+          code=$(request "Stats/get_bandwidth" /tmp/arta_stats.json)
+          echo "Stats/get_bandwidth HTTP $code"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('/tmp/arta_stats.json')
+          try:
+              d = json.loads(p.read_text())
+              print('uapi_status=' + str(d.get('status')))
+              errors = d.get('errors') or []
+              print('uapi_errors=' + (' | '.join(str(e) for e in errors) if errors else 'none'))
+          except Exception as exc:
+              print('uapi_response=not-json-or-empty')
+              print('uapi_parse_detail=' + str(exc))
+          PY
+          if [ "$code" != "200" ]; then
+            echo "Authentication or transport failed; no further API calls attempted."
+            exit 0
+          fi
+          for endpoint in DomainInfo/list_domains PassengerApps/list_applications Features/list_features Appl/list_apps; do
+            safe_name=$(printf '%s' "$endpoint" | tr '/' '_')
+            code=$(request "$endpoint" "/tmp/${safe_name}.json")
+            echo "${endpoint} HTTP $code"
+          done
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          def load(name):
+              try:
+                  return json.loads(Path('/tmp/' + name + '.json').read_text())
+              except Exception:
+                  return {}
+
+          domains = load('DomainInfo_list_domains')
+          if domains:
+              data = domains.get('data') or {}
+              print('domain_status=' + str(domains.get('status')))
+              print('main_domain=' + str(data.get('main_domain', '')))
+              print('addon_domains=' + ','.join(data.get('addon_domains') or []))
+              print('sub_domains=' + ','.join(data.get('sub_domains') or []))
+
+          for name, label in [
+              ('PassengerApps_list_applications', 'passenger'),
+              ('Features_list_features', 'features'),
+              ('Appl_list_apps', 'apps'),
+          ]:
+              d = load(name)
+              if not d:
+                  continue
+              print(label + '_status=' + str(d.get('status')))
+              print(label + '_errors=' + ' | '.join(str(x) for x in (d.get('errors') or [])))
+              data = d.get('data')
+              if label == 'passenger':
+                  print('passenger_application_count=' + str(len(data or [])))
+              elif label == 'features':
+                  values = data if isinstance(data, list) else list((data or {}).keys())
+                  interesting = [str(x) for x in values if any(k in str(x).lower() for k in ('python', 'passenger', 'ssh', 'terminal', 'node', 'ssl'))]
+                  print('interesting_features=' + ','.join(interesting))
+              elif label == 'apps':
+                  values = data if isinstance(data, list) else []
+                  names = []
+                  for item in values:
+                      text = str(item)
+                      if any(k in text.lower() for k in ('python', 'passenger', 'ssh', 'terminal', 'node', 'ssl')):
+                          names.append(text[:240])
+                  print('interesting_apps=' + ' || '.join(names))
+          PY
+          rm -f /tmp/arta_stats.json /tmp/DomainInfo_list_domains.json /tmp/PassengerApps_list_applications.json /tmp/Features_list_features.json /tmp/Appl_list_apps.json
