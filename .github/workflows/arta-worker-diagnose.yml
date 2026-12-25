@@ -43,6 +43,44 @@ jobs:
             --data-urlencode "cpanel_jsonapi_apiversion=2" \
             --data-urlencode "cpanel_jsonapi_module=Cron" \
             --data-urlencode "cpanel_jsonapi_func=fetchcron" > /tmp/worker-cron.json
+          probe_command="date -u > ${DIR}/cron-probe.log 2>&1; /usr/bin/php ${DIR}/worker-cron.php >> ${DIR}/cron-probe.log 2>&1"
+          curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+            --get "${api}/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=add_line" \
+            --data-urlencode "command=${probe_command}" \
+            --data-urlencode "minute=*" --data-urlencode "hour=*" \
+            --data-urlencode "day=*" --data-urlencode "month=*" \
+            --data-urlencode "weekday=*" > /tmp/probe-cron-add.json
+          sleep 65
+          get_file "$DIR" cron-probe.log > /tmp/cron-probe.json
+          curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+            --get "${api}/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron" > /tmp/worker-cron-after.json
+          probe_key=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('/tmp/worker-cron-after.json').read_text())
+          for row in (d.get('cpanelresult') or {}).get('data') or []:
+              if isinstance(row,dict) and 'cron-probe.log' in str(row.get('command') or ''):
+                  print(row.get('linekey') or row.get('line') or '')
+                  break
+          PY
+          )
+          if [ -n "$probe_key" ]; then
+            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+              --get "${api}/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Cron" \
+              --data-urlencode "cpanel_jsonapi_func=remove_line" \
+              --data-urlencode "linekey=${probe_key}" > /dev/null
+          fi
           python3 - <<'PY'
           import json, os, re
           from pathlib import Path
@@ -62,6 +100,7 @@ jobs:
           cron=Path('/tmp/worker-cron.json').read_text(errors='replace')
           report={
               'worker_log_tail': log[-12000:],
+              'cron_probe_log': redact(content('/tmp/cron-probe.json'))[-8000:],
               'worker_config_present': bool(config),
               'worker_config': redact(config),
               'worker_state': state[-4000:],
