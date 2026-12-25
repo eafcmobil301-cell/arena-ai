@@ -1,0 +1,21 @@
+{
+  "base_url": "https://unlimited313.site/arta-studio",
+  "agent_id": "worker-01",
+  "name": "سیمرغ Worker 01",
+  "capacity": 1,
+  "agent_key": "PUT_SERVER_AGENT_KEY_HERE",
+  "agent_token": "",
+  "verify_tls": true,
+  "poll_interval": 2,
+  "heartbeat_interval": 10,
+  "lease_renew_interval": 5,
+  "brain": "openai",
+  "brain_url": "https://openrouter.ai/api/v1/chat/completions",
+  "brain_api_key": "PUT_OPENROUTER_OR_OPENAI_KEY_HERE",
+  "brain_model": "openai/gpt-4o-mini",
+  "brain_timeout": 240,
+  "brain_command": "",
+  "state_file": "/home/unsite/arta-worker/worker-01-state.json",
+  "log_file": "/home/unsite/arta-worker/worker-01.log",
+  "max_runtime": 55
+}

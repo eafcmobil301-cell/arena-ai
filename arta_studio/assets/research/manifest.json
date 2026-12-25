@@ -1,0 +1,1480 @@
+{
+  "version": 3,
+  "description": "Curated, source-linked research references for offline fallback. These are not Google results.",
+  "items": [
+    {
+      "category": "bird",
+      "file": "bird-1.jpg",
+      "title": "Mealy parrot on a perch",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Mealy_Parrot_(Amazona_farinosa)_-pet_on_perch.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "parrot",
+        "pet bird",
+        "avian"
+      ]
+    },
+    {
+      "category": "bird",
+      "file": "bird-2.jpg",
+      "title": "Mealy parrot close-up",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Mealy_Parrot_(Amazona_farinosa)_-pet_on_perch-3c.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "parrot",
+        "pet bird"
+      ]
+    },
+    {
+      "category": "bird",
+      "file": "bird-3.jpg",
+      "title": "Pet parrot",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Bolborhynchus_lineola_-pet_parrot.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "parrot",
+        "bird shop"
+      ]
+    },
+    {
+      "category": "coffee",
+      "file": "coffee-1.jpg",
+      "title": "Espresso pouring from retro machine",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Espresso_machines",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "coffee",
+        "espresso",
+        "cafe"
+      ]
+    },
+    {
+      "category": "coffee",
+      "file": "coffee-2.jpg",
+      "title": "Cups of espresso",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Cups_of_espresso",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "coffee",
+        "espresso"
+      ]
+    },
+    {
+      "category": "coffee",
+      "file": "coffee-3.jpg",
+      "title": "Espresso coffee pouring",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Espresso_coffee_pouring_from_retro_espresso_machine.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "coffee",
+        "espresso",
+        "brewing"
+      ]
+    },
+    {
+      "category": "coffee",
+      "file": "coffee-4.jpg",
+      "title": "Pulling an espresso shot",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Espresso",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "coffee",
+        "espresso",
+        "cafe"
+      ]
+    },
+    {
+      "category": "camera",
+      "file": "camera-1.jpg",
+      "title": "Vintage camera and photographer",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Camera-photographer-photography-vintage_(24326759225).jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "camera",
+        "photography",
+        "vintage"
+      ]
+    },
+    {
+      "category": "camera",
+      "file": "camera-2.jpg",
+      "title": "Clix De Luxe vintage camera",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Clix_De_Luxe_Vintage_Camera.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "camera",
+        "photography",
+        "history"
+      ]
+    },
+    {
+      "category": "camera",
+      "file": "camera-3.jpg",
+      "title": "Revere 8mm movie camera",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Vintage_Revere_8mm_Movie_Camera,_Model_80,_Made_In_USA,_Circa_1950s_(21852768533).jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "camera",
+        "film",
+        "history"
+      ]
+    },
+    {
+      "category": "desert",
+      "file": "desert-1.jpg",
+      "title": "Sand dunes",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Sand_Dunes_sa.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "desert",
+        "dunes",
+        "travel"
+      ]
+    },
+    {
+      "category": "desert",
+      "file": "desert-2.jpg",
+      "title": "Maranjab desert dune, Iran",
+      "source_url": "https://commons.wikimedia.org/wiki/File:A_sand_dune_in_the_Maranjab_Desert,_located_in_the_middle_of_the_Kavir_National_Park_IRAN_26.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "desert",
+        "dunes",
+        "iran",
+        "travel"
+      ]
+    },
+    {
+      "category": "desert",
+      "file": "desert-3.jpg",
+      "title": "Desert ultra sand dunes",
+      "source_url": "https://commons.wikimedia.org/wiki/File:The_Desert_Ultra_-_Sand_Dunes.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "desert",
+        "dunes",
+        "sport"
+      ]
+    },
+    {
+      "category": "desert",
+      "file": "desert-4.jpg",
+      "title": "Sam sand dunes",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Sam_Sand_Dunes.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "desert",
+        "dunes",
+        "travel"
+      ]
+    },
+    {
+      "category": "ocean",
+      "file": "ocean-1.jpg",
+      "title": "Red Sea underwater coral",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Red_sea_underwater_coral.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "ocean",
+        "coral",
+        "underwater",
+        "اقیانوس",
+        "دریا",
+        "مرجان",
+        "نهنگ",
+        "زیر آب"
+      ]
+    },
+    {
+      "category": "ocean",
+      "file": "ocean-2.jpg",
+      "title": "Ocean coral reef",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Ocean_coral_reef.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "ocean",
+        "coral",
+        "reef",
+        "اقیانوس",
+        "دریا",
+        "مرجان",
+        "نهنگ",
+        "زیر آب"
+      ]
+    },
+    {
+      "category": "ocean",
+      "file": "ocean-3.jpg",
+      "title": "Colorful coral reef",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Colorful_underwater_landscape_of_a_coral_reef.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "ocean",
+        "coral",
+        "underwater",
+        "اقیانوس",
+        "دریا",
+        "مرجان",
+        "نهنگ",
+        "زیر آب"
+      ]
+    },
+    {
+      "category": "space",
+      "file": "space-1.jpg",
+      "title": "Stars of the Milky Way",
+      "source_url": "https://commons.wikimedia.org/wiki/File:The_Stars_of_the_Milky_Way_(potw1948a).jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "space",
+        "galaxy",
+        "stars"
+      ]
+    },
+    {
+      "category": "space",
+      "file": "space-2.jpg",
+      "title": "Galactic centre above ESO telescope",
+      "source_url": "https://commons.wikimedia.org/wiki/The_Milky_Way",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "space",
+        "observatory",
+        "galaxy"
+      ]
+    },
+    {
+      "category": "space",
+      "file": "space-3.jpg",
+      "title": "Assy-Turgen Observatory and Milky Way",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Assy-Turgen_Observatory_against_the_backdrop_of_the_center_of_the_Milky_Way_and_the_star-forming_region_around_Antares.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "space",
+        "observatory",
+        "stars"
+      ]
+    },
+    {
+      "category": "food",
+      "file": "food-1.jpg",
+      "title": "Sourdough bread",
+      "source_url": "https://commons.wikimedia.org/wiki/File:6312_sourdough_bread.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "bread",
+        "sourdough",
+        "baking",
+        "food",
+        "نان",
+        "خمیرترش",
+        "نان‌پزی"
+      ]
+    },
+    {
+      "category": "food",
+      "file": "food-2.jpg",
+      "title": "Sliced sourdough loaf",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Sliced_loaf_of_sourdough_bread.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "bread",
+        "sourdough",
+        "baking",
+        "نان",
+        "خمیرترش",
+        "نان‌پزی"
+      ]
+    },
+    {
+      "category": "food",
+      "file": "food-3.jpg",
+      "title": "Cooling sourdough loaf",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Loaf_of_sourdough_bread_cooling.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "bread",
+        "sourdough",
+        "baking",
+        "نان",
+        "خمیرترش",
+        "نان‌پزی"
+      ]
+    },
+    {
+      "category": "sport",
+      "file": "sport-1.jpg",
+      "title": "Longboard surfing in Hawaii",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Surfing_in_Hawaii",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "surfing",
+        "hawaii",
+        "sport",
+        "ocean",
+        "موج‌سواری",
+        "موج سواری",
+        "هاوایی",
+        "surf"
+      ]
+    },
+    {
+      "category": "sport",
+      "file": "sport-2.jpg",
+      "title": "Surfing Waikiki Beach in 1916",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Surfing_in_Hawaii",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "surfing",
+        "hawaii",
+        "history",
+        "موج‌سواری",
+        "موج سواری",
+        "هاوایی",
+        "surf"
+      ]
+    },
+    {
+      "category": "sport",
+      "file": "sport-3.jpg",
+      "title": "Surfer near Maui",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Surfing_in_Hawaii",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "surfing",
+        "hawaii",
+        "sport",
+        "موج‌سواری",
+        "موج سواری",
+        "هاوایی",
+        "surf"
+      ]
+    },
+    {
+      "category": "sport",
+      "file": "sport-4.jpg",
+      "title": "Duke Kahanamoku at Waikiki, 1910",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Duke_Kahanamoku,_Waikiki,_1910.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "surf",
+        "surfing",
+        "hawaii",
+        "موج‌سواری",
+        "موج سواری",
+        "هاوایی",
+        "duke kahanamoku",
+        "history"
+      ]
+    },
+    {
+      "category": "sport",
+      "file": "sport-5.jpg",
+      "title": "Surfing in Hawaii",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Surfing_Hawaii.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "surf",
+        "surfing",
+        "hawaii",
+        "موج‌سواری",
+        "هاوایی",
+        "wave",
+        "ocean"
+      ]
+    },
+    {
+      "category": "sport",
+      "file": "sport-6.jpg",
+      "title": "Duke Kahanamoku surfboard portrait",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Duke_Kahanamoku",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "surf",
+        "surfing",
+        "hawaii",
+        "موج‌سواری",
+        "هاوایی",
+        "duke kahanamoku",
+        "history"
+      ]
+    },
+    {
+      "category": "food",
+      "file": "food-4.jpg",
+      "title": "Sourdough loaf cooling",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Loaf_of_sourdough_bread_cooling.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "sourdough",
+        "bread",
+        "baking",
+        "نان",
+        "خمیرترش",
+        "نان‌پزی"
+      ]
+    },
+    {
+      "category": "food",
+      "file": "food-5.jpg",
+      "title": "Sourdough bread close-up",
+      "source_url": "https://commons.wikimedia.org/wiki/File:6312_sourdough_bread.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "sourdough",
+        "bread",
+        "baking",
+        "نان",
+        "خمیرترش",
+        "نان‌پزی"
+      ]
+    },
+    {
+      "category": "food",
+      "file": "food-6.jpg",
+      "title": "Two rustic sourdough loaves",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Closeup_of_two_loaves_of_rustic_sourdough_bread.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "sourdough",
+        "bread",
+        "baking",
+        "نان",
+        "خمیرترش",
+        "نان‌پزی"
+      ]
+    },
+    {
+      "category": "ocean",
+      "file": "ocean-4.jpg",
+      "title": "Nautilus multibeam seafloor mapping",
+      "source_url": "https://oceanexplorer.noaa.gov/multimedia/seafloor-mapping/",
+      "license": "NOAA Ocean Exploration — see source page",
+      "source": "NOAA Ocean Exploration",
+      "tags": [
+        "multibeam",
+        "sonar",
+        "bathymetry",
+        "seafloor",
+        "mapping",
+        "ocean",
+        "نقشه‌برداری",
+        "اعماق",
+        "اقیانوس"
+      ]
+    },
+    {
+      "category": "ocean",
+      "file": "ocean-5.jpg",
+      "title": "GEBCO bathymetry map",
+      "source_url": "https://commons.wikimedia.org/wiki/File:GEBCO_2019_bathymetry_Challenger_Deep_and_Sirena_Deep.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "multibeam",
+        "bathymetry",
+        "seafloor",
+        "mapping",
+        "ocean",
+        "sonar",
+        "نقشه‌برداری",
+        "اعماق",
+        "اقیانوس"
+      ]
+    },
+    {
+      "category": "ocean",
+      "file": "ocean-6.jpg",
+      "title": "Collecting multibeam sonar data",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Collecting_Multibeam_Sonar_Data.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "multibeam",
+        "sonar",
+        "bathymetry",
+        "seafloor",
+        "mapping",
+        "ocean",
+        "نقشه‌برداری",
+        "اعماق",
+        "اقیانوس"
+      ]
+    },
+    {
+      "category": "perfume",
+      "file": "perfume-1.jpg",
+      "title": "Agarwood and perfume",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Agarwood",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "perfume",
+        "fragrance",
+        "agarwood",
+        "oud",
+        "amber",
+        "عطر",
+        "عود",
+        "عنبر"
+      ]
+    },
+    {
+      "category": "perfume",
+      "file": "perfume-2.jpg",
+      "title": "Agarwood reference",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Agarwood",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "perfume",
+        "fragrance",
+        "agarwood",
+        "oud",
+        "amber",
+        "عطر",
+        "عود",
+        "عنبر"
+      ]
+    },
+    {
+      "category": "music",
+      "file": "music-1.jpg",
+      "title": "French Quarter jazz band",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Jazz_trombonists",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "music",
+        "jazz",
+        "concert",
+        "instrument",
+        "موسیقی",
+        "جاز",
+        "آهنگ",
+        "ساز",
+        "کنسرت"
+      ]
+    },
+    {
+      "category": "music",
+      "file": "music-2.jpg",
+      "title": "Live jazz club performance",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Jazz_trombonists",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "music",
+        "jazz",
+        "concert",
+        "instrument",
+        "موسیقی",
+        "جاز",
+        "آهنگ",
+        "ساز",
+        "کنسرت"
+      ]
+    },
+    {
+      "category": "music",
+      "file": "music-3.jpg",
+      "title": "San Javier jazz festival",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Jazz_musicians",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "music",
+        "jazz",
+        "concert",
+        "instrument",
+        "موسیقی",
+        "جاز",
+        "آهنگ",
+        "ساز",
+        "کنسرت"
+      ]
+    },
+    {
+      "category": "music",
+      "file": "music-4.jpg",
+      "title": "Trondheim Jazz Orchestra",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Trondheim_Jazz_Orchestra,_Eirik_Hegdal_og_Joshua_Redman_Kongsberg_Jazzfestival_2017_(225139).jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "music",
+        "jazz",
+        "concert",
+        "instrument",
+        "موسیقی",
+        "جاز",
+        "آهنگ",
+        "ساز",
+        "کنسرت"
+      ]
+    },
+    {
+      "category": "book",
+      "file": "book-1.jpg",
+      "title": "Rutherford Library reading room",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Rutherford_Library_South_large_reading_room.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "book",
+        "books",
+        "library",
+        "reading",
+        "literature",
+        "کتاب",
+        "خواندن",
+        "کتابخانه",
+        "ادبیات"
+      ]
+    },
+    {
+      "category": "book",
+      "file": "book-2.jpg",
+      "title": "Edward Bennet Law Library",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Edward_Bennet_Law_Library_reading_room_for_students.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "book",
+        "books",
+        "library",
+        "reading",
+        "literature",
+        "کتاب",
+        "خواندن",
+        "کتابخانه",
+        "ادبیات"
+      ]
+    },
+    {
+      "category": "book",
+      "file": "book-3.jpg",
+      "title": "Students and readers in the library",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Students_and_Readers_in_the_Library.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "book",
+        "books",
+        "library",
+        "reading",
+        "literature",
+        "کتاب",
+        "خواندن",
+        "کتابخانه",
+        "ادبیات"
+      ]
+    },
+    {
+      "category": "book",
+      "file": "book-4.jpg",
+      "title": "Rose Main Reading Room",
+      "source_url": "https://commons.wikimedia.org/wiki/File:The_Rose_Main_Reading_Room_NYC_Public_Library.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "book",
+        "books",
+        "library",
+        "reading",
+        "literature",
+        "کتاب",
+        "خواندن",
+        "کتابخانه",
+        "ادبیات"
+      ]
+    },
+    {
+      "category": "book",
+      "file": "book-5.jpg",
+      "title": "Student reading a book",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Student_reading_a_book_in_the_library.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "book",
+        "books",
+        "library",
+        "reading",
+        "literature",
+        "کتاب",
+        "خواندن",
+        "کتابخانه",
+        "ادبیات"
+      ]
+    },
+    {
+      "category": "tech",
+      "file": "tech-1.jpg",
+      "title": "Tesla Optimus humanoid robot",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Latest_Tesla_Optimus_Humanoid_Robot.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "technology",
+        "artificial intelligence",
+        "robot",
+        "tech",
+        "فناوری",
+        "تکنولوژی",
+        "هوش مصنوعی",
+        "ربات"
+      ]
+    },
+    {
+      "category": "tech",
+      "file": "tech-2.jpg",
+      "title": "Robot illustration",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Isaac_Asimovs_robot_by_Vishchun.png",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "technology",
+        "artificial intelligence",
+        "robot",
+        "tech",
+        "فناوری",
+        "تکنولوژی",
+        "هوش مصنوعی",
+        "ربات"
+      ]
+    },
+    {
+      "category": "tech",
+      "file": "tech-3.jpg",
+      "title": "AIBO robotic companion",
+      "source_url": "https://commons.wikimedia.org/wiki/File:AIBO_ERS-7_following_pink_ball_held_by_child.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "technology",
+        "artificial intelligence",
+        "robot",
+        "tech",
+        "فناوری",
+        "تکنولوژی",
+        "هوش مصنوعی",
+        "ربات"
+      ]
+    },
+    {
+      "category": "tech",
+      "file": "tech-5.jpg",
+      "title": "Optimus Tesla",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Optimus_Tesla.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "technology",
+        "artificial intelligence",
+        "robot",
+        "tech",
+        "فناوری",
+        "تکنولوژی",
+        "هوش مصنوعی",
+        "ربات"
+      ]
+    },
+    {
+      "category": "nature",
+      "file": "nature-1.jpg",
+      "title": "Hunan Forest Botanical Garden",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Hunan_Forest_Botanical_Garden",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "nature",
+        "forest",
+        "plants",
+        "garden",
+        "botanical",
+        "طبیعت",
+        "جنگل",
+        "گیاه",
+        "گل",
+        "باغ"
+      ]
+    },
+    {
+      "category": "nature",
+      "file": "nature-2.jpg",
+      "title": "Cherry Lake botanical garden",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Hunan_Forest_Botanical_Garden",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "nature",
+        "forest",
+        "plants",
+        "garden",
+        "botanical",
+        "طبیعت",
+        "جنگل",
+        "گیاه",
+        "گل",
+        "باغ"
+      ]
+    },
+    {
+      "category": "nature",
+      "file": "nature-3.jpg",
+      "title": "Botanical garden in Hunan",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Hunan_Forest_Botanical_Garden",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "nature",
+        "forest",
+        "plants",
+        "garden",
+        "botanical",
+        "طبیعت",
+        "جنگل",
+        "گیاه",
+        "گل",
+        "باغ"
+      ]
+    },
+    {
+      "category": "nature",
+      "file": "nature-5.jpg",
+      "title": "Penang Botanic Gardens",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Penang_Botanic_Gardens_landscape_with_a_variety_of_plants_and_trees.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "nature",
+        "forest",
+        "plants",
+        "garden",
+        "botanical",
+        "طبیعت",
+        "جنگل",
+        "گیاه",
+        "گل",
+        "باغ"
+      ]
+    },
+    {
+      "category": "architecture",
+      "file": "architecture-1.jpg",
+      "title": "Guggenheim Museum interior",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Interior_of_the_Solomon_R._Guggenheim_Museum",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "architecture",
+        "building",
+        "interior",
+        "museum",
+        "design",
+        "معماری",
+        "ساختمان",
+        "داخلی",
+        "موزه",
+        "طراحی"
+      ]
+    },
+    {
+      "category": "architecture",
+      "file": "architecture-4.jpg",
+      "title": "Guggenheim Museum spiral",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Interior_of_the_Solomon_R._Guggenheim_Museum",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "architecture",
+        "building",
+        "interior",
+        "museum",
+        "design",
+        "معماری",
+        "ساختمان",
+        "داخلی",
+        "موزه",
+        "طراحی"
+      ]
+    },
+    {
+      "category": "architecture",
+      "file": "architecture-5.jpg",
+      "title": "Guggenheim interior detail",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Interior_of_the_Solomon_R._Guggenheim_Museum",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "architecture",
+        "building",
+        "interior",
+        "museum",
+        "design",
+        "معماری",
+        "ساختمان",
+        "داخلی",
+        "موزه",
+        "طراحی"
+      ]
+    },
+    {
+      "category": "fashion",
+      "file": "fashion-1.jpg",
+      "title": "Nineteenth-century textile design",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Fashion_in_1840",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "fashion",
+        "clothing",
+        "textile",
+        "style",
+        "fabric",
+        "مد",
+        "پوشاک",
+        "لباس",
+        "پارچه",
+        "طراحی"
+      ]
+    },
+    {
+      "category": "fashion",
+      "file": "fashion-2.jpg",
+      "title": "Historic textile pattern",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Fashion_in_1840",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "fashion",
+        "clothing",
+        "textile",
+        "style",
+        "fabric",
+        "مد",
+        "پوشاک",
+        "لباس",
+        "پارچه",
+        "طراحی"
+      ]
+    },
+    {
+      "category": "fashion",
+      "file": "fashion-3.jpg",
+      "title": "Textile design study",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Fashion_in_1840",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "fashion",
+        "clothing",
+        "textile",
+        "style",
+        "fabric",
+        "مد",
+        "پوشاک",
+        "لباس",
+        "پارچه",
+        "طراحی"
+      ]
+    },
+    {
+      "category": "fashion",
+      "file": "fashion-4.jpg",
+      "title": "Historic fabric design",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Fashion_in_1840",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "fashion",
+        "clothing",
+        "textile",
+        "style",
+        "fabric",
+        "مد",
+        "پوشاک",
+        "لباس",
+        "پارچه",
+        "طراحی"
+      ]
+    },
+    {
+      "category": "fashion",
+      "file": "fashion-5.jpg",
+      "title": "Museum textile design",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Fashion_in_1840",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "fashion",
+        "clothing",
+        "textile",
+        "style",
+        "fabric",
+        "مد",
+        "پوشاک",
+        "لباس",
+        "پارچه",
+        "طراحی"
+      ]
+    },
+    {
+      "category": "history",
+      "file": "history-1.jpg",
+      "title": "Persepolis Apadana relief",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Persepolis_stairs_of_the_Apadana_relief.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "history",
+        "ancient",
+        "persia",
+        "persepolis",
+        "achaemenid",
+        "iran",
+        "تاریخ",
+        "باستان",
+        "هخامنشی",
+        "تخت جمشید",
+        "ایران",
+        "تمدن"
+      ]
+    },
+    {
+      "category": "history",
+      "file": "history-2.jpg",
+      "title": "Apadana at Persepolis",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Apadana_Persepolis_Iran.JPG",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "history",
+        "ancient",
+        "persia",
+        "persepolis",
+        "achaemenid",
+        "iran",
+        "تاریخ",
+        "باستان",
+        "هخامنشی",
+        "تخت جمشید",
+        "ایران",
+        "تمدن"
+      ]
+    },
+    {
+      "category": "history",
+      "file": "history-3.jpg",
+      "title": "Achaemenid warrior relief",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Reliefs_of_Achaemenid_warriors_in_Persepolis",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "history",
+        "ancient",
+        "persia",
+        "persepolis",
+        "achaemenid",
+        "iran",
+        "تاریخ",
+        "باستان",
+        "هخامنشی",
+        "تخت جمشید",
+        "ایران",
+        "تمدن"
+      ]
+    },
+    {
+      "category": "history",
+      "file": "history-4.jpg",
+      "title": "Persepolis reliefs",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Reliefs_of_Achaemenid_warriors_in_Persepolis",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "history",
+        "ancient",
+        "persia",
+        "persepolis",
+        "achaemenid",
+        "iran",
+        "تاریخ",
+        "باستان",
+        "هخامنشی",
+        "تخت جمشید",
+        "ایران",
+        "تمدن"
+      ]
+    },
+    {
+      "category": "history",
+      "file": "history-5.jpg",
+      "title": "Persepolis, Iran",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Reliefs_of_Achaemenid_warriors_in_Persepolis",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "history",
+        "ancient",
+        "persia",
+        "persepolis",
+        "achaemenid",
+        "iran",
+        "تاریخ",
+        "باستان",
+        "هخامنشی",
+        "تخت جمشید",
+        "ایران",
+        "تمدن"
+      ]
+    },
+    {
+      "category": "health",
+      "file": "health-1.jpg",
+      "title": "Bhujangasana yoga asana",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Bhujangasana_Yoga-Asana_Nina-Mel.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "health",
+        "wellness",
+        "yoga",
+        "meditation",
+        "سلامت",
+        "تندرستی",
+        "یوگا",
+        "مدیتیشن",
+        "ورزش"
+      ]
+    },
+    {
+      "category": "health",
+      "file": "health-2.jpg",
+      "title": "Eight dimensions of wellness",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Wellness",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "health",
+        "wellness",
+        "yoga",
+        "meditation",
+        "سلامت",
+        "تندرستی",
+        "یوگا",
+        "مدیتیشن",
+        "ورزش"
+      ]
+    },
+    {
+      "category": "health",
+      "file": "health-3.jpg",
+      "title": "Meditation sitting pose",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Meditation_sitting_pose_siddhasana_yoga_Gloria.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "health",
+        "wellness",
+        "yoga",
+        "meditation",
+        "سلامت",
+        "تندرستی",
+        "یوگا",
+        "مدیتیشن",
+        "ورزش"
+      ]
+    },
+    {
+      "category": "health",
+      "file": "health-4.jpg",
+      "title": "Janusirsasana yoga asana",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Janusirsasana_Yoga-Asana_Nina-Mel.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "health",
+        "wellness",
+        "yoga",
+        "meditation",
+        "سلامت",
+        "تندرستی",
+        "یوگا",
+        "مدیتیشن",
+        "ورزش"
+      ]
+    },
+    {
+      "category": "health",
+      "file": "health-5.jpg",
+      "title": "Utthita Parshvakonasana",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Utthita-Parshvakonasana_Yoga-Asana_Nina-Mel.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "health",
+        "wellness",
+        "yoga",
+        "meditation",
+        "سلامت",
+        "تندرستی",
+        "یوگا",
+        "مدیتیشن",
+        "ورزش"
+      ]
+    },
+    {
+      "category": "business",
+      "file": "business-1.jpg",
+      "title": "BMW Startup Garage",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:BMW_Startup_Garage",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "business",
+        "startup",
+        "marketing",
+        "team",
+        "office",
+        "کسب‌وکار",
+        "استارتاپ",
+        "بازاریابی",
+        "تیم",
+        "اداره"
+      ]
+    },
+    {
+      "category": "business",
+      "file": "business-2.jpg",
+      "title": "Startup Garage office",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:BMW_Startup_Garage",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "business",
+        "startup",
+        "marketing",
+        "team",
+        "office",
+        "کسب‌وکار",
+        "استارتاپ",
+        "بازاریابی",
+        "تیم",
+        "اداره"
+      ]
+    },
+    {
+      "category": "business",
+      "file": "business-3.jpg",
+      "title": "Startup Garage workspace",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:BMW_Startup_Garage",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "business",
+        "startup",
+        "marketing",
+        "team",
+        "office",
+        "کسب‌وکار",
+        "استارتاپ",
+        "بازاریابی",
+        "تیم",
+        "اداره"
+      ]
+    },
+    {
+      "category": "travel",
+      "file": "travel-1.jpg",
+      "title": "Turin landscape travel",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Torino_Mole_Piemonte_Italy_Landscape_Travel.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "travel",
+        "journey",
+        "tourism",
+        "landscape",
+        "adventure",
+        "سفر",
+        "گردشگری",
+        "طبیعت",
+        "منظره",
+        "ماجراجویی"
+      ]
+    },
+    {
+      "category": "travel",
+      "file": "travel-4.jpg",
+      "title": "Greek island travel",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Tourism_in_Greece",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "travel",
+        "journey",
+        "tourism",
+        "landscape",
+        "adventure",
+        "سفر",
+        "گردشگری",
+        "طبیعت",
+        "منظره",
+        "ماجراجویی"
+      ]
+    },
+    {
+      "category": "art",
+      "file": "art-1.jpg",
+      "title": "Walker Art Gallery sculpture",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Sculpture_galleries",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "art",
+        "painting",
+        "sculpture",
+        "gallery",
+        "illustration",
+        "هنر",
+        "نقاشی",
+        "مجسمه",
+        "گالری",
+        "تصویرسازی"
+      ]
+    },
+    {
+      "category": "art",
+      "file": "art-3.jpg",
+      "title": "Frederic Leighton painting",
+      "source_url": "https://commons.wikimedia.org/wiki/Paintings_in_the_Auckland_Art_Gallery",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "art",
+        "painting",
+        "sculpture",
+        "gallery",
+        "illustration",
+        "هنر",
+        "نقاشی",
+        "مجسمه",
+        "گالری",
+        "تصویرسازی"
+      ]
+    },
+    {
+      "category": "art",
+      "file": "art-5.jpg",
+      "title": "National Art Gallery sculpture garden",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Sculpture_Garden_-_National_Art_Gallery.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "art",
+        "painting",
+        "sculpture",
+        "gallery",
+        "illustration",
+        "هنر",
+        "نقاشی",
+        "مجسمه",
+        "گالری",
+        "تصویرسازی"
+      ]
+    },
+    {
+      "category": "automotive",
+      "file": "automotive-1.jpg",
+      "title": "Renault electric car",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Renault_-_electric_car_1.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "automotive",
+        "car",
+        "electric vehicle",
+        "electric",
+        "vehicle",
+        "خودرو",
+        "ماشین",
+        "برقی",
+        "خودروی برقی",
+        "فناوری"
+      ]
+    },
+    {
+      "category": "automotive",
+      "file": "automotive-4.jpg",
+      "title": "Electric car reference",
+      "source_url": "https://commons.wikimedia.org/wiki/Category:Electrically-powered_automobiles",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "automotive",
+        "car",
+        "electric vehicle",
+        "electric",
+        "vehicle",
+        "خودرو",
+        "ماشین",
+        "برقی",
+        "خودروی برقی",
+        "فناوری"
+      ]
+    },
+    {
+      "category": "animals",
+      "file": "animals-1.jpg",
+      "title": "Wildlife animals",
+      "source_url": "https://commons.wikimedia.org/wiki/File:PikiWiki_Israel_53064_wildlife_animals.jpg",
+      "license": "Wikimedia Commons — see source page",
+      "source": "Wikimedia Commons",
+      "tags": [
+        "animals",
+        "wildlife",
+        "animal behavior",
+        "nature",
+        "حیوانات",
+        "حیات وحش",
+        "رفتار جانوران",
+        "طبیعت",
+        "جانور"
+      ]
+    }
+  ]
+}

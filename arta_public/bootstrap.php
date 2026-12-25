@@ -1,10 +1,14 @@
 <?php
 declare(strict_types=1);
 
-const ARTA_PUBLIC_BASE = '/arta-studio';
-const ARTA_PUBLIC_ORIGIN = 'https://unlimited313.site';
-const ARTA_DATA_DIRECTORY = '/home/unsite/arta-studio-data-3b4707a6';
-const ARTA_MAX_UPLOAD_BYTES = 67108864;
+define('ARTA_PUBLIC_BASE', getenv('ARTA_PUBLIC_BASE') ?: '/arta-studio');
+define('ARTA_PUBLIC_ORIGIN', getenv('ARTA_PUBLIC_ORIGIN') ?: 'https://unlimited313.site');
+define('ARTA_DATA_DIRECTORY', getenv('ARTA_DATA_DIRECTORY') ?: '/home/unsite/arta-studio-data-3b4707a6');
+define('ARTA_MAX_UPLOAD_BYTES', 67108864);
+
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
 
 function arta_now(): string
 {
@@ -368,3 +372,6 @@ function arta_web_payload(): array
     }
     return $payload;
 }
+
+require_once __DIR__ . '/platform.php';
+require_once __DIR__ . '/routes_platform.php';

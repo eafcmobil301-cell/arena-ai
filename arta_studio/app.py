@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import mimetypes
+import os
 import re
 import shutil
 import uuid
@@ -16,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import APP_NAME, APP_NAME_FA, __version__
 from .agent import build_plan
+from .agent_bridge import bridge
 from .config import (
     ALLOWED_MEDIA_EXTENSIONS,
     DATA_DIR,
@@ -39,6 +41,20 @@ ensure_data_dirs()
 files = FileRegistry()
 jobs = JobManager()
 jobs.registry = files  # type: ignore[attr-defined]
+
+
+def _bridge_should_handle() -> bool:
+    mode = str(os.environ.get("ARTA_BRIDGE_MODE", "off")).strip().lower()
+    if mode in {"0", "off", "false", "no"}:
+        return False
+    if mode in {"1", "on", "true", "yes", "force"}:
+        return True
+    return bridge.is_online()
+
+
+def _bridge_authorized(request: Request) -> None:
+    if not bridge.valid_key(request.headers.get("x-arta-agent-key")):
+        raise HTTPException(status_code=403, detail="دسترسی Agent Bridge معتبر نیست.")
 
 
 @asynccontextmanager
@@ -87,6 +103,11 @@ class CommandRequest(BaseModel):
     subtitle_file_id: str | None = None
 
 
+class BridgeResponse(BaseModel):
+    answer: str = Field(min_length=1, max_length=30000)
+    result: dict = Field(default_factory=dict)
+
+
 class MotionRequest(BaseModel):
     title: str = Field(default="آرتا", min_length=1, max_length=160)
     subtitle: str = Field(default="", max_length=300)
@@ -99,10 +120,11 @@ class MotionRequest(BaseModel):
 class DirectorRequest(BaseModel):
     prompt: str = Field(min_length=2, max_length=2000)
     aspect: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1|4:5)$")
-    total_duration: float | None = Field(default=None, ge=8.0, le=45.0)
+    total_duration: float | None = Field(default=None, ge=2.0, le=45.0)
     sound: bool = True
     headline: str | None = Field(default=None, max_length=120)
     subject: str | None = Field(default=None, max_length=120)
+    music_file_id: str | None = None
 
 
 class ImageRequest(BaseModel):
@@ -123,6 +145,17 @@ class LogoRequest(BaseModel):
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=500)
     type: str = Field(default="web", pattern=r"^(web|music)$")
+
+
+class MediaSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+    type: str = Field(default="image", pattern=r"^(image|video|all)$")
+
+
+class MediaDownloadRequest(BaseModel):
+    url: str = Field(min_length=12, max_length=3000)
+    media_type: str = Field(default="image", pattern=r"^(image|video)$")
+    title: str = Field(default="", max_length=180)
 
 
 class MusicAddRequest(BaseModel):
@@ -192,6 +225,9 @@ async def index() -> HTMLResponse:
 
 @app.get("/api/health")
 async def health() -> dict:
+    from .brain import brain_status
+    from .stock_media import provider_status as media_provider_status
+
     return {
         "ok": True,
         "app": APP_NAME,
@@ -201,6 +237,9 @@ async def health() -> dict:
         "data_dir": str(DATA_DIR),
         "speech": "browser-web-speech",
         "search": search_provider_status(),
+        "brain": brain_status(),
+        "agent_bridge": bridge.status(),
+        "media_search": media_provider_status(),
         "director": True,
     }
 
@@ -208,6 +247,29 @@ async def health() -> dict:
 @app.get("/api/tools")
 async def tools() -> dict:
     items = [
+            {
+                "id": "google.search",
+                "name": "Google Research",
+                "category": "Research",
+                "status": "active" if search_provider_status()["provider"] == "google" else "needs_api_key",
+                "description": "جست‌وجوی اطلاعات، تصاویر و ویدیوهای مرجع پیش از کارگردانی؛ با GOOGLE_API_KEY و GOOGLE_CSE_ID فعال می‌شود.",
+                "example": "برای ساخت هر ویدیو، موضوع را جست‌وجو کن",
+            },
+            {
+                "id": "media.search",
+                "name": "Stock Image & Video Search",
+                "category": "Research",
+                "status": "active" if (__import__("arta_studio.stock_media", fromlist=["provider_status"]).provider_status().get("video_search")) else "needs_api_key",
+                "description": "جست‌وجوی واقعی تصویر و ویدیو در Pexels/Pixabay یا منابع آزاد؛ نتایج مرتبط با دانلود مستقیم.",
+                "example": "عکس و ویدیو از اقیانوس پیدا کن",
+            },
+            {
+                "id": "research.assets",
+                "name": "Reference Asset Collector",
+                "category": "Research",
+                "status": "active",
+                "description": "گردآوری منابع متنی، تصاویر و ویدیوهای مرجع و استفاده از آن‌ها در صحنه‌ها.",
+            },
             {
                 "id": "director.auto",
                 "name": "Autonomous Video Director",
@@ -315,8 +377,8 @@ async def tools() -> dict:
                 "id": "agent.planner",
                 "name": "مغز برنامه‌ریز آرتا",
                 "category": "Agent",
-                "status": "active",
-                "description": "فهم دستور فارسی/انگلیسی و تبدیل آن به برنامهٔ چندمرحله‌ای؛ بدون نیاز به کلید API.",
+                "status": "active" if (__import__("arta_studio.brain", fromlist=["brain_status"]).brain_status().get("configured")) else "local",
+                "description": "اتصال اختیاری به OpenAI/OpenRouter/Gemini/GitHub Models برای فهم موضوع و کارگردانی؛ مسیر قطعی محلی همیشه فعال است.",
             },
             {
                 "id": "video.edit",
@@ -527,12 +589,83 @@ async def get_file(file_id: str, request: Request) -> Response:
     return _range_response(Path(record["path"]), request)
 
 
+@app.get("/api/agent-bridge/status")
+async def agent_bridge_status() -> dict:
+    return bridge.status()
+
+
+@app.post("/api/agent-bridge/heartbeat")
+async def agent_bridge_heartbeat(request: Request) -> dict:
+    _bridge_authorized(request)
+    return bridge.heartbeat()
+
+
+@app.get("/api/agent-bridge/inbox")
+async def agent_bridge_inbox(request: Request) -> dict:
+    _bridge_authorized(request)
+    return {"requests": bridge.inbox()}
+
+
+@app.get("/api/agent-bridge/requests/{request_id}")
+async def agent_bridge_request(request_id: str, request: Request) -> dict:
+    _bridge_authorized(request)
+    item = bridge.get(request_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="درخواست پیدا نشد.")
+    return {"request": item}
+
+
+@app.post("/api/agent-bridge/requests/{request_id}/claim")
+async def agent_bridge_claim(request_id: str, request: Request) -> dict:
+    _bridge_authorized(request)
+    try:
+        return {"request": bridge.claim(request_id)}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="درخواست پیدا نشد.")
+
+
+@app.post("/api/agent-bridge/requests/{request_id}/respond")
+async def agent_bridge_respond(
+    request_id: str,
+    request: Request,
+    payload: BridgeResponse,
+) -> dict:
+    _bridge_authorized(request)
+    try:
+        item = bridge.respond(request_id, payload.answer, payload.result)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="درخواست پیدا نشد.")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"request": item}
+
+
 @app.post("/api/agent/command")
 async def agent_command(payload: CommandRequest) -> dict:
     media_record = files.get(payload.file_id) if payload.file_id else None
     media_info = probe_media(Path(media_record["path"])) if media_record else {}
     if media_record:
         media_info = {**media_info, "kind": media_record["kind"]}
+    if _bridge_should_handle():
+        plan = {
+            "intent": "arena_agent",
+            "reply": "پیامت مستقیم برای Agent متصل رفت؛ خودش می‌خواند، در صورت نیاز ابزارها را اجرا می‌کند و جواب را همین‌جا می‌فرستد.",
+            "steps": [
+                {"tool": "arena.agent", "label": "خواندن درخواست و پاسخ مستقیم Agent"}
+            ],
+            "requires_media": False,
+        }
+        job = jobs.submit(
+            "agent-bridge",
+            "پاسخ Agent متصل",
+            jobs.run_agent_bridge(
+                payload.message,
+                media_record["id"] if media_record else None,
+                payload.subtitle_file_id,
+            ),
+            payload={"message": payload.message, "file_id": payload.file_id, "bridge": True},
+        )
+        return {"plan": plan, "reply": plan["reply"], "job": job}
     plan = build_plan(payload.message, has_media=bool(media_record), media_info=media_info)
     response: dict = {"plan": plan, "reply": plan["reply"]}
 
@@ -564,11 +697,23 @@ async def agent_command(payload: CommandRequest) -> dict:
         )
         response["job"] = job
     elif plan["intent"] == "direct_video":
+        director_options = dict(plan["director"])
+        if media_record and (director_options.get("music") or {}).get("use_attached"):
+            director_options["music_file_id"] = media_record["id"]
         job = jobs.submit(
             "director",
             "ویدیوساز خودکار",
-            jobs.run_directed_video(plan["director"]),
+            jobs.run_directed_video(director_options),
             payload={"message": payload.message},
+        )
+        response["job"] = job
+    elif plan["intent"] == "media_search":
+        media_request = plan["media"]
+        job = jobs.submit(
+            "media-search",
+            "جست‌وجوی رسانه",
+            jobs.run_media_search(media_request["query"], media_request.get("type", "image")),
+            payload={"message": payload.message, "media": media_request},
         )
         response["job"] = job
     elif plan["intent"] == "create_motion":
@@ -676,9 +821,52 @@ async def search(payload: SearchRequest) -> dict:
     return {"job": job, "reply": "جست‌وجو در صف اجرا قرار گرفت."}
 
 
+@app.post("/api/media/search")
+async def media_search(payload: MediaSearchRequest) -> dict:
+    job = jobs.submit(
+        "media-search",
+        "جست‌وجوی رسانه",
+        jobs.run_media_search(payload.query, payload.type),
+        payload=payload.model_dump(),
+    )
+    return {"job": job, "reply": "جست‌وجوی واقعی رسانه شروع شد؛ نتایج نامرتبط با موضوع حذف می‌شوند."}
+
+
+@app.post("/api/media/download")
+async def media_download(payload: MediaDownloadRequest) -> dict:
+    job = jobs.submit(
+        "media-download",
+        "دانلود رسانه",
+        jobs.run_media_download(payload.url, payload.media_type, payload.title),
+        payload=payload.model_dump(),
+    )
+    return {"job": job, "reply": "دانلود رسانه شروع شد."}
+
+
+@app.get("/api/media/status")
+async def media_status() -> dict:
+    from .stock_media import provider_status
+
+    return provider_status()
+
+
+@app.get("/api/brain/status")
+async def brain_status_endpoint() -> dict:
+    from .brain import brain_status
+
+    return brain_status()
+
+
 @app.get("/api/search/status")
 async def search_status() -> dict:
-    return search_provider_status()
+    from .brain import brain_status
+    from .stock_media import provider_status as media_provider_status
+
+    return {
+        **search_provider_status(),
+        "brain": brain_status(),
+        "media": media_provider_status(),
+    }
 
 
 @app.get("/api/music/catalog")

@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setSupportMultipleWindows(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " ARTA-Android/1.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " Simorgh-Android/2.0");
         WebView.setWebContentsDebuggingEnabled(false);
 
         CookieManager cookies = CookieManager.getInstance();
@@ -152,7 +152,7 @@ public final class MainActivity extends Activity {
         layout.setPadding(dp(32), dp(32), dp(32), dp(32));
 
         TextView mark = new TextView(this);
-        mark.setText("A");
+        mark.setText("س");
         mark.setTextColor(Color.WHITE);
         mark.setTextSize(42);
         mark.setTypeface(Typeface.create("sans", Typeface.BOLD));
@@ -165,10 +165,10 @@ public final class MainActivity extends Activity {
         layout.addView(mark, markParams);
 
         TextView title = new TextView(this);
-        title.setText("ARTA STUDIO");
+        title.setText("سیمرغ");
         title.setTextColor(Color.rgb(5, 5, 5));
-        title.setTextSize(13);
-        title.setLetterSpacing(0.22f);
+        title.setTextSize(22);
+        title.setLetterSpacing(0f);
         title.setTypeface(Typeface.create("sans", Typeface.BOLD));
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
@@ -186,7 +186,7 @@ public final class MainActivity extends Activity {
         layout.addView(progressBar, progressParams);
 
         TextView note = new TextView(this);
-        note.setText("در حال اتصال به آرتا…");
+        note.setText("در حال اتصال به سیمرغ…");
         note.setTextColor(Color.rgb(100, 100, 100));
         note.setTextSize(13);
         note.setGravity(Gravity.CENTER);
@@ -206,7 +206,7 @@ public final class MainActivity extends Activity {
         layout.setPadding(dp(34), dp(34), dp(34), dp(34));
 
         TextView title = new TextView(this);
-        title.setText("ارتباط با آرتا برقرار نشد");
+        title.setText("ارتباط با سیمرغ برقرار نشد");
         title.setTextColor(Color.rgb(10, 10, 10));
         title.setTextSize(22);
         title.setTypeface(Typeface.create("sans", Typeface.BOLD));
@@ -269,7 +269,7 @@ public final class MainActivity extends Activity {
         int pad = dp(20);
         input.setPadding(pad, pad / 2, pad, pad / 2);
         final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("نشانی سرور آرتا")
+                .setTitle("نشانی سرور سیمرغ")
                 .setMessage("نشانی HTTPS سرور را وارد کن؛ مثلاً https://unlimited313.site/arta-studio")
                 .setView(input)
                 .setPositiveButton("ذخیره و اتصال", null)
@@ -402,7 +402,7 @@ public final class MainActivity extends Activity {
             String cookies = CookieManager.getInstance().getCookie(url);
             if (cookies != null) request.addRequestHeader("Cookie", cookies);
             request.setTitle(filename);
-            request.setDescription("ARTA Studio");
+            request.setDescription("سیمرغ");
             request.setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
@@ -585,7 +585,7 @@ public final class MainActivity extends Activity {
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             }
             try {
-                startActivityForResult(Intent.createChooser(intent, "انتخاب فایل برای آرتا"), FILE_REQUEST);
+                startActivityForResult(Intent.createChooser(intent, "انتخاب فایل برای سیمرغ"), FILE_REQUEST);
             } catch (ActivityNotFoundException exc) {
                 filePathCallback = null;
                 callback.onReceiveValue(null);

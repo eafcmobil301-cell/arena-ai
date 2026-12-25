@@ -5,8 +5,8 @@ require_once __DIR__ . '/bootstrap.php';
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 if ($method === 'OPTIONS') {
-    header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
-    header('Access-Control-Allow-Headers: Content-Type, X-ARTA-Agent-Key, Range');
+    header('Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, X-ARTA-Agent-Key, Range');
     header('Access-Control-Max-Age: 600');
     http_response_code(204);
     exit;
@@ -22,10 +22,21 @@ if ($uriPath === $base || str_starts_with($uriPath, $base . '/')) {
 $path = '/' . ltrim($path, '/');
 
 try {
+    if (simorgh_handle_platform_routes($method, $path)) {
+        exit;
+    }
+
     if ($path === '/' || $path === '/index.php') {
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
         readfile(__DIR__ . '/index.html');
+        exit;
+    }
+
+    if ($path === '/admin' || $path === '/admin/') {
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        readfile(__DIR__ . '/admin.html');
         exit;
     }
 
@@ -36,21 +47,24 @@ try {
     if ($method === 'GET' && $path === '/api/health') {
         $state = arta_read_state();
         $bridge = arta_bridge_status($state);
+        $dispatcher = simorgh_dispatcher_status();
+        $workersOnline = (int) ($dispatcher['online_workers'] ?? 0) > 0;
         arta_json([
             'ok' => true,
-            'app' => 'ARTA Studio',
-            'app_fa' => 'آرتا استودیو',
-            'version' => '1.2-public-bridge',
+            'app' => 'Simorgh',
+            'app_fa' => 'سیمرغ',
+            'version' => '2.0-simorgh',
             'ffmpeg' => null,
             'speech' => 'browser-web-speech',
-            'search' => ['provider' => 'agent', 'configured' => $bridge['online']],
+            'search' => ['provider' => 'agent', 'configured' => $bridge['online'] || $workersOnline],
             'brain' => [
                 'configured' => true,
-                'provider' => 'arena-agent-bridge',
-                'model' => 'connected-arena-agent',
-                'online' => $bridge['online'],
+                'provider' => 'simorgh-agent-bridge',
+                'model' => 'simorgh-1',
+                'online' => $bridge['online'] || $workersOnline,
             ],
             'agent_bridge' => $bridge,
+            'dispatcher' => $dispatcher,
             'media_search' => ['enabled' => false, 'provider' => 'agent'],
             'director' => true,
             'public_base' => ARTA_PUBLIC_BASE,
@@ -89,10 +103,19 @@ try {
         }
 
         if ($action === 'inbox') {
+            simorgh_dispatch_requests();
             $state = arta_read_state();
             $pending = array_values(array_filter(
                 $state['requests'],
-                fn($item) => ($item['status'] ?? '') === 'pending'
+                function ($item) {
+                    if (($item['status'] ?? '') !== 'pending') {
+                        return false;
+                    }
+                    if (($item['route'] ?? '') === 'worker' && !empty($item['assigned_agent_id'])) {
+                        return false;
+                    }
+                    return true;
+                }
             ));
             usort($pending, fn($a, $b) => strcmp((string) $a['created_at'], (string) $b['created_at']));
             arta_json(['requests' => $pending]);
@@ -150,6 +173,9 @@ try {
                     return null;
                 }
                 if (($item['status'] ?? '') === 'pending') {
+                    if (($item['route'] ?? '') === 'worker' && !empty($item['assigned_agent_id'])) {
+                        arta_error('این درخواست به Worker متصل تخصیص یافته است.', 409);
+                    }
                     $item['status'] = 'claimed';
                     $item['claimed_at'] = arta_now();
                     $state['requests'][$requestId] = $item;
@@ -191,6 +217,7 @@ try {
             if (!$request) {
                 arta_error('درخواست پیدا نشد.', 404);
             }
+            simorgh_append_assistant_message($requestId, $answer, $result);
             arta_json(['request' => $request]);
         }
 
@@ -222,7 +249,50 @@ try {
         arta_mutate_state(function (array &$state) use ($at): void {
             $state['last_heartbeat'] = $at;
         });
-        arta_json(['online' => true, 'at' => $at]);
+        $body = arta_body();
+        $agent = null;
+        if (!empty($body['agent_id'])) {
+            $agent = simorgh_agent_register($body);
+        }
+        arta_json(['online' => true, 'at' => $at, 'agent' => $agent]);
+    }
+
+    if ($method === 'POST' && $path === '/api/agent-bridge/agents/register') {
+        arta_require_agent();
+        $body = arta_body();
+        if (empty($body['agent_id'])) {
+            arta_error('شناسهٔ ایجنت لازم است.');
+        }
+        $agent = simorgh_agent_register($body);
+        arta_json(['agent' => $agent], 201);
+    }
+
+    if ($method === 'GET' && $path === '/api/agent-bridge/commands') {
+        arta_require_agent();
+        $agentId = (string) ($_GET['agent_id'] ?? '');
+        if ($agentId === '') {
+            arta_error('شناسهٔ ایجنت لازم است.');
+        }
+        arta_json(['commands' => simorgh_agent_commands($agentId, !empty($_GET['claim']))]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/agent-bridge/commands/([a-f0-9]{8,32})/respond$#', $path, $matches)) {
+        arta_require_agent();
+        $body = arta_body();
+        $agentId = (string) ($body['agent_id'] ?? '');
+        $response = trim((string) ($body['response'] ?? $body['answer'] ?? ''));
+        if ($agentId === '' || $response === '') {
+            arta_error('شناسهٔ ایجنت و پاسخ لازم است.');
+        }
+        $command = simorgh_complete_agent_command($agentId, $matches[1], $response);
+        if (!$command) {
+            arta_error('دستور پیدا نشد.', 404);
+        }
+        $meetingId = (string) ($command['payload']['meeting_id'] ?? '');
+        if ($meetingId !== '') {
+            simorgh_meeting_add_message($meetingId, 'agent', $response, $agentId);
+        }
+        arta_json(['command' => $command]);
     }
 
     if ($method === 'GET' && $path === '/api/agent-bridge/inbox') {
@@ -300,6 +370,7 @@ try {
         if (!$request) {
             arta_error('درخواست پیدا نشد.', 404);
         }
+        simorgh_append_assistant_message($requestId, $answer, $result);
         arta_json(['request' => $request]);
     }
 
@@ -390,7 +461,7 @@ try {
                     'summary' => (string) ($extra['summary'] ?? ''),
                     'bridge' => [
                         'request_id' => $requestId,
-                        'agent' => 'Arena Agent',
+                        'agent' => 'سیمرغ',
                         'status' => 'answered',
                     ],
                 ]);
@@ -516,14 +587,14 @@ try {
         $bridge = arta_bridge_status(arta_read_state());
         arta_json([
             'configured' => true,
-            'provider' => 'arena-agent-bridge',
-            'model' => 'connected-arena-agent',
+            'provider' => 'simorgh-agent-bridge',
+            'model' => 'simorgh-1',
             'online' => $bridge['online'],
         ]);
     }
 
     if ($method === 'GET' && $path === '/api/search/status') {
-        arta_json(['provider' => 'arena-agent', 'configured' => true]);
+        arta_json(['provider' => 'simorgh-agent', 'configured' => true]);
     }
 
     if ($method === 'GET' && $path === '/api/music/catalog') {

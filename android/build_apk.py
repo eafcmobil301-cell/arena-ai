@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the ARTA Android APK with a small, reproducible Java/Android toolchain.
+"""Build the Simorgh Android APK with a small, reproducible Java/Android toolchain.
 
 The sandbox has no Android Studio. This script intentionally uses only aapt2,
 javac/dx and apksigner, so the resulting APK is a normal native Android app.
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android"
 SOURCE = ANDROID / "app" / "src" / "main"
 BUILD = ANDROID / "build"
-OUTPUT = ROOT / "arta_studio" / "static" / "downloads" / "ARTA-Studio.apk"
+OUTPUT = ROOT / "arta_studio" / "static" / "downloads" / "Simorgh-Studio.apk"
 SIGNING_DIR = ROOT / "arta_studio" / "data" / "android-signing"
 
 
@@ -154,8 +154,8 @@ def build(toolchain_dir: Path, server_url: str) -> Path:
         "--manifest", SOURCE / "AndroidManifest.xml",
         "--min-sdk-version", "24",
         "--target-sdk-version", "35",
-        "--version-code", "1",
-        "--version-name", "1.0.0",
+        "--version-code", "2",
+        "--version-name", "2.0.0",
         "--auto-add-overlay",
         resources_zip,
     ])
@@ -184,7 +184,7 @@ def build(toolchain_dir: Path, server_url: str) -> Path:
 
     keystore, password = signing_material(tools)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    signed = BUILD / "ARTA-Studio.apk"
+    signed = BUILD / "Simorgh-Studio.apk"
     run([
         tools["java"], "-jar", tools["apksigner"], "sign",
         "--ks", keystore,

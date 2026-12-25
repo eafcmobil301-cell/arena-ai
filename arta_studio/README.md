@@ -12,11 +12,14 @@ python -m venv .venv
 
 سپس `http://localhost:8000` را باز کن. در محیط Live Preview، پورت `8000` روی `0.0.0.0` در دسترس است. پورت با `PORT` قابل تغییر است.
 
-## قابلیت‌های نسخهٔ 0.3
+## قابلیت‌های نسخهٔ 1.1
 
 - برنامه‌ریز Agent برای دستور فارسی/انگلیسی و تعیین برنامهٔ اجرای شفاف
-- **میز کار واحد Agent:** گفت‌وگو، برنامهٔ اجرا، جست‌وجو، لاگ ابزارها و خروجی‌ها در یک صفحه؛ دستورهای چندبخشی مثل «لوگو + ویدیو» به‌صورت Workflow اجرا می‌شوند
-- **Director خودکار:** از یک ایدهٔ کلی، استوری‌بورد چندصحنه‌ای، تایپوگرافی متحرک، ترانزیشن، موسیقی اورجینال و خروجی MP4 می‌سازد؛ لازم نیست صحنه‌ها را جداگانه توصیف کنی
+- **رابط Chat-only سیاه‌وسفید:** همهٔ بخش‌های اضافه حذف شده‌اند؛ برنامه، جست‌وجو، لاگ ابزارها و خروجی در همان پیام Agent دیده می‌شود
+- **تحویل داخل گفت‌وگو:** ویدیوی نهایی با پلیر و دکمهٔ دانلود داخل همان پیام ساخته می‌شود؛ پیش‌نمایش یا گالری جداگانه وجود ندارد
+- **پژوهش پیش از کارگردانی:** برای هر درخواست ویدیو، جست‌وجوی Google و گردآوری اطلاعات، تصاویر و ویدیوهای مرجع انجام می‌شود؛ نتایج در اجرای ابزارها و کارت پژوهش قابل مشاهده‌اند
+- **Director خودکار و متنوع:** بر اساس موضوع، منابع و تصاویر مرجع، ساختار صحنه، چیدمان، پالت رنگی، تصویرسازی برداری، تایپوگرافی، ریتم و موسیقی را انتخاب می‌کند؛ یک قالب ثابت برای همهٔ ویدیوها استفاده نمی‌شود
+- **Workflow خودکار:** دستورهایی مثل «لوگو + ویدیو» بدون مسیریابی دستی، پشت‌سرهم و در یک پیام اجرا می‌شوند
 - سناریوی آمادهٔ معرفی خود Agent و قابلیت‌هایش، با خروجی 16:9، 9:16، 1:1 و 4:5
 - دستور صوتی فارسی با Web Speech API در Chrome/Edge
 - **شنیدن و تحلیل سیگنال صوتی:** بلندی RMS/Peak، نسبت سکوت، طیف/روشنایی صدا، تخمین BPM و شکل موج
@@ -33,12 +36,14 @@ python -m venv .venv
 - Job Queue و لاگ مرحله‌ای، پیش‌نمایش و دانلود
 - دریافت مخزن GitHub بدون اجرا یا نصب خودکار
 
-> تصویرساز و لوگوساز این نسخه موتور procedural/آفلاین هستند، نه مدل diffusion. Director نیز رندر برنامه‌ریزی‌شده و deterministic می‌سازد، نه Text-to-Video مولّد. مزیت آن خروجی واقعی، سریع و بدون API Key است.
+> تصویرساز و لوگوساز موتور procedural/آفلاین هستند، نه مدل diffusion. Director نیز رندر برنامه‌ریزی‌شده می‌سازد، نه Text-to-Video مولّد. برای نتایج مستقیم Google باید Credential رسمی تنظیم شود؛ بدون آن، وضعیت به‌صداقت نمایش داده می‌شود و آداپترهای جایگزین/منابع موجود استفاده می‌شوند.
 
-## ابزارهای تازهٔ 0.3
+## ابزارهای اضافهٔ Agent
 
 در Tool Registry و از طریق `/api/tools/run` در دسترس‌اند؛ Agent نیز در صورت نیاز از مسیرهای مناسب استفاده می‌کند:
 
+- `google.search` — پژوهش موضوع، تصاویر و ویدیوهای مرجع پیش از کارگردانی
+- `research.assets` — جمع‌آوری و استفاده از منابع متنی و بصری
 - `video.grade` — Lookهای Cinematic، Warm، Cool، Noir و Vivid
 - `video.freeze` — توقف فریم پایانی
 - `video.reverse` — معکوس‌کردن تصویر و صدا
@@ -54,9 +59,16 @@ python -m venv .venv
 
 نمونهٔ درخواست ترکیبی: «برای پرنده‌فروشی لوگو بساز و یک ویدیو بساز که روش نوشته باشه آرتا». Agent نام برند، متن روی ویدیو و دو خروجی را جدا می‌سازد و هر دو را در همان کارت اجرا نشان می‌دهد.
 
-## جست‌وجوی وب و موسیقی آنلاین
+## جست‌وجوی Google و منابع مرجع
 
-بدون کلید، ARTA وضعیت را صادقانه اعلام می‌کند؛ جست‌وجوی GitHub و کتابخانهٔ موسیقی محلی فعال می‌مانند. برای جست‌وجوی عمومی وب یکی از این‌ها را تنظیم کن:
+برای هر ویدیو، Agent پیش از رندر جست‌وجو می‌کند و اطلاعات، تصاویر و ارجاع‌های ویدیویی را جمع‌آوری می‌کند. برای فعال‌سازی جست‌وجوی رسمی Google:
+
+```bash
+export GOOGLE_API_KEY="..."
+export GOOGLE_CSE_ID="..."
+```
+
+نام‌های `GOOGLE_SEARCH_API_KEY` و `GOOGLE_SEARCH_ENGINE_ID` نیز پذیرفته می‌شوند. برای جست‌وجوی عمومی جایگزین می‌توان یکی از این‌ها را تنظیم کرد:
 
 ```bash
 # SearXNG self-hosted
@@ -69,7 +81,56 @@ export BRAVE_SEARCH_API_KEY="..."
 export JAMENDO_CLIENT_ID="..."
 ```
 
+بدون Credential، وضعیت Provider و نیاز به کلید در همان گفت‌وگو نمایش داده می‌شود؛ هیچ نتیجهٔ ساختگی به‌عنوان جست‌وجوی Google ثبت نمی‌شود. در صورت دسترسی شبکه، Wikipedia/Wikimedia و جست‌وجوی GitHub برای منابع جایگزین استفاده می‌شوند.
+
 نتیجه‌هایی که `audio_url` مستقیم دارند با دکمهٔ **افزودن به ویدیو** دانلود و میکس می‌شوند. لینک صفحهٔ YouTube/SoundCloud به‌تنهایی فایل صوتی قابل دانلود نیست. دانلود از هر منبع فقط با HTTPS عمومی انجام می‌شود و مجوز استفاده از موسیقی باید توسط کاربر بررسی شود.
+
+
+## پل مستقیم Agent (حالت زنده)
+
+اگر Agent متصل در همین Workspace فعال باشد، ARTA می‌تواند درخواست کاربر را به‌جای برنامه‌ریز محلی به خود Agent بدهد. این پل برای همکاری زنده است، نه جایگزین دائمی API:
+
+```bash
+# ترمینال ۱
+PORT=8001 ARTA_BRIDGE_MODE=auto ARTA_JOB_WORKERS=3 .venv/bin/python -m arta_studio
+
+# ترمینال ۲
+.venv/bin/python scripts/arena_agent_bridge.py
+```
+
+اسکریپت دوم heartbeat می‌فرستد و درخواست‌ها را در خروجی نشان می‌دهد. Agent متصل با کلید محلیِ `arta_studio/data/bridge/agent-key` درخواست را Claim و از مسیر `POST /api/agent-bridge/requests/{id}/respond` پاسخ می‌دهد. heartbeat منقضی شود، ARTA به برنامه‌ریز محلی برمی‌گردد. با `ARTA_BRIDGE_MODE=off` پل کاملاً غیرفعال می‌شود. وضعیت پل در `/api/health` و `/api/agent-bridge/status` دیده می‌شود.
+
+## مغز API و جست‌وجوی واقعی رسانه
+
+برای فهم آزاد دستور و برنامه‌ریزی خلاق، یک Provider واقعی LLM قابل اتصال است. در نبود آن، ARTA از برنامه‌ریز محلی استفاده می‌کند و وضعیت را پنهان نمی‌کند:
+
+```bash
+# OpenRouter
+export OPENROUTER_API_KEY="..."
+export ARTA_LLM_MODEL="openai/gpt-4o-mini"  # اختیاری
+
+# یا OpenAI
+export OPENAI_API_KEY="..."
+
+# یا Gemini
+export GEMINI_API_KEY="..."
+
+# یا هر endpoint سازگار با OpenAI (از جمله self-hosted)
+export ARTA_LLM_BASE_URL="https://llm.example.org/v1"
+export ARTA_LLM_API_KEY="..."
+export ARTA_LLM_MODEL="your-model"
+```
+
+جست‌وجوی تصویر و ویدیو از APIهای واقعی انجام می‌شود. برای عکس و ویدیوی استوک:
+
+```bash
+export PEXELS_API_KEY="..."
+export PIXABAY_API_KEY="..."
+```
+
+بدون کلید، Openverse/Wikimedia برای تصویر و Internet Archive برای ویدیو استفاده می‌شوند. هیچ نتیجهٔ نامرتبط یا تصویر پیش‌فرض جایگزین نمی‌شود. نتایج رسانه‌ای از مسیر `/api/media/search` و دانلود آن‌ها از `/api/media/download` انجام می‌شود؛ خروجی‌های ساخته‌شده نیز از `/api/files/{id}` قابل دانلودند. وضعیت اتصال در `/api/health`، `/api/search/status` و `/api/brain/status` قابل بررسی است.
+
+> GitHub Models در ۳۰ ژوئیهٔ ۲۰۲۶ بازنشسته شده است؛ توکن GitHub به‌عنوان «مغز» گزارش نمی‌شود. برای GitHub/Open-source از جست‌وجوی مخازن و دریافت مخزن استفاده می‌شود.
 
 ## APIهای اصلی
 
@@ -82,7 +143,10 @@ export JAMENDO_CLIENT_ID="..."
 | POST | `/api/image/generate` | ساخت پوستر/تصویر |
 | POST | `/api/logo/generate` | ساخت SVG/PNG لوگو |
 | POST | `/api/search` | جست‌وجوی وب یا موسیقی |
-| GET | `/api/search/status` | وضعیت Provider و نیاز به Credential |
+| GET | `/api/search/status` | وضعیت Providerهای جست‌وجو، مغز و رسانه |
+| GET | `/api/brain/status` | وضعیت مغز LLM و مدل پیکربندی‌شده |
+| POST | `/api/media/search` | جست‌وجوی واقعی عکس و ویدیو |
+| POST | `/api/media/download` | دانلود رسانهٔ انتخاب‌شده در File Registry |
 | POST | `/api/music/add` | انتخاب/ساخت موسیقی و میکس |
 | POST | `/api/music/import-url` | افزودن فایل صوتی مستقیم آنلاین |
 | POST | `/api/music/generate` | ساخت موسیقی اورجینال |
@@ -101,7 +165,8 @@ Browser UI
       └─ Typed Tools
           ├─ FFmpeg / libass / audio analysis
           ├─ Pillow Motion + Image + Logo Renderer
-          ├─ Search adapters (SearXNG / Brave / GitHub / Jamendo)
+          ├─ Research (Google CSE / reference images & videos)
+          ├─ Search adapters (SearXNG / Brave / Wikipedia / Wikimedia / GitHub / Jamendo)
           └─ git clone --depth 1 (no execution)
 ```
 

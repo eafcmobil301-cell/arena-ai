@@ -134,10 +134,10 @@ jobs:
           print(json.dumps(job, ensure_ascii=False, indent=2))
           PY
           apk_code=$(curl -sS -o /tmp/arta_roundtrip_public.apk -w '%{http_code}' \
-            --connect-timeout 15 --max-time 90 "${PUBLIC_ORIGIN}/arta-studio/static/downloads/ARTA-Studio.apk")
+            --connect-timeout 15 --max-time 90 "${PUBLIC_ORIGIN}/arta-studio/static/downloads/Simorgh-Studio.apk")
           echo "public APK HTTP $apk_code"
           test "$apk_code" = "200"
-          sha256sum /tmp/arta_roundtrip_public.apk arta_studio/static/downloads/ARTA-Studio.apk
+          sha256sum /tmp/arta_roundtrip_public.apk arta_studio/static/downloads/Simorgh-Studio.apk
 
       - name: Publish roundtrip report
         if: always()
@@ -160,7 +160,7 @@ jobs:
               'app_endpoint':os.environ['PUBLIC_ORIGIN'] + '/arta-studio/api/agent/command',
               'job':job,
               'public_apk_sha256':hashlib.sha256(apk_path.read_bytes()).hexdigest() if apk_path.exists() else '',
-              'repository_apk_sha256':hashlib.sha256(Path('arta_studio/static/downloads/ARTA-Studio.apk').read_bytes()).hexdigest(),
+              'repository_apk_sha256':hashlib.sha256(Path('arta_studio/static/downloads/Simorgh-Studio.apk').read_bytes()).hexdigest() if Path('arta_studio/static/downloads/Simorgh-Studio.apk').is_file() else '',
           }
           ok=(job.get('status') == 'completed' and (job.get('result') or {}).get('answer'))
           payload={

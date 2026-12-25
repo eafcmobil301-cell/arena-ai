@@ -303,6 +303,7 @@ def _extract_subject(text: str, logo_name: str | None = None) -> str | None:
         if not match:
             continue
         value = match.group(1).strip(" .،:؛!؟\"'«»")
+        value = re.sub(r"^(?:درباره(?:ٔ)?|در\s*مورد|معرفی)\s+", "", value).strip()
         value = re.sub(
             r"^.*(?:بساز|بسازی|درست\s*کن|بکن|بذار)\s*",
             "",
@@ -310,12 +311,67 @@ def _extract_subject(text: str, logo_name: str | None = None) -> str | None:
         ).strip()
         value = re.sub(r"^(?:برند|فروشگاه|شرکت|a|an|the)\s+", "", value, flags=re.I).strip()
         value = re.sub(r"\s+و\s+(?:بعد|سپس)(?:\s+.*)?$", "", value).strip()
+        value = re.sub(
+            r"\s+برای\s+(?:اینستاگرام|یوتیوب|تلگرام|تیک‌تاک|توییتر|لینکدین|شبکه‌های\s+اجتماعی)\s*$",
+            "",
+            value,
+        ).strip()
         value = re.sub(r"\s+(?:و|با)$", "", value).strip()
         if value in {"بساز", "بکن", "کن", "کنه", "درست کن", "معرفی"}:
             continue
         if 1 <= len(value) <= 90:
             return value
     return None
+
+def _business_descriptor(text: str, brand: str | None = None) -> str | None:
+    """Find the business/subject separately from the exact brand mark.
+
+    In «برای پرنده‌فروشی لوگو بساز ... روش نوشته باشه آرتا» the business is
+    «پرنده‌فروشی» while «آرتا» is the requested mark.  The generic subject
+    extractor cannot always see that distinction, so this helper looks at the
+    noun phrase attached to «برای» and removes instruction words.
+    """
+    candidates: list[str] = []
+    patterns = (
+        r"(?:برای|جهت)\s+(.+?)(?=\s+(?:لوگو|ویدیو|ویدئو|کلیپ|موشن|فیلم|تیزر|بساز|بسازی|درست\s*کن|بکن|که|تا|توش|روش|رویش|روی|نوشته)|$|[،,.؛;!?؟])",
+        r"(?:لوگو|ویدیو|ویدئو|کلیپ|موشن|فیلم|تیزر)\s+(?:برای|جهت)\s+(.+?)(?=\s+(?:به\s*نام|بساز|بسازی|درست\s*کن|بکن|با\s|یک\s|یه\s|که|تا|توش|روش|رویش|روی|نوشته)|$|[،,.؛;!?؟])",
+        r"(?:for|about)\s+(.+?)(?=\s+(?:logo|video|film|and|with|on|make|create|design|that|written)\b|$|[,.!?])",
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, text, re.I):
+            value = match.group(1).strip(" .،:؛!؟\"'«»")
+            value = re.sub(r"^(?:برند|فروشگاه|شرکت|a|an|the)\s+", "", value, flags=re.I).strip()
+            value = re.sub(r"\s+(?:رو|را)$", "", value).strip()
+            if value:
+                candidates.append(value)
+    direct = _extract_subject(text)
+    if direct:
+        candidates.append(direct)
+    brand_clean = clean_text(brand or "")
+    platforms = {
+        "اینستاگرام", "یوتیوب", "تلگرام", "تیک‌تاک", "توییتر", "لینکدین",
+        "شبکه‌های اجتماعی", "instagram", "youtube", "telegram", "tiktok",
+    }
+    for value in candidates:
+        value = clean_text(value)
+        if not value or value.casefold() in platforms or (brand_clean and value == brand_clean):
+            continue
+        if re.fullmatch(r"(?:بساز|بکن|درست\s*کن|یک|یه|ویدیو|لوگو)", value):
+            continue
+        return value[:90]
+    return None
+
+
+def _logo_identity(text: str, overlay_text: str | None) -> tuple[str | None, str]:
+    """Return (logo name, business descriptor) without mixing their roles."""
+    extracted = _extract_logo_name(text)
+    if overlay_text:
+        descriptor = _business_descriptor(text, overlay_text)
+        if not descriptor and extracted and clean_text(extracted) != clean_text(overlay_text):
+            descriptor = extracted
+        return clean_text(overlay_text)[:60], clean_text(descriptor or "")[:90]
+    return extracted, ""
+
 
 def _tool_plan(
     tool: str,
@@ -405,12 +461,12 @@ def build_plan(
         word in lowered
         for word in ("بساز", "بکن", "درست کن", "تولید", "بذار", "create", "make", "generate", "design")
     ) or (
-        any(word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "لوگو", "موشن", "پوستر", "تصویر", "بنر"))
+        any(word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "لوگو", "موشن", "پوستر", "تصویر", "بنر", "فیلم", "تیزر", "مستند"))
         and any(word in lowered for word in ("می‌خواهم", "می‌خوام", "بده", "با نوشته", "با متن", "به نام", "لطفاً"))
     )
     music_words = any(word in lowered for word in ("آهنگ", "موسیقی", "music", "song", "soundtrack", "موزیک"))
     search_words = any(
-        word in lowered for word in ("سرچ", "جستجو", "جست‌وجو", "search", "پیدا کن", "آنلاین", "اینترنت")
+        word in lowered for word in ("سرچ", "جستجو", "جست‌وجو", "search", "find", "پیدا کن", "آنلاین", "اینترنت")
     )
     media_reference = any(
         word in lowered
@@ -423,7 +479,13 @@ def build_plan(
     director_requested = (
         not media_reference
         and build_words
-        and any(word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "موشن", "معرفی", "showreel", "video"))
+        and any(
+            word in lowered
+            for word in (
+                "ویدیو", "ویدئو", "کلیپ", "موشن", "فیلم", "تیزر", "مستند",
+                "معرفی", "showreel", "video", "film", "teaser", "documentary",
+            )
+        )
         and (
             any(
                 word in lowered
@@ -458,23 +520,82 @@ def build_plan(
         and not logo_requested
     )
     video_requested = build_words and any(
-        word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "موشن", "showreel", "video")
+        word in lowered
+        for word in (
+            "ویدیو", "ویدئو", "کلیپ", "موشن", "فیلم", "تیزر", "مستند",
+            "showreel", "video", "film", "teaser", "documentary",
+        )
     )
     search_requested = search_words and any(
         word in lowered for word in ("سرچ", "جستجو", "جست‌وجو", "search", "اینترنت", "آنلاین")
     )
+    search_body = re.sub(
+        r"^(?:لطفا\s+)?(?:در\s+)?(?:اینترنت|web|وب)?\s*"
+        r"(?:سرچ|جستجو|جست‌وجو|search|find|پیدا\s*کن)\s*(?:کن)?\s*[:：]?\s*",
+        "",
+        lowered,
+        flags=re.I,
+    ).strip()
+    media_noun = r"(?:عکس|تصویر|تصاویر|ویدیو|ویدئو|کلیپ|فیلم|image|images|photo|photos|video|videos|footage)"
+    media_search_requested = bool(
+        search_words
+        and not build_words
+        and (
+            re.match(rf"{media_noun}\b", search_body, re.I)
+            or re.search(rf"{media_noun}\s+(?:از|of|درباره)\b", lowered, re.I)
+            or (
+                any(word in lowered for word in ("عکس", "تصویر", "image", "photo"))
+                and any(word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "فیلم", "video", "footage"))
+            )
+            or re.search(rf"(?:find|search|پیدا\s*کن|سرچ).*{media_noun}\s*$", lowered, re.I)
+        )
+    )
+    if media_search_requested:
+        search_requested = False
     listen_requested = has_audio_media and any(
         word in lowered for word in ("گوش", "شنیدن", "تحلیل صدا", "آنالیز صدا", "ریتم", "تمپو", "بلندی", "bpm")
     )
     overlay_text = _extract_overlay_text(text) or _extract_explicit_name(text)
-    logo_name = _extract_logo_name(text) if logo_requested else None
-    subject = _extract_subject(text, logo_name)
+    raw_logo_name = _extract_logo_name(text) if logo_requested else None
+    logo_name, logo_descriptor = _logo_identity(text, overlay_text) if logo_requested else (None, "")
+    # Keep the film subject tied to the user's topic, not the extracted brand
+    # name (a logo can carry a different short brand mark).
+    descriptor = _business_descriptor(text, overlay_text)
+    subject = _extract_subject(text)
+    if not subject or (logo_name and clean_text(subject) == clean_text(logo_name)):
+        subject = descriptor or subject
+    if not subject and logo_descriptor:
+        subject = logo_descriptor
+    if subject and logo_name and clean_text(subject) == clean_text(logo_name) and logo_descriptor:
+        subject = logo_descriptor
 
     # A sentence can contain several jobs.  Execute them as one visible agent
     # workflow instead of forcing the user to repeat each command separately.
-    task_count = sum((bool(search_requested), bool(logo_requested), bool(video_requested), bool(image_requested)))
+    task_count = sum(
+        (
+            bool(media_search_requested),
+            bool(search_requested),
+            bool(logo_requested),
+            bool(video_requested),
+            bool(image_requested),
+        )
+    )
     if _allow_workflow and task_count >= 2 and not listen_requested:
         tasks: list[dict] = []
+        if media_search_requested:
+            wants_image = any(word in lowered for word in ("عکس", "تصویر", "image", "photo"))
+            wants_video = any(word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "فیلم", "video", "footage"))
+            tasks.append(
+                {
+                    "intent": "media_search",
+                    "steps": [{"tool": "media.search", "label": "جست‌وجوی تصاویر و ویدیوهای مرتبط"}],
+                    "media": {
+                        "query": subject or text,
+                        "type": "all" if wants_image and wants_video else "video" if wants_video else "image",
+                    },
+                    "requires_media": False,
+                }
+            )
         if search_requested:
             prefix = re.match(
                 r"^(?:لطفا\s+)?(?:در\s+)?(?:اینترنت|web|وب)?\s*"
@@ -512,11 +633,14 @@ def build_plan(
             )
             tasks.append(search_plan)
         if logo_requested:
-            name = logo_name or ("bird shop" if "bird" in lowered else "ARTA")
+            name = logo_name or raw_logo_name or ("پرنده‌فروشی" if "پرنده" in text else "bird shop" if "bird" in lowered else "ARTA")
+            descriptor = logo_descriptor
             logo_plan = build_plan(f"لوگو برای «{name}» بساز", _allow_workflow=False)
-            logo_plan["logo"]["name"] = name
-            if overlay_text and clean_text(overlay_text) != clean_text(name):
-                logo_plan["logo"]["slogan"] = overlay_text
+            logo_plan["logo"]["name"] = clean_text(name)[:60]
+            if descriptor:
+                logo_plan["logo"]["slogan"] = descriptor
+            elif overlay_text and clean_text(overlay_text) != clean_text(name):
+                logo_plan["logo"]["slogan"] = clean_text(overlay_text)
             if any(word in lowered for word in ("پرنده", "bird", "طوطی", "قناری")):
                 logo_plan["logo"]["symbol"] = "bird"
             tasks.append(logo_plan)
@@ -528,6 +652,17 @@ def build_plan(
                     "aspect": aspect or "16:9",
                     "headline": overlay_text,
                     "subject": subject,
+                    "music": (
+                        {
+                            "query": text,
+                            "start": start,
+                            "end": end,
+                            "use_attached": bool(has_media and media_kind == "audio"),
+                            "excerpt": start is not None or end is not None,
+                        }
+                        if music_words
+                        else None
+                    ),
                 }
             )
             tasks.append(video_plan)
@@ -646,15 +781,34 @@ def build_plan(
     if director_requested:
         duration_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:ثانیه|s)\b", normalize_digits(text), re.I)
         total_duration = _number(duration_match.group(1)) if duration_match else None
+        music_request = None
+        if music_words:
+            music_request = {
+                "query": text,
+                "start": start,
+                "end": end,
+                "use_attached": bool(has_media and media_kind == "audio"),
+                "excerpt": start is not None or end is not None,
+            }
+        steps = [
+            {"tool": "research.search", "label": "جست‌وجوی موضوع و جمع‌آوری اطلاعات"},
+            {"tool": "research.assets", "label": "یافتن تصاویر و ویدیوهای مرتبط"},
+            {"tool": "director.storyboard", "label": "طراحی روایت و صحنه‌های متناسب با موضوع"},
+            {"tool": "motion.scenes", "label": "موشن، ترکیب‌بندی و ترانزیشن"},
+            {
+                "tool": "music.generate",
+                "label": (
+                    "برش بازهٔ درخواستی از موسیقی"
+                    if music_request and music_request.get("excerpt")
+                    else "انتخاب یا ساخت موسیقی متناسب"
+                ),
+            },
+            {"tool": "ffmpeg.encode", "label": "رندر نهایی و ساخت کاور"},
+        ]
         return {
             "intent": "direct_video",
-            "reply": "خودم ایده را به استوری‌بورد، صحنه‌ها، موشن، ترانزیشن و موسیقی تبدیل می‌کنم؛ نیازی به تعیین تک‌تک صحنه‌ها نیست.",
-            "steps": [
-                {"tool": "director.storyboard", "label": "طراحی خودکار روایت و صحنه‌ها"},
-                {"tool": "motion.scenes", "label": "انیمیشن چندصحنه‌ای و ترانزیشن"},
-                {"tool": "music.generate", "label": "ساخت موسیقی اورجینال متناسب"},
-                {"tool": "ffmpeg.encode", "label": "رندر نهایی و ساخت کاور"},
-            ],
+            "reply": "اول موضوع را جست‌وجو و منابع متنی و تصویری جمع می‌کنم؛ بعد بر اساس همان داده‌ها یک ویدیوی اختصاصی می‌سازم و داخل همین پیام تحویل می‌دهم.",
+            "steps": steps,
             "director": {
                 "prompt": text,
                 "aspect": aspect or "16:9",
@@ -662,16 +816,17 @@ def build_plan(
                 "sound": not mute,
                 "headline": overlay_text,
                 "subject": subject,
+                "music": music_request,
             },
             "requires_media": False,
         }
 
     if logo_requested:
-        logo_name = _extract_logo_name(text) or "ARTA"
+        logo_name = logo_name or raw_logo_name or "ARTA"
         slogan_match = re.search(r"(?:شعار|slogan)\s*[:：]?\s*(.+?)(?:\s+بساز|\s+درست کن|$)", text, re.I)
-        slogan = slogan_match.group(1).strip() if slogan_match else ""
+        slogan = slogan_match.group(1).strip() if slogan_match else logo_descriptor
         if not slogan and overlay_text and clean_text(overlay_text) != clean_text(logo_name):
-            slogan = overlay_text
+            slogan = _business_descriptor(text, overlay_text) or ""
         if any(word in lowered for word in ("پرنده", "bird", "طوطی", "قناری")):
             symbol = "bird"
         elif any(word in lowered for word in ("گل", "طبیعت", "leaf", "nature")):
@@ -763,6 +918,37 @@ def build_plan(
             "requires_media": False,
         }
 
+    if media_search_requested:
+        prefix = re.match(
+            r"^(?:لطفا\s+)?(?:در\s+)?(?:اینترنت|web|وب)?\s*"
+            r"(?:سرچ|جستجو|جست‌وجو|search|find|پیدا\s*کن)\s*(?:کن)?\s*[:：]?\s*",
+            text,
+            re.I,
+        )
+        raw_query = text[prefix.end():] if prefix else text
+        query = re.sub(
+            r"\b(?:سرچ|جستجو|جست‌وجو|search|find|show|پیدا\s*کن|"
+            r"عکس(?:‌ها)?|تصویر(?:ها)?|تصاویر|ویدیو(?:ها)?|ویدئو(?:ها)?|کلیپ(?:‌ها)?|فیلم(?:‌ها)?|"
+            r"images?|photos?|videos?|footage|از|برای|در|درباره|of|about|and|و|the|a|an|relevant|مناسب)\b",
+            " ",
+            raw_query,
+            flags=re.I,
+        )
+        query = re.sub(r"\s+", " ", query).strip(" .،,:؛;!؟?\"'«»") or (subject or text)
+        wants_image = any(word in lowered for word in ("عکس", "تصویر", "image", "photo"))
+        wants_video = any(word in lowered for word in ("ویدیو", "ویدئو", "کلیپ", "فیلم", "video", "footage"))
+        media_type = "all" if wants_image and wants_video else "video" if wants_video else "image"
+        return {
+            "intent": "media_search",
+            "reply": "در API رسانه جست‌وجو می‌کنم و فقط نتایج مرتبطِ قابل دانلود را نشان می‌دهم؛ نه یک تصویر پیش‌فرض نامرتبط.",
+            "steps": [
+                {"tool": "media.search", "label": "جست‌وجوی API تصاویر و ویدیوهای مرتبط"},
+                {"tool": "media.download", "label": "آماده‌سازی پیش‌نمایش و دانلود نتایج"},
+            ],
+            "media": {"query": query, "type": media_type},
+            "requires_media": False,
+        }
+
     if search_words:
         query = re.sub(r"^(?:لطفا\s+)?(?:در\s+)?(?:اینترنت|web|وب)?\s*(?:سرچ|جستجو|جست‌وجو|search)\s*(?:کن)?\s*[:：]?\s*", "", text, flags=re.I)
         return {
@@ -824,10 +1010,11 @@ def build_plan(
         motion_duration = _extract_duration(text, 4.0)
         return {
             "intent": "create_motion",
-            "reply": f"یک موشن {motion_duration:g} ثانیه‌ای با عنوان «{motion_title}» می‌سازم.",
+            "reply": f"اول موضوع را جست‌وجو می‌کنم؛ بعد یک موشن اختصاصی {motion_duration:g} ثانیه‌ای با عنوان «{motion_title}» می‌سازم و همین‌جا نشان می‌دهم.",
             "steps": [
+                {"tool": "google.search", "label": "جست‌وجوی موضوع و منابع بصری"},
                 {"tool": "motion.render", "label": "طراحی صحنه و تایپوگرافی متحرک"},
-                {"tool": "ffmpeg.encode", "label": "رندر MP4 و ساخت موسیقی متنی"},
+                {"tool": "ffmpeg.encode", "label": "رندر MP4 و ساخت موسیقی"},
             ],
             "motion": {
                 "title": motion_title,

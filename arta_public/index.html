@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark light" />
+  <title>سیمرغ — دستیار هوشمند</title>
+  <link rel="icon" href="static/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="static/simorgh.css" />
+</head>
+<body>
+  <div class="auth-screen" id="auth-screen">
+    <section class="auth-visual" aria-hidden="true">
+      <div class="auth-orbit orbit-one"></div>
+      <div class="auth-orbit orbit-two"></div>
+      <img src="static/logo.svg" alt="" class="auth-logo" />
+      <p class="auth-kicker">SIMORGH INTELLIGENCE</p>
+      <h1>اندیشه‌ای که<br><span>بال می‌گیرد.</span></h1>
+      <p class="auth-lead">از یک گفت‌وگوی ساده تا ساخت فایل، تصویر، ویدیو و پروژه‌های پیچیده؛ همه در یک فضای امن و یکپارچه.</p>
+      <div class="auth-features">
+        <span>سه مدل هوشمند</span><span>خروجی فایل</span><span>حریم خصوصی</span>
+      </div>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-card">
+        <div class="auth-mobile-brand"><img src="static/logo.svg" alt="" /><span>سیمرغ</span></div>
+        <p class="eyebrow">به سیمرغ خوش آمدی</p>
+        <h2 id="auth-title">وارد حسابت شو</h2>
+        <p class="muted" id="auth-subtitle">برای ادامه، ایمیل و رمز عبورت را وارد کن.</p>
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="active" data-auth-tab="login">ورود</button>
+          <button type="button" data-auth-tab="register">ثبت‌نام</button>
+        </div>
+        <form id="login-form" class="auth-form">
+          <label>ایمیل<input name="email" type="email" autocomplete="email" required placeholder="you@example.com" dir="ltr" /></label>
+          <label>رمز عبور<input name="password" type="password" autocomplete="current-password" required minlength="8" placeholder="••••••••" dir="ltr" /></label>
+          <button class="primary-button" type="submit">ورود به سیمرغ</button>
+        </form>
+        <form id="register-form" class="auth-form" hidden>
+          <label>نام نمایشی<input name="name" type="text" autocomplete="name" required minlength="2" maxlength="100" placeholder="نام تو" /></label>
+          <label>ایمیل<input name="email" type="email" autocomplete="email" required placeholder="you@example.com" dir="ltr" /></label>
+          <label>رمز عبور<input name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="حداقل ۸ نویسه" dir="ltr" /></label>
+          <button class="primary-button" type="submit">ساخت حساب سیمرغ</button>
+        </form>
+        <div class="auth-divider"><span>یا</span></div>
+        <div id="google-button" class="google-button-wrap"></div>
+        <button type="button" id="google-fallback" class="google-button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.68-.06-1.36-.19-2.02H12v3.83h5.38a4.6 4.6 0 0 1-2 3.02v2.48h3.23c1.9-1.74 2.99-4.31 2.99-7.31Z"/><path fill="#34A853" d="M12 22c2.7 0 4.98-.9 6.63-2.43l-3.24-2.48c-.9.6-2.05.96-3.39.96-2.61 0-4.82-1.76-5.61-4.12H3.06v2.56A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.39 13.93A6 6 0 0 1 6.07 12c0-.67.12-1.32.32-1.93V7.51H3.06A10 10 0 0 0 2 12c0 1.61.39 3.14 1.06 4.49l3.33-2.56Z"/><path fill="#EA4335" d="M12 6.04c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.94 5.51l3.33 2.56C7.18 7.8 9.39 6.04 12 6.04Z"/></svg>
+          <span>ورود با حساب گوگل</span>
+        </button>
+        <p class="auth-note" id="google-note">ورود با گوگل پس از تنظیم Client ID توسط مدیریت فعال می‌شود.</p>
+        <p class="auth-legal">با ورود، قوانین استفاده و حریم خصوصی سیمرغ را می‌پذیری.</p>
+        <a class="apk-link" href="static/downloads/Simorgh-Studio.apk" download>دانلود APK اندروید</a>
+      </div>
+      <a class="admin-entry" href="admin">ورود مدیریت</a>
+    </section>
+  </div>
+
+  <div class="app-shell" id="app-shell" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head">
+        <a class="brand" href="./">
+          <img src="static/logo.svg" alt="" />
+          <span><b>سیمرغ</b><small>SIMORGH</small></span>
+        </a>
+        <button class="icon-button sidebar-close" id="sidebar-close" type="button" aria-label="بستن منو">×</button>
+      </div>
+      <button class="new-chat" id="new-chat" type="button"><span>＋</span> گفت‌وگوی تازه</button>
+      <div class="sidebar-label">گفت‌وگوها</div>
+      <nav class="conversation-list" id="conversation-list" aria-label="گفت‌وگوهای من"></nav>
+      <div class="sidebar-bottom">
+        <button class="plan-card" id="plan-card" type="button">
+          <span class="plan-card-top"><b id="current-plan-name">حساب آزاد</b><span id="plan-badge">FREE</span></span>
+          <small id="plan-card-copy">مشاهدهٔ اشتراک و سهمیه</small>
+        </button>
+        <div class="user-row">
+          <span class="avatar" id="user-avatar">س</span>
+          <span class="user-copy"><b id="user-name">کاربر</b><small id="user-email"></small></span>
+          <button class="icon-button" id="profile-button" type="button" title="تنظیمات حساب" aria-label="تنظیمات حساب">⚙</button>
+        </div>
+      </div>
+    </aside>
+    <button class="sidebar-scrim" id="sidebar-scrim" type="button" aria-label="بستن منو"></button>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="topbar-right">
+          <button class="icon-button menu-button" id="menu-button" type="button" aria-label="بازکردن منو">☰</button>
+          <div class="conversation-heading"><b id="conversation-title">گفت‌وگوی تازه</b><span id="connection-status">در حال اتصال…</span></div>
+        </div>
+        <div class="topbar-actions">
+          <label class="model-picker" title="انتخاب مدل">
+            <span class="model-dot"></span>
+            <select id="model-select" aria-label="مدل سیمرغ"></select>
+          </label>
+          <button class="icon-button" id="theme-toggle" type="button" title="تغییر پوسته" aria-label="تغییر پوسته">☾</button>
+          <button class="icon-button" id="notifications-button" type="button" title="اعلان‌ها" aria-label="اعلان‌ها">♢<span class="notification-dot" id="notification-dot" hidden></span></button>
+          <button class="icon-button" id="meeting-button" type="button" title="جلسهٔ یک‌به‌یک" aria-label="جلسهٔ یک‌به‌یک">◎</button>
+          <button class="icon-button" id="export-button" type="button" title="خروجی گفت‌وگو" aria-label="خروجی گفت‌وگو">⇩</button>
+        </div>
+      </header>
+
+      <section class="messages" id="messages" aria-live="polite">
+        <div class="empty-state" id="empty-state">
+          <img src="static/logo.svg" alt="سیمرغ" />
+          <p class="eyebrow">دستیار هوشمند سیمرغ</p>
+          <h1>سلام، <span id="welcome-name">دوست من</span></h1>
+          <p>پیامت را بنویس؛ پاسخ، فایل و نتیجهٔ کار را همین‌جا تحویل بگیر.</p>
+        </div>
+      </section>
+
+      <footer class="composer-area">
+        <div class="usage-line" id="usage-line"></div>
+        <div class="attachment-preview" id="attachment-preview" hidden>
+          <span id="attachment-name"></span><button type="button" id="attachment-remove">×</button>
+        </div>
+        <form class="composer" id="composer">
+          <input id="file-input" type="file" hidden />
+          <button class="composer-icon" id="attach-button" type="button" title="پیوست" aria-label="پیوست">＋</button>
+          <textarea id="message-input" rows="1" maxlength="8000" placeholder="برای سیمرغ بنویس…"></textarea>
+          <button class="composer-icon" id="mic-button" type="button" title="گفتار به متن" aria-label="گفتار به متن">🎙</button>
+          <button class="send-button" id="send-button" type="submit" aria-label="ارسال">↑</button>
+        </form>
+        <div class="composer-meta"><span>سیمرغ ممکن است خطا کند؛ اطلاعات مهم را بررسی کن.</span><span>Shift + Enter برای خط جدید</span></div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal" id="profile-modal" hidden>
+    <div class="modal-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">حساب کاربری</p><h2>تنظیمات حساب</h2>
+      <form id="profile-form" class="stack-form">
+        <label>نام نمایشی<input name="name" id="profile-name" maxlength="100" /></label>
+        <label>رمز عبور تازه<input name="password" type="password" minlength="8" placeholder="برای تغییر، رمز تازه وارد کن" dir="ltr" /></label>
+        <button class="primary-button" type="submit">ذخیرهٔ تغییرات</button>
+      </form>
+      <a class="secondary-button download-app-link" href="static/downloads/Simorgh-Studio.apk" download>دانلود اپلیکیشن اندروید سیمرغ</a>
+      <button class="secondary-button" id="support-button" type="button">گزارش مشکل / درخواست پشتیبانی</button>
+      <button class="danger-button" id="logout-button" type="button">خروج از حساب</button>
+    </div>
+  </div>
+
+  <div class="modal" id="billing-modal" hidden>
+    <div class="modal-card billing-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">اشتراک سیمرغ</p><h2>پلن حساب خودت را انتخاب کن</h2>
+      <div class="billing-status" id="billing-status">در حال دریافت اطلاعات…</div>
+      <div id="billing-content"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="notifications-modal" hidden>
+    <div class="modal-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">پیام‌های سیمرغ</p><h2>اعلان‌ها</h2>
+      <div id="notifications-list" class="notifications-list"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="export-modal" hidden>
+    <div class="modal-card small-modal">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">خروجی گفت‌وگو</p><h2>کدام فایل را می‌سازی؟</h2>
+      <div class="export-grid">
+        <button type="button" data-export="pdf"><b>PDF</b><small>مناسب خواندن و چاپ</small></button>
+        <button type="button" data-export="md"><b>Markdown</b><small>متن ساختاریافته</small></button>
+        <button type="button" data-export="txt"><b>Text</b><small>متن ساده</small></button>
+        <button type="button" data-export="json"><b>JSON</b><small>دادهٔ کامل گفت‌وگو</small></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="meeting-modal" hidden>
+    <div class="modal-card meeting-modal-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <div id="meeting-home">
+        <p class="eyebrow">ارتباط مستقیم</p><h2>جلسهٔ یک‌به‌یک</h2>
+        <div class="meeting-start-grid">
+          <div class="meeting-start-card"><b>جلسه با سیمرغ</b><small>یک گفت‌وگوی مستقیم و اختصاصی</small><select id="meeting-model-select" aria-label="مدل جلسه"></select><button class="primary-button" id="start-assistant-meeting" type="button">شروع جلسه</button></div>
+          <div class="meeting-start-card"><b>جلسه با ایجنت</b><small>یکی از ایجنت‌های متصل را انتخاب کن</small><select id="meeting-agent-select" aria-label="ایجنت"></select><button class="secondary-button" id="start-agent-meeting" type="button">شروع جلسه</button></div>
+        </div>
+        <div class="support-history"><h3>جلسه‌های من</h3><div id="meeting-list" class="compact-list"></div></div>
+      </div>
+      <div id="meeting-room" hidden>
+        <div class="meeting-room-head"><div><p class="eyebrow">جلسهٔ فعال</p><h2 id="meeting-room-title"></h2></div><div><button class="secondary-button" id="back-to-meetings" type="button">بازگشت</button><button class="danger-button" id="end-meeting-button" type="button">پایان</button></div></div>
+        <div class="meeting-room-messages" id="meeting-room-messages"></div>
+        <form class="meeting-room-composer" id="meeting-room-form"><textarea id="meeting-room-input" rows="2" maxlength="8000" placeholder="پیام در جلسه…" required></textarea><button class="send-button" type="submit" aria-label="ارسال">↑</button></form>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="support-modal" hidden>
+    <div class="modal-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">پشتیبانی سیمرغ</p><h2>درخواست یا نگرانی خودت را ثبت کن</h2>
+      <form id="support-form" class="stack-form">
+        <label>موضوع<input name="subject" required maxlength="140" placeholder="مثلاً: مشکل در ساخت خروجی PDF" /></label>
+        <label>شرح<textarea name="message" rows="4" required maxlength="4000" placeholder="توضیح کوتاهی از درخواست یا مشکل…"></textarea></label>
+        <button class="primary-button" type="submit">ثبت درخواست</button>
+      </form>
+      <div class="support-history"><h3>درخواست‌های من</h3><div id="support-list" class="compact-list"></div></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="static/vendor/html2canvas.min.js"></script>
+  <script src="static/vendor/jspdf.umd.min.js"></script>
+  <script src="static/simorgh.js"></script>
+</body>
+</html>

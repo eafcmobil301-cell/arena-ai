@@ -330,7 +330,7 @@ jobs:
           bootstrap_code=$(curl -sS -o /tmp/arta_bootstrap_response.txt -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 "${PUBLIC_ORIGIN}/arta-studio/bootstrap.php")
           apk_code=$(curl -sS -o /tmp/arta_public_apk.apk -w '%{http_code}' \
-            --connect-timeout 15 --max-time 60 "${PUBLIC_ORIGIN}/arta-studio/static/downloads/ARTA-Studio.apk")
+            --connect-timeout 15 --max-time 60 "${PUBLIC_ORIGIN}/arta-studio/static/downloads/Simorgh-Studio.apk")
           echo "health=$health_code index=$index_code bootstrap=$bootstrap_code apk=$apk_code"
           cat /tmp/arta_public_health.json 2>/dev/null
           echo

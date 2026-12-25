@@ -86,9 +86,9 @@ def test_compound_persian_request_becomes_one_agent_workflow():
     assert plan["intent"] == "agent_workflow"
     assert [task["intent"] for task in plan["tasks"]] == ["logo_generate", "direct_video"]
     logo, video = plan["tasks"]
-    assert logo["logo"]["name"] == "پرنده فروشی"
+    assert logo["logo"]["name"] == "آرتا"
     assert logo["logo"]["symbol"] == "bird"
-    assert logo["logo"]["slogan"] == "آرتا"
+    assert logo["logo"]["slogan"] == "پرنده فروشی"
     assert video["director"]["headline"] == "آرتا"
     assert video["director"]["subject"] == "پرنده فروشی"
 
@@ -106,8 +106,8 @@ def test_colloquial_overlay_text_and_english_planning():
 
     logo_only = build_plan("یه لوگو برای پرنده فروشی بساز روش نوشته باشه آرتا")
     assert logo_only["intent"] == "logo_generate"
-    assert logo_only["logo"]["name"] == "پرنده فروشی"
-    assert logo_only["logo"]["slogan"] == "آرتا"
+    assert logo_only["logo"]["name"] == "آرتا"
+    assert logo_only["logo"]["slogan"] == "پرنده فروشی"
 
     desire = build_plan("یه ویدیو می‌خوام برای پرنده فروشی روش نوشته باشه آرتا")
     assert desire["intent"] == "direct_video"
@@ -123,8 +123,9 @@ def test_colloquial_overlay_text_and_english_planning():
     english = build_plan("make a logo for a bird shop and a video with ARTA on it")
     assert english["intent"] == "agent_workflow"
     logo, video = english["tasks"]
-    assert logo["logo"]["name"] == "bird shop"
+    assert logo["logo"]["name"] == "ARTA"
     assert logo["logo"]["symbol"] == "bird"
+    assert logo["logo"]["slogan"] == "bird shop"
     assert video["director"]["headline"] == "ARTA"
     assert video["director"]["subject"] == "bird shop"
 
