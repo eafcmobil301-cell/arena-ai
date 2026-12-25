@@ -69,8 +69,7 @@ jobs:
               SSL/list_certs \
               SSH/get_port \
               Branding/get_applications \
-              Cron/list_cron \
-              Fileman/list_files?dir=%2Fhome%2Funsite%2Fpublic_html&types=dir
+              Cron/list_cron
             do
               safe_name=$(printf '%s' "$endpoint" | tr '/' '_')
               code=$(request "$endpoint" "/tmp/${safe_name}.json")
@@ -78,6 +77,8 @@ jobs:
             done
           fi
 
+          fileman_code=$(request "Fileman/list_files?dir=%2Fhome%2Funsite%2Fpublic_html&types=dir" "/tmp/Fileman_list_files?dir=%2Fhome%2Funsite%2Fpublic_html&types=dir.json")
+          echo "Fileman/list_files HTTP $fileman_code"
           echo "before-api2-cron" >> /tmp/arta_shell_markers.txt
           api2_cron_code=$(curl -sS -o /tmp/arta_api2_cron.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
