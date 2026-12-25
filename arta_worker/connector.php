@@ -369,6 +369,49 @@ function worker_brain_http(array $messages, array $payload, array $config, calla
     if ($url === '') {
         throw new RuntimeException('نشانی brain_url تنظیم نشده است.');
     }
+    if ($brain === 'pollinations') {
+        $prompt = '';
+        foreach (array_reverse($messages) as $message) {
+            if (($message['role'] ?? '') === 'user' && trim((string) ($message['content'] ?? '')) !== '') {
+                $prompt = trim((string) $message['content']);
+                break;
+            }
+        }
+        if ($prompt === '') {
+            throw new RuntimeException('پیام کاربر برای brain پیدا نشد.');
+        }
+        $prompt = "Answer clearly in Persian unless the user asks otherwise. User request: " . $prompt;
+        $model = trim((string) ($config['brain_model'] ?: 'openai')) ?: 'openai';
+        $endpoint = rtrim($url, '/') . '/' . rawurlencode($prompt) . '?' . http_build_query([
+            'model' => $model,
+            'private' => 'true',
+            'seed' => random_int(1, 999999),
+        ]);
+        $lastError = '';
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $handle = curl_init($endpoint);
+            curl_setopt_array($handle, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 15,
+                CURLOPT_TIMEOUT => 150,
+                CURLOPT_USERAGENT => 'Simorgh-Worker/' . SIMORGH_WORKER_VERSION,
+                CURLOPT_HTTPHEADER => ['Accept: text/plain'],
+            ]);
+            $raw = curl_exec($handle);
+            $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+            $retryAfter = (int) curl_getinfo($handle, CURLINFO_RETRY_AFTER);
+            $error = curl_error($handle);
+            curl_close($handle);
+            if ($raw !== false && $status >= 200 && $status < 300 && trim((string) $raw) !== '') {
+                return trim((string) $raw);
+            }
+            $lastError = $raw === false ? $error : ('HTTP ' . $status . ': ' . substr((string) $raw, 0, 240));
+            $delay = $retryAfter > 0 ? min(75, $retryAfter) : 12;
+            $progress();
+            sleep(min(75, $delay));
+        }
+        throw new RuntimeException('brain رایگان پاسخ نداد: ' . $lastError);
+    }
     $headers = [];
     if ($brain === 'openai') {
         $apiKey = trim((string) $config['brain_api_key']);

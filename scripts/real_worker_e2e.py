@@ -30,6 +30,7 @@ CPANEL_PASS = os.environ.get("ARTA_CPANEL_PASS", "")
 DATA_DIR = os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707a6")
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 MODEL = os.environ.get("GITHUB_MODEL", "openai/gpt-4o-mini")
+BRAIN_PROVIDER = os.environ.get("WORKER_BRAIN_PROVIDER", "github").strip().lower()
 ROOT = Path(__file__).resolve().parents[1]
 
 PROMPTS = [
@@ -134,11 +135,16 @@ def main() -> None:
         raise SystemExit("ARTA_CPANEL_PASS is not configured")
     if not GITHUB_TOKEN:
         raise SystemExit("GITHUB_TOKEN is not configured")
+    use_pollinations = BRAIN_PROVIDER == "pollinations"
     report = {
         "base": BASE,
         "connector": "arta_worker/connector.php",
         "transport": "authenticated Worker API: register → heartbeat → inbox → claim → respond",
-        "brain": {"provider": "GitHub Models", "url": "https://models.github.ai/inference/chat/completions", "model": MODEL},
+        "brain": {
+            "provider": "Pollinations real external LLM" if use_pollinations else "GitHub Models",
+            "url": "https://text.pollinations.ai" if use_pollinations else "https://models.github.ai/inference/chat/completions",
+            "model": "openai" if use_pollinations else MODEL,
+        },
         "answers": [],
         "checks": {},
     }
@@ -156,10 +162,10 @@ def main() -> None:
         "poll_interval": 1,
         "heartbeat_interval": 2,
         "lease_renew_interval": 2,
-        "brain": "openai",
-        "brain_url": "https://models.github.ai/inference/chat/completions",
-        "brain_api_key": GITHUB_TOKEN,
-        "brain_model": MODEL,
+        "brain": "pollinations" if use_pollinations else "openai",
+        "brain_url": "https://text.pollinations.ai" if use_pollinations else "https://models.github.ai/inference/chat/completions",
+        "brain_api_key": "" if use_pollinations else GITHUB_TOKEN,
+        "brain_model": "openai" if use_pollinations else MODEL,
         "brain_timeout": 120,
         "state_file": str(work / "worker-state.json"),
         "log_file": str(work / "worker.log"),

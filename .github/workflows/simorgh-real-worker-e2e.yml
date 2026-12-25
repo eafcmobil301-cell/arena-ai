@@ -50,6 +50,7 @@ jobs:
         env:
           ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
           GITHUB_TOKEN: ${{ github.token }}
+          WORKER_BRAIN_PROVIDER: pollinations
           REAL_WORKER_REPORT: /tmp/real-worker-report.json
         run: |
           set +e
