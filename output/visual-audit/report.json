@@ -1,0 +1,19 @@
+{
+  "base": "https://unlimited313.site/arta-studio",
+  "prompts": [
+    "برای یک کافهٔ کتاب در تهران سه ایدهٔ کوتاه و خلاقانه برای تبلیغ پیشنهاد بده.",
+    "در پایتون چطور یک فایل JSON را بخوانم و بنویسم؟ یک مثال کوتاه و قابل اجرا بزن.",
+    "سه راه عملی برای کاهش مصرف برق در خانه پیشنهاد بده؛ برای هرکدام توضیح کوتاهی بنویس."
+  ],
+  "answers": [],
+  "downloads": [],
+  "console_errors": [],
+  "page_errors": [],
+  "checks": {
+    "registration": {
+      "email": "simorgh-visual-1798234301880@example.com",
+      "authenticated_ui": true
+    },
+    "fatal": "page.waitForSelector: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('#model-select option') to be visible\n    65 × locator resolved to 3 elements. Proceeding with the first one: <option value=\"simorgh-1\">سیمرغ ۱</option>\n\n    at /tmp/simorgh-visual/audit.mjs:74:12"
+  }
+}
