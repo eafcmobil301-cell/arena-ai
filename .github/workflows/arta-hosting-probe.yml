@@ -41,6 +41,8 @@ jobs:
         run: |
           set +e
           set -u
+          exec 2>/tmp/arta_shell_error.txt
+          echo "query-start" > /tmp/arta_shell_markers.txt
           base="https://${HOST}:2083/execute"
           request() {
             local module_function="$1"
@@ -52,8 +54,10 @@ jobs:
             printf '%s' "$code"
           }
 
+          echo "before-stats" >> /tmp/arta_shell_markers.txt
           auth_code=$(request "Stats/get_bandwidth" /tmp/arta_stats.json)
           echo "Stats/get_bandwidth HTTP $auth_code"
+          echo "after-stats" >> /tmp/arta_shell_markers.txt
           if [ "$auth_code" = "200" ]; then
             for endpoint in \
               DomainInfo/list_domains \
@@ -74,6 +78,7 @@ jobs:
             done
           fi
 
+          echo "before-api2-cron" >> /tmp/arta_shell_markers.txt
           api2_cron_code=$(curl -sS -o /tmp/arta_api2_cron.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
             -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
@@ -83,6 +88,7 @@ jobs:
             --data-urlencode "cpanel_jsonapi_module=Cron" \
             --data-urlencode "cpanel_jsonapi_func=listcron" 2>/tmp/arta_api2_cron_error || true)
           echo "API2 Cron listcron HTTP $api2_cron_code"
+          echo "before-python" >> /tmp/arta_shell_markers.txt
 
           AUTH_CODE="$auth_code" python3 - 2>/tmp/arta_python_error.txt <<'PY'
           import json
@@ -306,6 +312,8 @@ jobs:
           else:
               report = {
                   'internal_error': Path('/tmp/arta_python_error.txt').read_text(errors='replace')[-12000:] if Path('/tmp/arta_python_error.txt').exists() else 'report script did not run',
+                  'shell_error': Path('/tmp/arta_shell_error.txt').read_text(errors='replace')[-12000:] if Path('/tmp/arta_shell_error.txt').exists() else '',
+                  'shell_markers': Path('/tmp/arta_shell_markers.txt').read_text(errors='replace') if Path('/tmp/arta_shell_markers.txt').exists() else '',
                   'report_script_exit': Path('/tmp/arta_report_script_exit.txt').read_text(errors='replace') if Path('/tmp/arta_report_script_exit.txt').exists() else 'unknown',
               }
           ssh_path = Path('/tmp/arta_ssh_result.json')
