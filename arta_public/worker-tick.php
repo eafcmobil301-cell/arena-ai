@@ -9,7 +9,7 @@ declare(strict_types=1);
  * the same authenticated connector; this file never fabricates an answer.
  */
 ignore_user_abort(true);
-set_time_limit(300);
+set_time_limit(180);
 
 $dataDir = getenv('ARTA_DATA_DIRECTORY') ?: '/home/unsite/arta-studio-data-3b4707a6';
 $key = trim((string) @file_get_contents($dataDir . '/agent-key'));

@@ -447,7 +447,7 @@ function worker_brain_http(array $messages, array $payload, array $config, calla
     }
     $response = null;
     $lastError = null;
-    for ($attempt = 0; $attempt < 5; $attempt++) {
+    for ($attempt = 0; $attempt < 3; $attempt++) {
         try {
             $response = worker_http('POST', $url, $headers, $body, $config, $progress);
             $lastError = null;
@@ -455,13 +455,14 @@ function worker_brain_http(array $messages, array $payload, array $config, calla
         } catch (Throwable $error) {
             $lastError = $error;
             $message = $error->getMessage();
+            worker_log('تلاش brain ' . ($attempt + 1) . ' ناموفق: ' . substr($message, 0, 400), $config);
             $limited = str_contains($message, 'HTTP 402') || str_contains($message, 'HTTP 429')
                 || str_contains($message, 'Free limit') || str_contains($message, 'rate limit');
-            if (!$limited || $attempt === 4) {
+            if (!$limited || $attempt === 2) {
                 throw $error;
             }
             $progress();
-            sleep(48);
+            sleep(5);
         }
     }
     if (!is_array($response)) {

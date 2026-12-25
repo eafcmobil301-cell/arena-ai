@@ -772,7 +772,7 @@ function simorgh_kick_worker(): void
             return;
         }
         ignore_user_abort(true);
-        set_time_limit(300);
+        set_time_limit(180);
         if (!defined('SIMORGH_WORKER_ALLOW_EMBEDDED')) {
             define('SIMORGH_WORKER_ALLOW_EMBEDDED', true);
         }

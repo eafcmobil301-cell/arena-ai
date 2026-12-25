@@ -120,7 +120,7 @@ jobs:
             "allow_without_key": true,
             "brain_model": "openai",
             "brain_command": "",
-            "brain_timeout": 240,
+            "brain_timeout": 60,
             "state_file": "/home/unsite/arta-worker/worker-01-state.json",
             "log_file": "/home/unsite/arta-worker/worker-01.log",
             "max_runtime": 55
