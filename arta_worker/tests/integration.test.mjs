@@ -227,3 +227,92 @@ echo 'KEY_WRITTEN';
     assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex'));
   }
 });
+test('admin Worker brain settings store a secret without returning it to the browser', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'simorgh-admin-test-'));
+  const appRoot = path.join(work, 'app');
+  copyTree(PUBLIC, appRoot);
+  fs.writeFileSync(path.join(appRoot, 'admin-code.php'), `<?php
+require_once '/app/bootstrap.php';
+$path = arta_data_dir() . '/admin-setup-code.txt';
+echo is_file($path) ? file_get_contents($path) : '';
+`);
+  const port = await freePort();
+  const brainPort = await freePort();
+  const server = spawn(process.execPath, [
+    path.join(HERE, 'server.mjs'),
+    '--root', appRoot,
+    '--port', String(port),
+    '--brain-port', String(brainPort),
+    '--process-id', String(300 + (process.pid % 1000)),
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => {
+    server.kill('SIGTERM');
+    fs.rmSync(work, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${port}/arta-studio`;
+  await waitFor(`${base}/api/health`);
+
+  let response = await request(base, '/api/admin/setup-state');
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.setup_required, true);
+
+  const codeResponse = await fetch(`http://127.0.0.1:${port}/arta-studio/admin-code.php`);
+  const setupCode = (await codeResponse.text()).trim();
+  assert.match(setupCode, /^[A-F0-9]{24}$/);
+
+  response = await request(base, '/api/admin/setup', {
+    method: 'POST',
+    body: {
+      username: 'simorgh-test-admin',
+      password: 'Admin-Test-Pass123!',
+      setup_code: setupCode,
+    },
+  });
+  assert.equal(response.status, 201, response.text);
+  const adminCookie = `simorgh_admin=${(response.headers.get('set-cookie').match(/simorgh_admin=([a-f0-9]{64})/) || [])[1]}`;
+  const adminCsrf = response.data.csrf;
+  assert.ok(adminCsrf);
+
+  response = await request(base, '/api/admin/settings', {
+    method: 'POST',
+    cookie: adminCookie,
+    headers: { 'X-CSRF-Token': adminCsrf },
+    body: {
+      worker_brain: {
+        provider: 'openrouter',
+        base_url: 'https://openrouter.ai/api/v1/chat/completions',
+        api_key: 'integration-secret-key',
+        model: 'openai/gpt-4o-mini',
+        model_pro: 'openai/gpt-4o',
+        model_pro_max: 'openai/gpt-4o',
+      },
+    },
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.settings.worker_brain.api_key_configured, true);
+  assert.equal(Object.hasOwn(response.data.settings.worker_brain, 'api_key'), false);
+
+  response = await request(base, '/api/admin/settings', { cookie: adminCookie });
+  assert.equal(response.status, 200, response.text);
+  assert.doesNotMatch(response.text, /integration-secret-key/);
+  assert.equal(response.data.settings.worker_brain.api_key_configured, true);
+  assert.equal(Object.hasOwn(response.data.settings.worker_brain, 'api_key'), false);
+
+  response = await request(base, '/api/admin/settings', {
+    method: 'POST',
+    cookie: adminCookie,
+    headers: { 'X-CSRF-Token': adminCsrf },
+    body: { worker_brain: { api_key: '' } },
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.settings.worker_brain.api_key_configured, true, 'blank key must preserve the saved key');
+
+  response = await request(base, '/api/admin/settings', {
+    method: 'POST',
+    cookie: adminCookie,
+    headers: { 'X-CSRF-Token': adminCsrf },
+    body: { worker_brain: { clear_api_key: true } },
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.settings.worker_brain.api_key_configured, false);
+});
