@@ -100,6 +100,7 @@ def main() -> None:
 
     while True:
         try:
+            bridge("/api/agent-bridge/heartbeat", agent_key, method="POST", payload={})
             inbox = bridge("/api/agent-bridge/inbox", agent_key)
             pending = inbox.get("requests") or []
             for item in pending:
