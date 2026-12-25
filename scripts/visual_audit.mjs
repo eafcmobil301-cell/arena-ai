@@ -9,6 +9,17 @@ const promptsPath = process.env.SIMORGH_PROMPTS || path.resolve('scripts/visual-
 const prompts = JSON.parse(fs.readFileSync(promptsPath, 'utf8'));
 fs.mkdirSync(outDir, { recursive: true });
 const report = { base, prompts, answers: [], downloads: [], console_errors: [], page_errors: [], checks: {} };
+function persistFatal(error) {
+  try {
+    report.checks.fatal = String(error?.stack || error);
+    fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
+    console.error(report.checks.fatal);
+  } finally {
+    process.exit(1);
+  }
+}
+process.on('uncaughtException', persistFatal);
+process.on('unhandledRejection', persistFatal);
 
 process.env.LD_LIBRARY_PATH = '/tmp/al2023/lib:' + (process.env.LD_LIBRARY_PATH || '');
 const browser = await playwright.launch({
