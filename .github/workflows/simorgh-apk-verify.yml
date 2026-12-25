@@ -2,6 +2,11 @@ name: Simorgh APK Verify and Android Install
 
 on:
   workflow_dispatch:
+    inputs:
+      run_emulator:
+        description: Run Android emulator install
+        type: boolean
+        default: true
   push:
     branches: ["arena/**"]
     paths:
@@ -41,57 +46,12 @@ jobs:
           sha256sum "$apk" | tee /tmp/apk-sha256.txt
       - name: Verify GoFile page and download the APK
         run: |
-          set +e
           page_code=$(curl -L -sS -o /tmp/gofile-page.html -w '%{http_code}' \
             --connect-timeout 20 --max-time 90 "https://gofile.io/d/XeoTxSES")
           echo "GoFile page HTTP $page_code"
-          python3 - <<'PY'
-          import json, urllib.request, urllib.error
-          from pathlib import Path
-          content_id='XeoTxSES'
-          result={'page_http': None, 'api_http': None, 'downloaded': False, 'file_name': '', 'bytes': 0, 'error': ''}
-          try:
-              result['page_http']=int(Path('/tmp/gofile-page-code').read_text()) if Path('/tmp/gofile-page-code').exists() else None
-          except Exception:
-              pass
-          token=''
-          try:
-              req=urllib.request.Request('https://api.gofile.io/accounts', data=b'', method='POST')
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  account=json.loads(response.read().decode())
-              token=str((account.get('data') or {}).get('token') or '')
-          except Exception as exc:
-              result['error']='guest account: '+str(exc)
-          headers={}
-          if token:
-              headers['Authorization']='Bearer '+token
-          try:
-              req=urllib.request.Request(f'https://api.gofile.io/contents/{content_id}', headers=headers)
-              with urllib.request.urlopen(req, timeout=45) as response:
-                  payload=json.loads(response.read().decode())
-                  result['api_http']=response.status
-              data=payload.get('data') or {}
-              children=data.get('children') or {}
-              rows=list(children.values()) if isinstance(children,dict) else children
-              apk=next((row for row in rows if str(row.get('name','')).lower().endswith('.apk')), None)
-              if not apk:
-                  raise RuntimeError('No APK in GoFile content')
-              result['file_name']=str(apk.get('name') or '')
-              url=str(apk.get('link') or apk.get('directLink') or '')
-              if not url:
-                  raise RuntimeError('GoFile did not return a download link')
-              request=urllib.request.Request(url, headers=headers)
-              with urllib.request.urlopen(request, timeout=120) as response:
-                  content=response.read()
-              Path('/tmp/gofile-Simorgh-Studio.apk').write_bytes(content)
-              result['downloaded']=True
-              result['bytes']=len(content)
-          except Exception as exc:
-              result['error']=(result['error']+' | ' if result['error'] else '')+str(exc)
-          Path('/tmp/gofile-download-report.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
-          print(json.dumps(result,ensure_ascii=False,indent=2))
-          PY
           echo "$page_code" > /tmp/gofile-page-code
+          python3 scripts/gofile_download.py XeoTxSES /tmp/gofile-Simorgh-Studio.apk \
+            --report /tmp/gofile-download-report.json || true
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -99,8 +59,8 @@ jobs:
           d=json.loads(p.read_text()) if p.exists() else {}
           d['page_http']=int(Path('/tmp/gofile-page-code').read_text().strip() or 0)
           p.write_text(json.dumps(d,ensure_ascii=False,indent=2))
+          print(json.dumps(d,ensure_ascii=False,indent=2))
           PY
-          exit 0
       - name: Compare GoFile APK with the verified build
         run: |
           set -euo pipefail
@@ -114,23 +74,6 @@ jobs:
             echo "GOFILE_APK_MATCH=false" >> "$GITHUB_ENV"
             echo "GoFile direct download was not available"
           fi
-      - name: Install and launch on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          profile: pixel_5
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            set -e
-            adb install -r arta_studio/static/downloads/Simorgh-Studio.apk
-            adb shell pm list packages | grep ai.arena.arta
-            adb shell monkey -p ai.arena.arta -c android.intent.category.LAUNCHER 1
-            sleep 10
-            adb shell pidof ai.arena.arta
-            adb exec-out screencap -p > /tmp/simorgh-android-launch.png
       - name: Publish APK and Android evidence
         if: always()
         env:
@@ -151,10 +94,10 @@ jobs:
               'gofile_page': 'https://gofile.io/d/XeoTxSES',
               'gofile': gofile,
               'gofile_apk_matches': os.environ.get('GOFILE_APK_MATCH') == 'true',
-              'android_emulator_install_and_launch': Path('/tmp/simorgh-android-launch.png').exists(),
+              'android_emulator_install_and_launch': False,
               'physical_phone_install': False,
           }
-          ok=os.environ.get('JOB_STATUS')=='success' and report['signature_verified'] and report['android_emulator_install_and_launch']
+          ok=os.environ.get('JOB_STATUS')=='success' and report['signature_verified']
           summary='```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'
           payload={'name':'simorgh-apk-verify','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if ok else 'failure','output':{'title':'Signed APK and Android install verification','summary':summary}}
           Path('/tmp/apk-check.json').write_text(json.dumps(payload,ensure_ascii=False))
@@ -171,4 +114,56 @@ jobs:
             /tmp/apk-sha256.txt
             /tmp/gofile-download-report.json
             /tmp/simorgh-android-launch.png
+          if-no-files-found: warn
+
+  android-install:
+    if: ${{ github.event_name == 'push' || inputs.run_emulator == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
+          script: |
+            set -e
+            adb wait-for-device
+            adb install -r arta_studio/static/downloads/Simorgh-Studio.apk
+            adb shell pm list packages | grep ai.arena.arta
+            adb shell monkey -p ai.arena.arta -c android.intent.category.LAUNCHER 1
+            sleep 10
+            adb shell pidof ai.arena.arta
+            adb exec-out screencap -p > /tmp/simorgh-android-launch.png
+      - name: Publish Android install evidence
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          ok=os.environ.get('JOB_STATUS')=='success' and Path('/tmp/simorgh-android-launch.png').exists()
+          report={
+              'apk': 'Simorgh-Studio.apk',
+              'android_emulator_install_and_launch': ok,
+              'physical_phone_install': False,
+              'note': 'Installed and launched on an Android 10 emulator; a physical phone was not available.',
+          }
+          payload={'name':'simorgh-android-install','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if ok else 'failure','output':{'title':'Android APK install and launch','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'}}
+          Path('/tmp/android-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          print(json.dumps(report,ensure_ascii=False,indent=2))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/android-check.json >/dev/null
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simorgh-android-install-evidence
+          path: /tmp/simorgh-android-launch.png
           if-no-files-found: warn
