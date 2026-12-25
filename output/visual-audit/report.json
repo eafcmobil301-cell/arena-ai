@@ -8,59 +8,92 @@
   "answers": [
     {
       "prompt": "برای یک کافهٔ کتاب در تهران سه ایدهٔ کوتاه و خلاقانه برای تبلیغ پیشنهاد بده.",
-      "answer": "۱. **«شبِ یک صفحه»** — هر پنجشنبه یک صفحه از یک کتاب روی فنجان‌ها چاپ شود؛ مشتری‌ها عکس فنجان را با هشتگ `#یک_صفحه_با_سیمرغ` منتشر کنند و در قرعه‌کشی یک کتاب شرکت کنند.\n\n۲. **«قفسهٔ مهمان»** — هر هفته یک نویسنده، کتاب‌فروش یا کتاب‌خوان محلی پنج کتاب محبوبش را با یادداشت دست‌نویس معرفی کند. معرفی کوتاه ویدئویی آن‌ها در اینستاگرام و اجرای زندهٔ همان قفسه در کافه، دلیل تازه‌ای برای مراجعه می‌سازد.\n\n۳. **«بلیطِ ادامهٔ داستان»** — با هر خرید، یک نشانک باQR به مشتری داده شود. QR به یک متن صوتی دو‌دقیقه‌ای یا معمای ادبی وصل است؛ حل معما در کافه، تخفیف «کتاب بعدی» می‌آورد. این ایده هم تجربه می‌سازد و هم مشتری را برای بار بعد برمی‌گرداند.",
-      "characters": 637
+      "answer": "۱. **«کتابِ امشبِ میز»** — روی هر میز یک کتاب با یک یادداشت کوتاه از کتاب‌فروش بگذار؛ مشتری می‌تواند همان‌جا چند صفحه بخواند و اگر کتاب را پسندید، تخفیف «همراه قهوه» بگیرد.\n\n۲. **«قرارِ کتاب‌خوان‌ها»** — هفته‌ای یک میز ۶ نفره برای معرفی کتاب‌های خوانده‌شده برگزار کن؛ هر نفر در دو دقیقه یک کتاب پیشنهاد می‌دهد و در پایان یک انتخاب مشترک برای بحث بعدی مشخص می‌شود.\n\n۳. **«نشانکِ فصل بعد»** — داخل هر کتاب یک نشانک با QR بگذار که به فهرست پخش کوتاه یا یادداشت صوتی کتاب‌فروش وصل است؛ اسکن آن تخفیف مراجعهٔ بعد را فعال می‌کند و دلیل مشخصی برای بازگشت می‌سازد.",
+      "characters": 556
     },
     {
       "prompt": "در پایتون چطور یک فایل JSON را بخوانم و بنویسم؟ یک مثال کوتاه و قابل اجرا بزن.",
-      "answer": "با ماژول استاندارد `json`؛ برای متن فارسی `ensure_ascii=False` و encoding مناسب UTF-8 مهم است:\n\n```python\nimport json\nfrom pathlib import Path\n\npath = Path(\"data.json\")\n\n# نوشتن\ndata = {\"name\": \"سیمرغ\", \"items\": [1, 2, 3]}\npath.write_text(\n    json.dumps(data, ensure_ascii=False, indent=2),\n    encoding=\"utf-8\",\n)\n\n# خواندن\nloaded = json.loads(path.read_text(encoding=\"utf-8\"))\nprint(loaded[\"name\"])\nprint(loaded[\"items\"])\n```\n\nاگر فایل وجود نداشته باشد، هنگام خواندن `FileNotFoundError` می‌گیری؛ برای دادهٔ کاربر، خواندن و نوشتن را در `try/except` قرار بده و از `json.JSONDecodeError` هم برای فایل خراب استفاده کن.",
-      "characters": 617
-    },
-    {
-      "prompt": "سه راه عملی برای کاهش مصرف برق در خانه پیشنهاد بده؛ برای هرکدام توضیح کوتاهی بنویس.",
-      "answer": "۱. **وسایل پرمصرف را در ساعات اوج مصرف کمتر به کار ببر.** لباسشویی، ظرفشویی و اتو را تا حد امکان خارج از ساعات پرتقاضا و با ظرفیت کامل روشن کن. این کار هزینه و فشار شبکه را کم می‌کند، بدون آنکه نیاز به خرید وسیلهٔ تازه داشته باشد.\n\n۲. **نشتی‌های سرمایشی و گرمایشی را برطرف کن.** درزگیر دور در و پنجره، سرویس فیلتر کولر یا تهویه و تنظیم دمای منطقی (حدود ۲۴ تا ۲۶ درجه در سرمایش) معمولاً اثر محسوسی دارد. پرده یا سایه‌بان برای جلوگیری از ورود مستقیم آفتاب هم به کاهش کار کولر کمک می‌کند.\n\n۳. **روشنایی و حالت آماده‌به‌کار را مدیریت کن.** لامپ‌های پرمصرف را با LED جایگزین کن و برای تلویزیون، رایانه و شارژرها از محافظ برق با کلید استفاده کن. بسیاری از دستگاه‌ها در حالت Standby هم برق مصرف می‌کنند؛ خاموش‌کردن واقعی، مخصوصاً در ساعات طولانی عدم استفاده، مصرف پنهان را کم می‌کند.",
-      "characters": 776
+      "answer": "با ماژول استاندارد `json` و `Path`؛ برای فارسی `encoding=\"utf-8\"` و `ensure_ascii=False` را فراموش نکن:\n\n```python\nimport json\nfrom pathlib import Path\n\npath = Path(\"data.json\")\ndata = {\"name\": \"سیمرغ\", \"items\": [1, 2, 3]}\n\n# نوشتن\npath.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding=\"utf-8\")\n\n# خواندن\nloaded = json.loads(path.read_text(encoding=\"utf-8\"))\nprint(loaded[\"name\"])\nprint(loaded[\"items\"])\n```\n\nبرای فایل معیوب `json.JSONDecodeError` و برای نبودن فایل `FileNotFoundError` را با `try/except` مدیریت کن.",
+      "characters": 534
     }
   ],
   "downloads": [
     {
       "name": "answer-1.pdf",
-      "bytes": 136991
+      "bytes": 124518
     },
     {
       "name": "answer-1.md",
-      "bytes": 1141
+      "bytes": 1002
     },
     {
       "name": "answer-1.txt",
-      "bytes": 1141
+      "bytes": 1002
     },
     {
       "name": "answer-1.json",
-      "bytes": 1457
-    },
-    {
-      "name": "conversation.pdf",
-      "bytes": 483860
-    },
-    {
-      "name": "conversation.md",
-      "bytes": 3911
-    },
-    {
-      "name": "conversation.txt",
-      "bytes": 4076
-    },
-    {
-      "name": "conversation.json",
-      "bytes": 7018
+      "bytes": 1342
     }
   ],
   "console_errors": [],
   "page_errors": [],
   "checks": {
+    "layout": {
+      "auth_dark": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": [
+          {
+            "tag": "DIV",
+            "id": "",
+            "className": "auth-orbit orbit-one",
+            "left": -230,
+            "right": 270
+          }
+        ]
+      },
+      "auth_light": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": [
+          {
+            "tag": "DIV",
+            "id": "",
+            "className": "auth-orbit orbit-one",
+            "left": -230,
+            "right": 270
+          }
+        ]
+      },
+      "app_light": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": []
+      },
+      "app_dark": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": []
+      },
+      "chat_1": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": []
+      },
+      "chat_2": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": []
+      }
+    },
     "registration": {
-      "email": "simorgh-visual-1798234380281@example.com",
+      "email": "simorgh-visual-1798234567766@example.com",
       "authenticated_ui": true
     },
     "answer_export_buttons": [
@@ -70,19 +103,6 @@
       "Text",
       "JSON"
     ],
-    "mobile_menu": true,
-    "admin_setup_text": "SIMORGH CONTROL\n\nراه‌اندازی مدیریت سیمرغ\n\nیک بار نام کاربری و رمز قوی مدیریت را بساز.\n\nنام کاربری\nرمز عبور\nتکرار رمز عبور\nکد راه‌اندازی\n\nبرای جلوگیری از تصاحب پنل، کد داخل فایل admin-setup-code.txt در پوشهٔ داده‌های پل را وارد کن.\n\nساخت حساب مدیریت\nبازگشت به سیمرغ",
-    "answers_completed": 3,
-    "export_formats_completed": [
-      "answer-1.pdf",
-      "answer-1.md",
-      "answer-1.txt",
-      "answer-1.json",
-      "conversation.pdf",
-      "conversation.md",
-      "conversation.txt",
-      "conversation.json"
-    ],
-    "page_error_count": 0
+    "fatal": "page.waitForFunction: Timeout 480000ms exceeded.\n    at /tmp/simorgh-visual/audit.mjs:114:14"
   }
 }
