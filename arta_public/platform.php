@@ -736,32 +736,50 @@ function simorgh_append_assistant_message(string $requestId, string $answer, arr
 
 function simorgh_kick_worker(): void
 {
-    // cPanel Cron can be throttled or disabled on shared hosting. Kick the
-    // bounded, lock-protected Worker directly after a user message as well.
-    $worker = '/home/unsite/arta-worker/worker-cron.php';
-    if (!is_file($worker)) {
+    // Shared cPanel Cron may be throttled. Wake the bounded, lock-protected
+    // Worker through a token-gated loopback HTTPS request without waiting for
+    // the LLM response in the user's request.
+    $workerDir = '/home/unsite/arta-worker';
+    $key = trim((string) @file_get_contents('/home/unsite/arta-studio-data-3b4707a6/agent-key'));
+    if ($key === '' || !is_file($workerDir . '/connector.php')) {
         return;
     }
-    $command = '/usr/bin/php ' . $worker . ' > /dev/null 2>&1 &';
+    $token = hash_hmac('sha256', (string) floor(time() / 30), $key);
+    $host = 'unlimited313.site';
+    $path = '/arta-studio/worker-tick.php?token=' . rawurlencode($token);
+    $request = "GET {$path} HTTP/1.1\r\nHost: {$host}\r\nConnection: close\r\n\r\n";
+    $socket = false;
     try {
-        if (function_exists('exec')) {
-            @exec($command);
-            return;
+        if (function_exists('stream_socket_client')) {
+            $socket = @stream_socket_client('ssl://' . $host . ':443', $errno, $errstr, 2);
         }
-        if (function_exists('shell_exec')) {
-            @shell_exec($command);
-            return;
+        if (!$socket && function_exists('fsockopen')) {
+            $socket = @fsockopen('ssl://' . $host, 443, $errno, $errstr, 2);
         }
-        if (function_exists('system')) {
-            @system($command);
+        if ($socket) {
+            @fwrite($socket, $request);
+            @fclose($socket);
             return;
-        }
-        if (function_exists('passthru')) {
-            @passthru($command);
         }
     } catch (Throwable $error) {
-        error_log('Simorgh Worker kick failed: ' . $error->getMessage());
+        error_log('Simorgh Worker wake failed: ' . $error->getMessage());
     }
+    // Last-resort embedded execution. The Worker remains lock-protected and
+    // bounded; normal hosting uses the non-blocking HTTPS wake above.
+    register_shutdown_function(static function () use ($workerDir): void {
+        $lock = @fopen($workerDir . '/worker-web.lock', 'c');
+        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+            return;
+        }
+        ignore_user_abort(true);
+        set_time_limit(70);
+        if (!defined('SIMORGH_WORKER_ALLOW_EMBEDDED')) {
+            define('SIMORGH_WORKER_ALLOW_EMBEDDED', true);
+        }
+        $argv = ['connector.php', '--config', $workerDir . '/worker-01.json'];
+        $_SERVER['argv'] = $argv;
+        require $workerDir . '/connector.php';
+    });
 }
 
 function simorgh_send_user_message(array $user, string $conversationId, string $content, array $fileIds = [], string $route = 'worker'): array

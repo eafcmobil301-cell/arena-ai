@@ -217,8 +217,11 @@ function worker_http(string $method, string $url, array $headers = [], ?array $b
         throw new RuntimeException('پاسخ سرور JSON معتبر نیست (HTTP ' . $status . '): ' . ($preview !== '' ? $preview : 'empty body'));
     }
     if ($status < 200 || $status >= 300) {
-        $message = (string) ($decoded['detail'] ?? $decoded['error'] ?? 'خطای HTTP ' . $status);
-        throw new RuntimeException($message . ' (HTTP ' . $status . ')');
+        $errorValue = $decoded['detail'] ?? $decoded['error'] ?? ('خطای HTTP ' . $status);
+        if (is_array($errorValue)) {
+            $errorValue = json_encode($errorValue, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        throw new RuntimeException((string) $errorValue . ' (HTTP ' . $status . ')');
     }
     return $decoded;
 }
