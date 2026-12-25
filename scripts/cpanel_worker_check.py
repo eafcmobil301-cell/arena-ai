@@ -25,10 +25,10 @@ def main() -> None:
     key = agent_key()
     token = hmac.new(key.encode(), str(int(time.time() // 30)).encode(), hashlib.sha256).hexdigest()
     try:
-        with urllib.request.urlopen(BASE + "/worker-tick.php?token=" + token + "&probe=brain", timeout=75) as response:
-            report["checks"]["cpanel_brain_probe"] = json.loads(response.read().decode())
+        with urllib.request.urlopen(BASE + "/worker-tick.php?token=" + token + "&probe=candidates", timeout=75) as response:
+            report["checks"]["cpanel_brain_candidates"] = json.loads(response.read().decode())
     except Exception as exc:
-        report["checks"]["cpanel_brain_probe"] = {"error": f"{type(exc).__name__}: {exc}"}
+        report["checks"]["cpanel_brain_candidates"] = {"error": f"{type(exc).__name__}: {exc}"}
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     csrf = ""
