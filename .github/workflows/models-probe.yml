@@ -27,6 +27,10 @@ jobs:
           }
           probe_alt azure -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Content-Type: application/json" -d "$body" https://models.inference.ai.azure.com/chat/completions
           probe_alt root -H "Authorization: Bearer ${GITHUB_TOKEN}" https://models.github.ai/
+          probe_alt pollinations_get https://text.pollinations.ai/Say%20a%20short%20Persian%20sentence%20about%20books
+          poll_body='{"model":"openai","messages":[{"role":"user","content":"Say a short Persian sentence about books."}]}'
+          probe_alt pollinations_post -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai
+          probe_alt pollinations_post2 -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai/chat/completions
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,7 +39,7 @@ jobs:
           import json, os
           from pathlib import Path
           data={}
-          for name in ('worker','github','azure','root'):
+          for name in ('worker','github','azure','root','pollinations_get','pollinations_post','pollinations_post2'):
               data[name]={
                   'headers': Path('/tmp/'+name+'.headers').read_text(errors='replace')[-3000:] if Path('/tmp/'+name+'.headers').exists() else '',
                   'body': Path('/tmp/'+name+'.body').read_text(errors='replace')[:5000] if Path('/tmp/'+name+'.body').exists() else '',
