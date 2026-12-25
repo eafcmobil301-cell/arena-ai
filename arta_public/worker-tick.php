@@ -38,9 +38,19 @@ if (isset($_GET['probe']) && in_array($_GET['probe'], ['brain', 'candidates'], t
             'body' => ['model' => 'openai', 'messages' => [['role' => 'user', 'content' => 'Give one short tip for saving electricity at home.']], 'temperature' => 0.4],
             'headers' => ['Content-Type: application/json'],
         ],
-        'llm7' => [
+        'llm7_fast' => [
             'url' => 'https://api.llm7.io/v1/chat/completions',
-            'body' => ['model' => 'gpt-4o-mini', 'messages' => [['role' => 'user', 'content' => 'Give one short tip for saving electricity at home.']], 'temperature' => 0.4],
+            'body' => ['model' => 'fast', 'messages' => [['role' => 'user', 'content' => 'Give one short tip for saving electricity at home.']], 'temperature' => 0.4],
+            'headers' => ['Content-Type: application/json', 'Authorization: Bearer unused'],
+        ],
+        'llm7_codestral' => [
+            'url' => 'https://api.llm7.io/v1/chat/completions',
+            'body' => ['model' => 'codestral-latest', 'messages' => [['role' => 'user', 'content' => 'Give one short tip for saving electricity at home.']], 'temperature' => 0.4],
+            'headers' => ['Content-Type: application/json', 'Authorization: Bearer unused'],
+        ],
+        'llm7_mistral' => [
+            'url' => 'https://api.llm7.io/v1/chat/completions',
+            'body' => ['model' => 'mistral-Nemo-Instruct-2407', 'messages' => [['role' => 'user', 'content' => 'Give one short tip for saving electricity at home.']], 'temperature' => 0.4],
             'headers' => ['Content-Type: application/json', 'Authorization: Bearer unused'],
         ],
         'huggingface' => [
