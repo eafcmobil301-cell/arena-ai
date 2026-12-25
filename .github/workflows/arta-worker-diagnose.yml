@@ -59,8 +59,10 @@ jobs:
           file_put_contents($log, $out);
           PHP
           curl -sS --connect-timeout 15 --max-time 60 -u "${USER}:${PASS}" \
-            -F "dir=${DIR}" -F "overwrite=1" -F "file-1=@/tmp/cron-probe.php" \
-            "${api}/execute/Fileman/upload_files" > /tmp/probe-upload.json
+            --get "${api}/execute/Fileman/save_file_content" \
+            --data-urlencode "dir=${DIR}" \
+            --data-urlencode "file=cron-probe.php" \
+            --data-urlencode "content@/tmp/cron-probe.php" > /tmp/probe-upload.json
           probe_command="/usr/bin/php ${DIR}/cron-probe.php"
           curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
             --get "${api}/json-api/cpanel" \
