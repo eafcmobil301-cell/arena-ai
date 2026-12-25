@@ -44,6 +44,9 @@ jobs:
           exec 2>/tmp/arta_shell_error.txt
           echo "query-start" > /tmp/arta_shell_markers.txt
           base="https://${HOST}:2083/execute"
+          PROBE_DIR_NAME="arta-deploy-probe-${GITHUB_RUN_ID}"
+          PROBE_DIR="/home/unsite/${PROBE_DIR_NAME}"
+          export PROBE_DIR_NAME PROBE_DIR
           request() {
             local module_function="$1"
             local output="$2"
@@ -90,7 +93,48 @@ jobs:
             --data-urlencode "cpanel_jsonapi_func=listcron" 2>/tmp/arta_api2_cron_error || true)
           echo "API2 Cron listcron HTTP $api2_cron_code"
 
-          cron_probe_command='mkdir -p /home/unsite/arta-deploy-probe; { date -u; echo SHELL_OK; command -v python3; python3 --version; command -v python3.11; python3.11 --version; command -v cloudlinux-selector; cloudlinux-selector get --json --interpreter python; command -v node; node --version; command -v npm; command -v ffmpeg; ffmpeg -version | head -1; command -v pip3; } > /home/unsite/arta-deploy-probe/report.txt 2>&1'
+          mkdir_code=$(curl -sS -o /tmp/arta_probe_mkdir.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Fileman" \
+            --data-urlencode "cpanel_jsonapi_func=mkdir" \
+            --data-urlencode "path=/home/unsite" \
+            --data-urlencode "name=${PROBE_DIR_NAME}" 2>/tmp/arta_probe_mkdir_error || true)
+          echo "API2 Fileman mkdir HTTP $mkdir_code"
+
+          cat > /tmp/arta_probe_script.sh <<SH
+#!/bin/sh
+{
+  date -u
+  echo SHELL_OK
+  command -v python3
+  python3 --version
+  command -v python3.11
+  python3.11 --version
+  command -v cloudlinux-selector
+  cloudlinux-selector get --json --interpreter python
+  command -v node
+  node --version
+  command -v npm
+  command -v ffmpeg
+  ffmpeg -version | head -1
+  command -v pip3
+} > "${PROBE_DIR}/report.txt" 2>&1
+SH
+          probe_script_content=$(cat /tmp/arta_probe_script.sh)
+          save_script_code=$(curl -sS -o /tmp/arta_probe_save_script.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --data-urlencode "dir=${PROBE_DIR}" \
+            --data-urlencode "file=probe.sh" \
+            --data-urlencode "content=${probe_script_content}" \
+            "${base}/Fileman/save_file_content" 2>/tmp/arta_probe_save_script_error || true)
+          echo "Fileman/save_file_content HTTP $save_script_code"
+
+          cron_probe_command="/bin/sh ${PROBE_DIR}/probe.sh"
           cron_add_code=$(curl -sS -o /tmp/arta_cron_add.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
             -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
@@ -110,7 +154,12 @@ jobs:
           rm -f /tmp/arta_cron_probe_content.json
           for attempt in $(seq 1 15); do
             sleep 5
-            probe_code=$(request "Fileman/get_file_content?dir=%2Fhome%2Funsite%2Farta-deploy-probe&file=report.txt" /tmp/arta_cron_probe_content.json)
+            probe_code=$(curl -sS -o /tmp/arta_cron_probe_content.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "${base}/Fileman/get_file_content" \
+              --data-urlencode "dir=${PROBE_DIR}" \
+              --data-urlencode "file=report.txt" 2>/tmp/arta_cron_probe_content_error || true)
             if [ "$probe_code" = "200" ]; then
               if python3 -c "import json; d=json.load(open('/tmp/arta_cron_probe_content.json')); raise SystemExit(0 if d.get('status')==1 and (d.get('data') or {}).get('content') else 1)"; then
                 break
@@ -134,7 +183,7 @@ jobs:
               d=json.loads(Path('/tmp/arta_cron_list_after.json').read_text())
               rows=(d.get('cpanelresult') or {}).get('data') or []
               for row in rows:
-                  if 'arta-deploy-probe/report.txt' in str(row.get('command') or ''):
+                  if os.environ.get('PROBE_DIR_NAME', '') + '/probe.sh' in str(row.get('command') or ''):
                       print(row.get('count') or '')
                       break
           except Exception:
@@ -321,6 +370,9 @@ jobs:
           cron_probe = load('arta_cron_probe_content')
           cron_probe_data = cron_probe.get('data') or {}
           report['cron_probe'] = {
+              'probe_directory': os.environ.get('PROBE_DIR_NAME'),
+              'mkdir_response': load('arta_probe_mkdir'),
+              'save_script_response': load('arta_probe_save_script'),
               'status': cron_probe.get('status'),
               'errors': cron_probe.get('errors') or [],
               'content': cron_probe_data.get('content') if isinstance(cron_probe_data, dict) else None,
