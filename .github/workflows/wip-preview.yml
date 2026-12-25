@@ -1,0 +1,92 @@
+name: Build WIP Preview Single File
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+    paths:
+      - "scripts/build_wip_preview.py"
+      - ".github/workflows/wip-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vangar-shahnameh-wip-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: Assemble single WIP preview MP4
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install ffmpeg and Python dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libass9 fonts-dejavu-core
+          pip install --quiet --upgrade pip
+          pip install --quiet -r requirements.txt
+
+      - name: Download existing real T2V clips from shahnameh-e01-wip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p output/clips state
+          gh release download shahnameh-e01-wip -D /tmp/wip_dl -p "shotlist.json" -p "S*.mp4" --clobber
+          cp /tmp/wip_dl/shotlist.json state/shotlist.json
+          for f in /tmp/wip_dl/S*.mp4; do
+            [ -f "$f" ] && cp "$f" "output/clips/$(basename "$f")"
+          done
+          ls -lh output/clips/
+
+      - name: Build single playable WIP preview MP4 (zero ZeroGPU quota used)
+        run: |
+          python scripts/build_wip_preview.py | tee /tmp/preview_meta.json
+          test -s output/VANGAR_Shahnameh_E01_WIP_PREVIEW.mp4
+          ls -lh output/VANGAR_Shahnameh_E01_WIP_PREVIEW.mp4
+
+      - name: Upload preview Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vangar-shahnameh-e01-wip-preview
+          path: output/VANGAR_Shahnameh_E01_WIP_PREVIEW.mp4
+          retention-days: 90
+
+      - name: Attach preview MP4 to shahnameh-e01-wip release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload shahnameh-e01-wip output/VANGAR_Shahnameh_E01_WIP_PREVIEW.mp4 --clobber
+
+      - name: Write job summary
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          p = Path("/tmp/preview_meta.json")
+          if p.exists():
+              txt = p.read_text(encoding="utf-8")
+              idx = txt.find("{")
+              if idx >= 0:
+                  d = json.loads(txt[idx:])
+                  print("# VANGAR Shahnameh E01 — WIP Preview (NOT full episode)")
+                  print("")
+                  print(f"- File: `VANGAR_Shahnameh_E01_WIP_PREVIEW.mp4` (`{d['size_bytes']}` bytes)")
+                  print(f"- Duration: `{d['duration_sec']}s` @ `{d['width']}x{d['height']}` (audio: `{d['has_audio']}`)")
+                  print(f"- Real clips included: `{d['clip_count']} / {d['expected_clip_count']}` ({', '.join(d['real_clips_included'])})")
+                  print(f"- Persian narration cues: `{d['narration_cues_ok']} / {d['narration_cues_total']}`")
+          PY

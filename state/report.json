@@ -1,0 +1,105 @@
+{
+  "episode": "VANGAR_Shahnameh_E01",
+  "title_fa": "کیومرث، نخستین شاه",
+  "label_fa": "شاهنامه | قسمت اول",
+  "generated_at_utc": "2026-12-15T13:33:32+00:00",
+  "status": "incomplete",
+  "complete": false,
+  "status_message_fa": "فیلم هنوز کامل نشده است؛ به دلیل محدودیت/نبود سهمیه یا نبود کلیپ‌های واقعی Text-to-Video، فایل نهایی ساخته و به‌عنوان قسمت کامل معرفی نشده است.",
+  "target_duration_range_sec": [
+    75,
+    90
+  ],
+  "planned_duration_sec": 88.0,
+  "actual_duration_sec": null,
+  "resolution": null,
+  "target_resolution": "1920x1080",
+  "fps": 24,
+  "real_t2v_clips": {
+    "expected_count": 16,
+    "succeeded_count": 0,
+    "failed_count": 0,
+    "blocked_quota_count": 0,
+    "pending_count": 16,
+    "succeeded_ids": [],
+    "missing_ids": [
+      "S01_01",
+      "S02_01",
+      "S02_02",
+      "S03_01",
+      "S03_02",
+      "S04_01",
+      "S04_02",
+      "S05_01",
+      "S05_02",
+      "S06_01",
+      "S06_02",
+      "S06_03",
+      "S07_01",
+      "S07_02",
+      "S08_01",
+      "S08_02"
+    ],
+    "generated_this_run": 0
+  },
+  "video_provider": {
+    "mode": "free_huggingface_zerogpu_spaces",
+    "paid_services_used": false,
+    "hf_token_configured": false,
+    "auth_mode": "anonymous",
+    "space_probes": []
+  },
+  "audio": {
+    "narration_provider": "edge-tts (free, no API key)",
+    "narration_status": "unavailable",
+    "narration_succeeded_cues": 0,
+    "narration_total_cues": 11,
+    "narration_errors": [
+      "C01: Cannot connect to host speech.platform.bing.com:443 ssl:<ssl.SSLContext object at 0x7f25a4dfa210> [None]",
+      "C02: Cannot connect to host speech.platform.bing.com:443 ssl:<ssl.SSLContext object at 0x7f25a4dfa210> [None]",
+      "C03: Cannot connect to host speech.platform.bing.com:443 ssl:<ssl.SSLContext object at 0x7f25a4dfa210> [None]",
+      "C04: Cannot connect to host speech.platform.bing.com:443 ssl:<ssl.SSLContext object at 0x7f25a4dfa210> [None]",
+      "C05: Cannot connect to host speech.platform.bing.com:443 ssl:<ssl.SSLContext object at 0x7f25a4dfa210> [None]"
+    ],
+    "music_and_sfx_status": "synthesized_internal_copyright_free",
+    "music_duration_sec": 88.0,
+    "subtitles_srt": "output/VANGAR_Shahnameh_E01.srt"
+  },
+  "branding": {
+    "original_logo": {
+      "status": "missing_original_asset",
+      "path": "assets/vangar_profile_logo.png",
+      "exists": false,
+      "sha256": null,
+      "width": null,
+      "height": null,
+      "note": "Original VANGAR logo PNG was not present in this repository; pipeline never fabricates or overwrites it."
+    },
+    "corner_mark_position": "bottom-right safe margin (7s to 82s)",
+    "opening_signature": "VANGAR ORIGINAL — شاهنامه | قسمت اول",
+    "end_card": "ادامه دارد… / قسمت دوم: خیزش هوشنگ",
+    "no_text_or_logo_in_t2v_prompts": true
+  },
+  "deliverables": {
+    "final_video_mp4": null,
+    "poster_jpg": null,
+    "subtitles_srt": "output/VANGAR_Shahnameh_E01.srt",
+    "screenplay_md": "docs/VANGAR_Shahnameh_E01-screenplay.md",
+    "shotlist_json": "state/shotlist.json",
+    "report_json": "state/report.json"
+  },
+  "blocking_and_resume": {
+    "blocked_reason": "video_generation_skipped_in_this_environment",
+    "quota_reset_hint": null,
+    "next_resume_after_utc": null,
+    "auto_attempts": 0,
+    "max_auto_runs": 10,
+    "auto_resume_possible": true,
+    "auto_resume_schedule": "Every 12 hours on default branch `main` (finite cap of 10 runs, zero paid spend)"
+  },
+  "repository_notes": [
+    "Only repository accessible to the agent token was eafcmobil301-cell/arena-ai (branch arena/7ccd90a4-arena-ai).",
+    "GitHub Secrets API returned 403 to the integration token; the workflow passes secrets.HF_TOKEN securely at runtime if present.",
+    "No existing VANGAR logo was found at assets/vangar_profile_logo.png; the file was NOT fabricated or overwritten."
+  ]
+}
