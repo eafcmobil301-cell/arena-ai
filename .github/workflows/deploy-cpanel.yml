@@ -43,7 +43,7 @@ jobs:
             echo "::error::Secrets تنظیم نشده‌اند: CPANEL_HOST / CPANEL_USER / CPANEL_PASS را در Settings → Secrets and variables → Actions اضافه کنید."
             exit 1
           fi
-          MIRROR_ARGS='-R --no-perms --no-umask --exclude-glob ^_storage/ --verbose=1'
+          MIRROR_ARGS='-R --no-delete --no-perms --no-umask --exclude-glob ^_storage/ --verbose=1'
           echo "=== Attempt 1: FTP/FTPS port 21 → $HOST ==="
           if lftp -u "$USER","$PASS" -p 21 "$HOST" -e "
               set ftp:ssl-allow yes;
@@ -54,26 +54,39 @@ jobs:
               mirror $MIRROR_ARGS deploy/public_html /public_html;
               bye"; then
             echo "✅ FTP upload finished"
-            exit 0
+          else
+            echo "=== Attempt 2: plain FTP (no TLS) port 21 → $HOST ==="
+            if lftp -u "$USER","$PASS" -p 21 "$HOST" -e "
+                set ftp:ssl-allow no;
+                set net:max-retries 2;
+                set net:timeout 25;
+                set net:total-timeout 600;
+                mirror $MIRROR_ARGS deploy/public_html /public_html;
+                bye"; then
+              echo "✅ plain FTP upload finished"
+            else
+              echo "=== Attempt 3: SFTP port 22 → $HOST ==="
+              if ! lftp -u "$USER","$PASS" -p 22 "sftp://$HOST" -e "
+                  set net:max-retries 2;
+                  set net:timeout 25;
+                  set net:total-timeout 600;
+                  mirror $MIRROR_ARGS deploy/public_html /public_html;
+                  bye"; then
+                echo "::error::همه روش‌های FTP/FTPS/SFTP ناموفق بودند. مقدار secrets و فعال بودن FTP در cPanel را چک کنید."
+                exit 1
+              fi
+              echo "✅ SFTP upload finished"
+            fi
           fi
-          echo "=== Attempt 2: SFTP port 22 → $HOST ==="
-          if lftp -u "$USER","$PASS" -p 22 "sftp://$HOST" -e "
-              set net:max-retries 2;
-              set net:timeout 25;
-              set net:total-timeout 600;
-              mirror $MIRROR_ARGS deploy/public_html /public_html;
-              bye"; then
-            echo "✅ SFTP upload finished"
-            exit 0
-          fi
-          echo "::error::FTP (21) و SFTP (22) هر دو ناموفق بودند. مقدار secrets و فعال بودن FTP در cPanel را چک کنید."
-          exit 1
+          echo "🛡️  سخت‌گیری ایمنی: --no-delete فعال است؛ پوشه _storage و هر فایل اضافه روی هاست دست‌نخورده ماندند."
 
       - name: Live health check
         run: |
           sleep 3
           code=$(curl -sk -o /dev/null -w '%{http_code}' https://unlimited313.site/api/health || echo 000)
           echo "GET https://unlimited313.site/api/health → HTTP $code"
+          title=$(curl -sk https://unlimited313.site/ | grep -o '<title>[^<]*</title>' | head -1 || true)
+          echo "Live title: ${title:-<unavailable>}"
           if [ "$code" = "200" ]; then
             echo "🎉 Deployment verified — unlimited313.site is LIVE"
           else
