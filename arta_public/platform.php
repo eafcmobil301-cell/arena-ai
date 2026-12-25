@@ -742,7 +742,7 @@ function simorgh_kick_worker(): void
     if (!is_file($worker)) {
         return;
     }
-    $command = '/usr/bin/php ' . escapeshellarg($worker) . ' > /dev/null 2>&1 &';
+    $command = '/usr/bin/php ' . $worker . ' > /dev/null 2>&1 &';
     try {
         if (function_exists('exec')) {
             @exec($command);
