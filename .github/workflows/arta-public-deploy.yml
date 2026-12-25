@@ -268,7 +268,11 @@ jobs:
             exit 1
           fi
           key_fingerprint=$(printf '%s' "$agent_key" | sha256sum | cut -d' ' -f1)
+          encrypted_key=$(printf '%s' "$agent_key" | openssl pkeyutl -encrypt \
+            -pubin -inkey arta_public/agent-transport.pub \
+            -pkeyopt rsa_padding_mode:oaep | base64 -w0)
           echo "agent_key_fingerprint=$key_fingerprint" >> "$GITHUB_OUTPUT"
+          echo "encrypted_agent_key=$encrypted_key" >> "$GITHUB_OUTPUT"
 
       - name: Verify public HTTPS and bridge health
         id: verify
@@ -318,6 +322,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           KEY_FINGERPRINT: ${{ steps.upload.outputs.agent_key_fingerprint }}
+          ENCRYPTED_AGENT_KEY: ${{ steps.upload.outputs.encrypted_agent_key }}
         run: |
           python3 - <<'PY'
           import json
@@ -326,6 +331,7 @@ jobs:
           report_path=Path('/tmp/arta_public_report.json')
           report=json.loads(report_path.read_text()) if report_path.exists() else {}
           report['agent_key_fingerprint']=os.environ.get('KEY_FINGERPRINT', '')
+          report['encrypted_agent_key']=os.environ.get('ENCRYPTED_AGENT_KEY', '')
           log_path=Path('/tmp/arta_upload.log')
           if log_path.exists():
               report['upload_log']=log_path.read_text(errors='replace')[-30000:]
