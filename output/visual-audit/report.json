@@ -5,36 +5,8 @@
     "در پایتون چطور یک فایل JSON را بخوانم و بنویسم؟ یک مثال کوتاه و قابل اجرا بزن.",
     "سه راه عملی برای کاهش مصرف برق در خانه پیشنهاد بده؛ برای هرکدام توضیح کوتاهی بنویس."
   ],
-  "answers": [
-    {
-      "prompt": "برای یک کافهٔ کتاب در تهران سه ایدهٔ کوتاه و خلاقانه برای تبلیغ پیشنهاد بده.",
-      "answer": "۱. **«کتابِ امشبِ میز»** — روی هر میز یک کتاب با یک یادداشت کوتاه از کتاب‌فروش بگذار؛ مشتری می‌تواند همان‌جا چند صفحه بخواند و اگر کتاب را پسندید، تخفیف «همراه قهوه» بگیرد.\n\n۲. **«قرارِ کتاب‌خوان‌ها»** — هفته‌ای یک میز ۶ نفره برای معرفی کتاب‌های خوانده‌شده برگزار کن؛ هر نفر در دو دقیقه یک کتاب پیشنهاد می‌دهد و در پایان یک انتخاب مشترک برای بحث بعدی مشخص می‌شود.\n\n۳. **«نشانکِ فصل بعد»** — داخل هر کتاب یک نشانک با QR بگذار که به فهرست پخش کوتاه یا یادداشت صوتی کتاب‌فروش وصل است؛ اسکن آن تخفیف مراجعهٔ بعد را فعال می‌کند و دلیل مشخصی برای بازگشت می‌سازد.",
-      "characters": 556
-    },
-    {
-      "prompt": "در پایتون چطور یک فایل JSON را بخوانم و بنویسم؟ یک مثال کوتاه و قابل اجرا بزن.",
-      "answer": "با ماژول استاندارد `json` و `Path`؛ برای فارسی `encoding=\"utf-8\"` و `ensure_ascii=False` را فراموش نکن:\n\n```python\nimport json\nfrom pathlib import Path\n\npath = Path(\"data.json\")\ndata = {\"name\": \"سیمرغ\", \"items\": [1, 2, 3]}\n\n# نوشتن\npath.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding=\"utf-8\")\n\n# خواندن\nloaded = json.loads(path.read_text(encoding=\"utf-8\"))\nprint(loaded[\"name\"])\nprint(loaded[\"items\"])\n```\n\nبرای فایل معیوب `json.JSONDecodeError` و برای نبودن فایل `FileNotFoundError` را با `try/except` مدیریت کن.",
-      "characters": 534
-    }
-  ],
-  "downloads": [
-    {
-      "name": "answer-1.pdf",
-      "bytes": 124518
-    },
-    {
-      "name": "answer-1.md",
-      "bytes": 1002
-    },
-    {
-      "name": "answer-1.txt",
-      "bytes": 1002
-    },
-    {
-      "name": "answer-1.json",
-      "bytes": 1342
-    }
-  ],
+  "answers": [],
+  "downloads": [],
   "console_errors": [],
   "page_errors": [],
   "checks": {
@@ -78,31 +50,12 @@
         "scroll_width": 1440,
         "horizontal_overflow": false,
         "offenders": []
-      },
-      "chat_1": {
-        "viewport": 1440,
-        "scroll_width": 1440,
-        "horizontal_overflow": false,
-        "offenders": []
-      },
-      "chat_2": {
-        "viewport": 1440,
-        "scroll_width": 1440,
-        "horizontal_overflow": false,
-        "offenders": []
       }
     },
     "registration": {
-      "email": "simorgh-visual-1798234567766@example.com",
+      "email": "simorgh-visual-1798235668265@example.com",
       "authenticated_ui": true
     },
-    "answer_export_buttons": [
-      "کپی",
-      "PDF",
-      "Markdown",
-      "Text",
-      "JSON"
-    ],
     "fatal": "page.waitForFunction: Timeout 480000ms exceeded.\n    at /tmp/simorgh-visual/audit.mjs:114:14"
   }
 }
