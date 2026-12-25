@@ -71,7 +71,8 @@ await Promise.all([
   page.locator('#register-form button[type="submit"]').click(),
 ]);
 report.checks.registration = { email, authenticated_ui: true };
-await page.waitForSelector('#model-select option', { timeout: 30000 });
+await page.waitForSelector('#model-select', { state: 'visible', timeout: 30000 });
+await page.waitForFunction(() => document.querySelectorAll('#model-select option').length >= 3, null, { timeout: 30000 });
 await page.screenshot({ path: path.join(outDir, '03-app-light-empty.png'), fullPage: true });
 await page.locator('#theme-toggle').click();
 await page.screenshot({ path: path.join(outDir, '04-app-dark-empty.png'), fullPage: true });
