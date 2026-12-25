@@ -65,8 +65,11 @@ $body = [
     'messages' => array_values($messages),
     'temperature' => 0.4,
 ];
+$provider = brain_setting($config, 'provider', 'openai-compatible');
+$anonymousPollinations = $provider === 'pollinations'
+    || (str_contains($url, 'text.pollinations.ai') && ($apiKey === '' || $apiKey === 'public'));
 $headers = ['Accept: application/json', 'Content-Type: application/json'];
-if ($apiKey !== '') {
+if ($apiKey !== '' && !$anonymousPollinations) {
     $headers[] = 'Authorization: Bearer ' . $apiKey;
 }
 if (str_contains($url, 'openrouter.ai')) {
@@ -77,19 +80,51 @@ $payload = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 if ($payload === false) {
     brain_fail('Could not encode brain request');
 }
-$raw = curl_exec($handle);
-$status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-$error = curl_error($handle);
-curl_close($handle);
+$raw = false;
+$status = 0;
+$error = '';
+for ($attempt = 0; $attempt < 5; $attempt++) {
+    $handle = curl_init($url);
+    if ($handle === false) {
+        brain_fail('Could not initialize cURL');
+    }
+    curl_setopt_array($handle, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $payload,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_TIMEOUT => 240,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_USERAGENT => 'Simorgh-Worker-Brain/1.0',
+    ]);
+    $raw = curl_exec($handle);
+    $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    $retryAfter = (int) curl_getinfo($handle, CURLINFO_RETRY_AFTER);
+    $error = curl_error($handle);
+    curl_close($handle);
+    if ($raw !== false && $status >= 200 && $status < 300) {
+        break;
+    }
+    $limited = in_array($status, [402, 429], true) || str_contains((string) $raw, 'Free limit');
+    if (!$limited || $attempt === 4) {
+        break;
+    }
+    sleep($retryAfter > 0 ? min(75, $retryAfter) : 20);
+}
 if ($raw === false) {
     brain_fail('Brain connection failed: ' . $error);
 }
 $response = json_decode((string) $raw, true);
 if (!is_array($response)) {
-    brain_fail('Brain returned invalid JSON (HTTP ' . $status . ')');
+    brain_fail('Brain returned invalid JSON (HTTP ' . $status . '): ' . substr(trim((string) preg_replace('/\s+/', ' ', (string) $raw)), 0, 400), 2);
 }
 if ($status < 200 || $status >= 300) {
-    $message = (string) ($response['error']['message'] ?? $response['detail'] ?? $response['message'] ?? 'Brain HTTP ' . $status);
+    $errorValue = $response['error'] ?? null;
+    $message = is_array($errorValue)
+        ? (string) ($errorValue['message'] ?? json_encode($errorValue, JSON_UNESCAPED_UNICODE))
+        : (string) ($errorValue ?: ($response['detail'] ?? $response['message'] ?? 'Brain HTTP ' . $status));
     brain_fail($message, 2);
 }
 $answer = '';

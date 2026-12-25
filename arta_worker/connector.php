@@ -415,10 +415,13 @@ function worker_brain_http(array $messages, array $payload, array $config, calla
     $headers = [];
     if ($brain === 'openai') {
         $apiKey = trim((string) $config['brain_api_key']);
-        if ($apiKey === '') {
+        $allowWithoutKey = !empty($config['allow_without_key']);
+        if ($apiKey === '' && !$allowWithoutKey) {
             throw new RuntimeException('کلید brain_api_key/OPENROUTER_API_KEY/OPENAI_API_KEY تنظیم نشده است.');
         }
-        $headers[] = 'Authorization: Bearer ' . $apiKey;
+        if ($apiKey !== '') {
+            $headers[] = 'Authorization: Bearer ' . $apiKey;
+        }
         $headers[] = 'HTTP-Referer: ' . $config['base_url'];
         $body = [
             'model' => $config['brain_model'],

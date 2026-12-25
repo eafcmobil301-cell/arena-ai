@@ -169,17 +169,32 @@ jobs:
             --get "${api}/execute/Fileman/get_file_content" \
             --data-urlencode "dir=${DATA_DIR}" \
             --data-urlencode "file=worker-brain.json")
-          if [ "$brain_code" != "200" ]; then
+          brain_needs_bootstrap=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path=Path('/tmp/worker_brain_existing.json')
+          try:
+              envelope=json.loads(path.read_text())
+              content=str((envelope.get('data') or {}).get('content') or '')
+              config=json.loads(content) if content else {}
+          except Exception:
+              config={}
+          provider=str(config.get('provider') or '')
+          key=str(config.get('api_key') or '')
+          print('yes' if (not config or provider == 'pollinations' or key == 'public') else 'no')
+          PY
+          )
+          if [ "$brain_code" != "200" ] || [ "$brain_needs_bootstrap" = "yes" ]; then
             brain_config=$(python3 - <<'PY'
           import json
           print(json.dumps({
               'provider': 'pollinations',
               'base_url': 'https://text.pollinations.ai/openai',
-              'api_key': 'public',
+              'api_key': '',
+              'allow_without_key': True,
               'model': 'openai',
               'model_pro': 'openai',
               'model_pro_max': 'openai',
-              'allow_without_key': False,
           }, ensure_ascii=False))
           PY
           )
