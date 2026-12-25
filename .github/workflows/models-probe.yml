@@ -33,9 +33,11 @@ jobs:
           probe_alt pollinations_post2 -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai/chat/completions
           prompt='Answer in Persian with three short practical ideas for a book cafe in Tehran.'
           encoded=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$prompt")
-          for model in openai mistral llama; do
-            probe_alt "pollinations_${model}" "https://text.pollinations.ai/${encoded}?model=${model}&private=true&seed=42"
-          done
+          probe_alt huggingface -H "Content-Type: application/json" -d '{"inputs":"Answer in Persian: three practical energy saving ideas."}' https://api-inference.huggingface.co/models/google/flan-t5-large
+          air_body='{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Answer in Persian with three short practical ideas to save electricity."}]}'
+          probe_alt airforce -H "Content-Type: application/json" -d "$air_body" https://api.airforce/v1/chat/completions
+          probe_alt airforce2 -H "Content-Type: application/json" -d "$air_body" https://api.airforce/chat/completions
+          probe_alt pollinations_post_verbose -v -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,7 +46,7 @@ jobs:
           import json, os
           from pathlib import Path
           data={}
-          for name in ('worker','github','azure','root','pollinations_get','pollinations_post','pollinations_post2','pollinations_openai','pollinations_mistral','pollinations_llama'):
+          for name in ('worker','github','azure','root','pollinations_get','pollinations_post','pollinations_post2','pollinations_openai','pollinations_mistral','pollinations_llama','huggingface','airforce','airforce2','pollinations_post_verbose'):
               data[name]={
                   'headers': Path('/tmp/'+name+'.headers').read_text(errors='replace')[-3000:] if Path('/tmp/'+name+'.headers').exists() else '',
                   'body': Path('/tmp/'+name+'.body').read_text(errors='replace')[:5000] if Path('/tmp/'+name+'.body').exists() else '',
