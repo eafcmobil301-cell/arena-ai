@@ -31,6 +31,11 @@ jobs:
           poll_body='{"model":"openai","messages":[{"role":"user","content":"Say a short Persian sentence about books."}]}'
           probe_alt pollinations_post -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai
           probe_alt pollinations_post2 -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai/chat/completions
+          prompt='Answer in Persian with three short practical ideas for a book cafe in Tehran.'
+          encoded=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$prompt")
+          for model in openai mistral llama; do
+            probe_alt "pollinations_${model}" "https://text.pollinations.ai/${encoded}?model=${model}&private=true&seed=42"
+          done
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
