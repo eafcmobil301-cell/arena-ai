@@ -36,7 +36,7 @@ function abrin_render_seo(string $pathname): array {
     $posts = array_values(array_filter($db['blog_posts'], static fn(array $b): bool => !empty($b['is_published'])));
     usort($posts, static fn(array $a, array $b): int => strcmp((string)($b['published_at'] ?? ''), (string)($a['published_at'] ?? '')));
 
-    $title = (string)($s['seo_title'] ?? "خرید VPS آمریکا | {$brand}");
+    $title = (string)($s['seo_title'] ?? "خرید VPS | سرور مجازی آمریکا — {$brand}");
     $description = (string)($s['seo_description'] ?? '');
     $keywords = (string)($s['seo_keywords'] ?? 'خرید vps, خرید سرور مجازی آمریکا');
     $robots = 'index, follow, max-image-preview:large, max-snippet:-1';
@@ -60,21 +60,27 @@ function abrin_render_seo(string $pathname): array {
         $title = "ناحیه کاربری | {$brand}";
     } elseif ($clean === '/vps-usa') {
         $title = "خرید VPS آمریکا (سرور مجازی US-East) ارزان و پرسرعت | {$brand}";
+        $description = 'خرید VPS آمریکا با زیرساخت ابری اوهایو، آی‌پی اختصاصی ثابت IPv4 و IPv6، هارد SSD و ترافیک تا ۶ ترابایت؛ سیستم‌عامل لینوکس و ویندوز با ۵۰٪ تخفیف در ' . $brand . '.';
         $h1 = 'خرید VPS آمریکا با آی‌پی اختصاصی ثابت و ترافیک تا ۶ ترابایت';
     } elseif ($clean === '/vps-windows') {
         $title = "خرید VPS ویندوز آمریکا (Windows Server 2022/2019/2025) | {$brand}";
+        $description = 'خرید سرور مجازی ویندوز آمریکا با ریموت دسکتاپ RDP پرسرعت، دسترسی کامل Administrator، مناسب ترید و متاتریدر؛ پرداخت ریالی و ۵۰٪ تخفیف تعرفه‌ها.';
         $h1 = 'خرید VPS ویندوز آمریکا با ریموت دسکتاپ پرسرعت (RDP)';
     } elseif ($clean === '/vps-linux') {
         $title = "خرید VPS لینوکس آمریکا (Ubuntu, Debian, AlmaLinux) | {$brand}";
+        $description = 'خرید VPS لینوکس آمریکا با دسترسی Root کامل؛ نصب Ubuntu 24.04، Debian 12، AlmaLinux 9 و Rocky Linux 9 روی هارد SSD برای میزبانی سایت، داکر و ربات.';
         $h1 = 'خرید VPS لینوکس آمریکا برای توسعه‌دهندگان، سایت و داکر';
     } elseif ($clean === '/pricing') {
         $title = "تعرفه و قیمت خرید VPS آمریکا | {$brand}";
+        $description = 'لیست قیمت خرید VPS آمریکا از ۵۱۲ مگابایت تا ۱۶ گیگابایت رم با هارد SSD، ترافیک تا ۶ ترابایت و ۵۰٪ کاهش تعرفه؛ پرداخت ریالی بدون هزینه پنهان.';
         $h1 = 'تعرفه‌ها و لیست قیمت خرید VPS آمریکا';
     } elseif ($clean === '/faq') {
         $title = "سوالات متداول خرید VPS و احراز هویت | {$brand}";
+        $description = 'پاسخ کامل به سوالات رایج درباره خرید VPS، روش شارژ ریالی کیف پول، احراز هویت، انتخاب پلن و سیستم‌عامل سرور مجازی آمریکا.';
         $h1 = 'سوالات متداول خرید VPS در ابرین';
     } elseif ($clean === '/blog') {
         $title = "مجله و راهنمای خرید VPS و سرور مجازی | {$brand}";
+        $description = 'مقالات آموزشی خرید VPS ارزان و حرفه‌ای؛ مقایسه لینوکس و ویندوز، انتخاب پلن مناسب و نکات اقتصادی خرید سرور مجازی آمریکا.';
         $h1 = 'مجله آموزشی و راهنمای خرید VPS';
     } elseif (str_starts_with($clean, '/blog/')) {
         $slug = urldecode(substr($clean, 6));
@@ -138,9 +144,14 @@ function abrin_render_seo(string $pathname): array {
             '@context' => 'https://schema.org',
             '@type' => 'Organization',
             'name' => "{$brand} ({$brandEn})",
+            'alternateName' => [$brandEn, 'Abrin Cloud', 'unlimited313'],
             'url' => $domain,
             'logo' => $logoUrl,
             'email' => (string)($s['support_email'] ?? 'support@unlimited313.site'),
+            'sameAs' => array_values(array_filter([
+                (string)($s['support_telegram'] ?? ''),
+                (string)($s['support_instagram'] ?? ''),
+            ], static fn(string $u): bool => $u !== '')),
         ],
         [
             '@context' => 'https://schema.org',

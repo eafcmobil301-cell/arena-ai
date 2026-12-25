@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { getSettingsMap, renderRobotsTxt, renderSeoPayload, renderSitemapXml } from './ssr.mjs';
 import { getAdminPermissions, registerExtraRoutes } from './extra-routes.mjs';
+import { registerAnalyticsRoutes } from './analytics-routes.mjs';
 import { registerBackupRoutes } from './backup-routes.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1014,6 +1015,8 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
     activeOrders: db.prepare("SELECT COUNT(*) AS c FROM vps_orders WHERE status='active'").get().c,
     openTickets: db.prepare("SELECT COUNT(*) AS c FROM tickets WHERE status IN ('open','customer_reply')").get().c,
     totalWalletFloat: db.prepare('SELECT COALESCE(SUM(wallet_balance),0) AS s FROM users').get().s,
+    visitsToday: db.prepare("SELECT COUNT(*) AS c FROM visit_events WHERE substr(created_at,1,10)=date('now')").get().c,
+    onlineNow: db.prepare("SELECT COUNT(DISTINCT visitor_hash) AS c FROM visit_events WHERE created_at >= datetime('now','-120 seconds')").get().c,
   };
 
   // Last 7 days chart
@@ -1518,6 +1521,7 @@ app.get('/reel-assets/fonts/:file', (req, res) => {
 // Register backup/restore routes before parameterized /export/:entity, then extended admin routes
 registerBackupRoutes(app, { db, requireAdmin, getAdminPermissions, getSettingsMap, logAudit, STORAGE_DIR: DATA_DIR, DATA_FILE: DB_PATH });
 registerExtraRoutes(app, { db, requireUser, requireAdmin, inTransaction, hashPassword, logAudit, getSettingsMap, STORAGE_DIR: DATA_DIR, DATA_FILE: DB_PATH });
+registerAnalyticsRoutes(app, { db, requireAdmin, getAdminPermissions, logAudit });
 
 // --- Serve Separate Admin Panel at /admin ---
 app.use('/admin/assets', express.static(path.join(ADMIN_HTML, 'assets'), { maxAge: '7d' }));

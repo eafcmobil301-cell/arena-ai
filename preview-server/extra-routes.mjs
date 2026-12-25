@@ -5,7 +5,7 @@ import path from 'node:path';
 export const ALL_PERMISSIONS = [
   'overview', 'deposits', 'kyc', 'orders', 'plans', 'users',
   'tickets', 'transactions', 'coupons', 'notifications',
-  'seo', 'settings', 'admins', 'logs', 'backup',
+  'seo', 'settings', 'admins', 'logs', 'backup', 'visits',
 ];
 
 export function rolePermissions(role) {

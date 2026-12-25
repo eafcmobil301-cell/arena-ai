@@ -75,7 +75,7 @@ function abrin_rebuild_sequences(array $db): array {
         'kyc_submissions', 'vps_plans', 'os_images',
         'wallet_deposits', 'wallet_transactions', 'vps_orders',
         'tickets', 'ticket_messages', 'faqs', 'blog_posts', 'audit_logs',
-        'coupons', 'notifications',
+        'coupons', 'notifications', 'visit_events',
     ];
     $seq = is_array($db['_seq'] ?? null) ? $db['_seq'] : [];
     foreach ($lists as $t) {

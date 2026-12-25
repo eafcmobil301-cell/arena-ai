@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Users, ShieldAlert, Receipt, Server, LifeBuoy, Wallet, TrendingUp, ArrowLeft } from 'lucide-react';
+import { Users, ShieldAlert, Receipt, Server, LifeBuoy, Wallet, TrendingUp, ArrowLeft, Eye, Activity } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { adminFetch } from '../lib/api';
 import { fmtDate, fmtToman, STATUS_BADGE, toFa } from '../lib/format';
@@ -17,6 +17,8 @@ export interface OverviewData {
     activeOrders: number;
     openTickets: number;
     totalWalletFloat: number;
+    visitsToday?: number;
+    onlineNow?: number;
   };
   chart: Array<{ date: string; deposits: number; orders: number }>;
   recentDeposits: Array<{ id: number; display_name: string; email: string; amount_toman: number; status: string; created_at: string }>;
@@ -68,6 +70,8 @@ export function AdminDashboard({ onNav }: { onNav: (tab: string) => void }) {
           { label: 'مجموع واریزی تأییدشده', val: fmtToman(k.approvedDepositsSum), sub: 'تومان شارژ کیف پول', icon: Wallet, accent: 'text-emerald-600 bg-emerald-50', nav: 'deposits' },
           { label: 'موجودی کل کیف پول‌ها', val: fmtToman(k.totalWalletFloat), sub: 'تومان (بدهی/اعتبار کاربران)', icon: Wallet, accent: 'text-slate-600 bg-slate-100', nav: 'users' },
           { label: 'تیکت‌های نیازمند پاسخ', val: toFa(k.openTickets), sub: 'باز / پاسخ مشتری', icon: LifeBuoy, accent: k.openTickets > 0 ? 'text-amber-600 bg-amber-50' : 'text-slate-600 bg-slate-100', nav: 'tickets' },
+          { label: 'بازدید سایت امروز', val: toFa(k.visitsToday ?? 0), sub: `${toFa(k.onlineNow ?? 0)} نفر آنلاین در همین لحظه`, icon: Eye, accent: 'text-sky-600 bg-sky-50', nav: 'analytics' },
+          { label: 'بازدیدکنندگان و قیف تبدیل', val: 'تحلیل ورودی‌ها', sub: 'از کجا آمدند و تا کجا رفتند؟', icon: Activity, accent: 'text-emerald-600 bg-emerald-50', nav: 'analytics' },
         ].map((card) => {
           const Icon = card.icon;
           return (

@@ -19,6 +19,12 @@ try {
         abrin_json(['ok' => true, 'storage' => 'json']);
     }
 
+    // --- PUBLIC VISITOR TRACKING (self-hosted analytics; bots filtered) ---
+    if ($method === 'POST' && $path === '/track/visit') {
+        $b = abrin_body();
+        abrin_json(abrin_visit_track(is_array($b) ? $b : []));
+    }
+
     if ($method === 'GET' && $path === '/bootstrap') {
         $db = abrin_read();
         $plans = array_values(array_filter($db['vps_plans'], static fn(array $p): bool => !empty($p['is_active'])));
@@ -1119,6 +1125,7 @@ try {
             '/admin/admins' => 'admins',
             '/admin/audit-logs' => 'logs',
             '/admin/backup' => 'backup',
+            '/admin/analytics' => 'visits',
             '/admin/settings' => 'settings',
             '/admin/system' => 'settings',
             '/admin/sessions' => 'settings',
@@ -1163,6 +1170,120 @@ try {
             abrin_json(['ok' => true]);
         }
 
+        if ($method === 'GET' && $path === '/admin/analytics') {
+            $db = abrin_read();
+            $events = $db['visit_events'];
+            usort($events, static fn(array $a, array $b): int => ((int)($b['id'] ?? 0)) <=> ((int)($a['id'] ?? 0)));
+
+            $nowTs = time();
+            $today = gmdate('Y-m-d');
+            $yday = gmdate('Y-m-d', $nowTs - 86400);
+
+            $viewsToday = 0; $viewsYday = 0; $views7 = 0; $views30 = 0;
+            $uniqToday = []; $uniqYday = []; $uniqTotal = []; $online = [];
+            $daily = [];
+            for ($i = 13; $i >= 0; $i--) {
+                $daily[gmdate('Y-m-d', $nowTs - $i * 86400)] = ['views' => 0, 'uniq' => []];
+            }
+            $sources = []; $referrers = []; $utmSources = []; $pages = [];
+            $devices = []; $browsers = []; $oses = []; $languages = [];
+            $dwellSum = 0; $dwellCount = 0;
+
+            foreach ($events as $e) {
+                $vh = (string)($e['visitor_hash'] ?? '');
+                $day = substr((string)($e['created_at'] ?? ''), 0, 10);
+                $ts = strtotime((string)($e['created_at'] ?? '')) ?: 0;
+                if ($day === $today) { $viewsToday++; $uniqToday[$vh] = 1; }
+                if ($day === $yday) { $viewsYday++; $uniqYday[$vh] = 1; }
+                if ($ts >= $nowTs - 7 * 86400) { $views7++; }
+                if ($ts >= $nowTs - 30 * 86400) { $views30++; }
+                if ($ts >= $nowTs - 120) { $online[$vh] = 1; }
+                if (isset($daily[$day])) { $daily[$day]['views']++; $daily[$day]['uniq'][$vh] = 1; }
+                $uniqTotal[$vh] = 1;
+                $bump = static function (array &$map, string $key): void {
+                    if ($key === '') return;
+                    $map[$key] = ($map[$key] ?? 0) + 1;
+                };
+                $bump($sources, (string)($e['source'] ?? ''));
+                $bump($referrers, (string)($e['referrer'] ?? ''));
+                $bump($utmSources, (string)($e['utm_source'] ?? ''));
+                $bump($pages, (string)($e['path'] ?? '/'));
+                $bump($devices, (string)($e['device'] ?? ''));
+                $bump($browsers, (string)($e['browser'] ?? ''));
+                $bump($oses, (string)($e['os'] ?? ''));
+                $bump($languages, (string)($e['language'] ?? ''));
+                $dw = (int)($e['dwell_ms'] ?? 0);
+                if ($dw > 0) { $dwellSum += $dw; $dwellCount++; }
+            }
+            arsort($sources); arsort($referrers); arsort($utmSources); arsort($pages);
+            arsort($devices); arsort($browsers); arsort($oses); arsort($languages);
+            $mapOut = static function (array $map, int $limit): array {
+                $out = [];
+                foreach ($map as $k => $v) { $out[] = ['name' => $k, 'count' => $v]; if (count($out) >= $limit) break; }
+                return $out;
+            };
+            $distinctDepositors = [];
+            foreach ($db['wallet_deposits'] as $d) { $distinctDepositors[(string)$d['user_id']] = 1; }
+            $buyers = [];
+            foreach ($db['vps_orders'] as $o) { $buyers[(string)$o['user_id']] = 1; }
+
+            $latest = [];
+            foreach (array_slice($events, 0, 80) as $e) {
+                $latest[] = [
+                    'id' => (int)($e['id'] ?? 0),
+                    'path' => (string)($e['path'] ?? ''),
+                    'source' => (string)($e['source'] ?? ''),
+                    'referrer' => (string)($e['referrer'] ?? ''),
+                    'utm_campaign' => (string)($e['utm_campaign'] ?? ''),
+                    'utm_source' => (string)($e['utm_source'] ?? ''),
+                    'device' => (string)($e['device'] ?? ''),
+                    'browser' => (string)($e['browser'] ?? ''),
+                    'os' => (string)($e['os'] ?? ''),
+                    'language' => (string)($e['language'] ?? ''),
+                    'country' => (string)($e['country'] ?? ''),
+                    'is_new_visitor' => !empty($e['is_new_visitor']),
+                    'user_id' => $e['user_id'] ?? null,
+                    'dwell_sec' => (int)round((int)($e['dwell_ms'] ?? 0) / 1000),
+                    'created_at' => (string)($e['created_at'] ?? ''),
+                ];
+            }
+
+            abrin_json([
+                'summary' => [
+                    'viewsToday' => $viewsToday,
+                    'uniquesToday' => count($uniqToday),
+                    'viewsYday' => $viewsYday,
+                    'uniquesYday' => count($uniqYday),
+                    'onlineNow' => count($online),
+                    'views7' => $views7,
+                    'views30' => $views30,
+                    'totalViews' => count($events),
+                    'totalUniques' => count($uniqTotal),
+                    'avgDwellSec' => $dwellCount > 0 ? (int)round($dwellSum / $dwellCount / 1000) : 0,
+                ],
+                'daily' => array_values(array_map(static fn(string $d, array $row): array => [
+                    'date' => substr($d, 5),
+                    'views' => $row['views'],
+                    'uniques' => count($row['uniq']),
+                ], array_keys($daily), array_values($daily))),
+                'sources' => $mapOut($sources, 12),
+                'referrers' => $mapOut($referrers, 12),
+                'utm' => $mapOut($utmSources, 10),
+                'pages' => $mapOut($pages, 14),
+                'devices' => $mapOut($devices, 6),
+                'browsers' => $mapOut($browsers, 8),
+                'oses' => $mapOut($oses, 8),
+                'languages' => $mapOut($languages, 8),
+                'funnel' => [
+                    'visitors' => count($uniqTotal),
+                    'registered' => count($db['users']),
+                    'deposited' => count($distinctDepositors),
+                    'purchased' => count($buyers),
+                ],
+                'latest' => $latest,
+            ]);
+        }
+
         if ($method === 'GET' && $path === '/admin/overview') {
             $db = abrin_read();
             $users = abrin_map_by_id($db['users']);
@@ -1201,6 +1322,20 @@ try {
                 }
             }
             $openTickets = count(array_filter($db['tickets'], static fn(array $t): bool => in_array($t['status'], ['open', 'customer_reply'], true)));
+
+            // Visitor analytics mini-KPIs (today views + live visitors)
+            $visitToday = 0;
+            $visitOnline = [];
+            $visitTodayKey = gmdate('Y-m-d');
+            foreach ($db['visit_events'] as $ve) {
+                $veTs = strtotime((string)($ve['created_at'] ?? '')) ?: 0;
+                if (substr((string)($ve['created_at'] ?? ''), 0, 10) === $visitTodayKey) {
+                    $visitToday++;
+                }
+                if ($veTs >= time() - 120) {
+                    $visitOnline[(string)($ve['visitor_hash'] ?? '')] = 1;
+                }
+            }
 
             $chart = [];
             for ($i = 6; $i >= 0; $i--) {
@@ -1260,6 +1395,8 @@ try {
                     'activeOrders' => $activeOrders,
                     'openTickets' => $openTickets,
                     'totalWalletFloat' => $walletFloat,
+                    'visitsToday' => $visitToday,
+                    'onlineNow' => count($visitOnline),
                 ],
                 'chart' => $chart,
                 'recentDeposits' => $recentDeposits,

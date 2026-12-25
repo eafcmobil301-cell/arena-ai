@@ -303,7 +303,7 @@ function abrin_all_permissions(): array {
     return [
         'overview', 'deposits', 'kyc', 'orders', 'plans', 'users',
         'tickets', 'transactions', 'coupons', 'notifications',
-        'seo', 'settings', 'admins', 'logs', 'backup',
+        'seo', 'settings', 'admins', 'logs', 'backup', 'visits',
     ];
 }
 
@@ -500,4 +500,188 @@ function abrin_audit_add(array &$db, ?array $admin, string $action, string $targ
     if (count($db['audit_logs']) > 1000) {
         $db['audit_logs'] = array_slice($db['audit_logs'], -1000);
     }
+}
+
+// ── Website Visitor Analytics (Self-hosted, privacy-safe, no third party) ──
+define('ABRIN_VISIT_MAX', 20000);
+
+function abrin_visit_is_bot(string $ua): bool {
+    if (trim($ua) === '' || abrin_str_len($ua) < 12) {
+        return true;
+    }
+    return (bool)preg_match('/bot|crawl|spider|slurp|bingpreview|yandex|baidu|duckduck|sogou|facebookexternalhit|semrush|ahrefs|mj12|petalbot|dotbot|headless|python-requests|python-urllib|curl\/|wget|axios|node-fetch|postman|okhttp|libwww|httpclient|java\/|go-http|favicon|monitor|uptime|pingdom|gtmetrix|lighthouse|preview/i', $ua);
+}
+
+function abrin_visit_device_info(string $ua): array {
+    $device = 'desktop';
+    if (preg_match('/iPad|Tablet|PlayBook|Silk/i', $ua)) {
+        $device = 'tablet';
+    } elseif (preg_match('/Mobi|Android|iPhone|iPod|Opera Mini|IEMobile|BlackBerry|Windows Phone/i', $ua)) {
+        $device = 'mobile';
+    }
+    $browser = 'سایر';
+    if (stripos($ua, 'edg/') !== false) {
+        $browser = 'Edge';
+    } elseif (stripos($ua, 'opr/') !== false || stripos($ua, 'opera') !== false) {
+        $browser = 'Opera';
+    } elseif (stripos($ua, 'chrome') !== false) {
+        $browser = 'Chrome';
+    } elseif (stripos($ua, 'firefox') !== false) {
+        $browser = 'Firefox';
+    } elseif (stripos($ua, 'safari') !== false) {
+        $browser = 'Safari';
+    }
+    $os = 'سایر';
+    if (preg_match('/Android/i', $ua)) {
+        $os = 'Android';
+    } elseif (preg_match('/iPhone|iPad|iPod|iOS/i', $ua)) {
+        $os = 'iOS';
+    } elseif (preg_match('/Windows/i', $ua)) {
+        $os = 'Windows';
+    } elseif (preg_match('/Mac OS X|Macintosh/i', $ua)) {
+        $os = 'macOS';
+    } elseif (preg_match('/Linux|X11/i', $ua)) {
+        $os = 'Linux';
+    }
+    return ['device' => $device, 'browser' => $browser, 'os' => $os];
+}
+
+function abrin_visit_referrer_info(string $ref): array {
+    $ref = trim($ref);
+    if ($ref === '') {
+        return ['referrer' => '', 'source' => 'ورود مستقیم', 'medium' => 'direct'];
+    }
+    $parts = @parse_url($ref);
+    $host = is_array($parts) && !empty($parts['host']) ? strtolower((string)$parts['host']) : strtolower((string)preg_replace('#^https?://#', '', $ref));
+    $host = (string)preg_replace('/^www\./', '', trim($host, '/'));
+    if ($host === '') {
+        return ['referrer' => '', 'source' => 'ورود مستقیم', 'medium' => 'direct'];
+    }
+    $ownHost = strtolower((string)parse_url(abrin_origin(), PHP_URL_HOST));
+    $ownHost = (string)preg_replace('/^www\./', '', $ownHost);
+    if ($host === $ownHost || str_ends_with($host, '.' . $ownHost)) {
+        return ['referrer' => $host, 'source' => 'داخل سایت', 'medium' => 'internal'];
+    }
+    $search = [
+        'google.' => 'گوگل', 'bing.com' => 'Bing', 'duckduckgo' => 'DuckDuckGo', 'yandex' => 'یاندکس',
+        'yahoo.com' => 'Yahoo', 'ecosia' => 'Ecosia', 'startpage' => 'Startpage', 'ask.com' => 'Ask',
+    ];
+    foreach ($search as $needle => $name) {
+        if (str_contains($host, $needle)) {
+            return ['referrer' => $host, 'source' => 'جستجوی ' . $name, 'medium' => 'organic_search'];
+        }
+    }
+    $social = [
+        'instagram.com' => 'اینستاگرام', 'l.instagram.com' => 'اینستاگرام', 't.me' => 'تلگرام', 'telegram.me' => 'تلگرام',
+        'tdesktop' => 'تلگرام', 'aparat.com' => 'آپارات', 'youtube.com' => 'یوتیوب', 'youtu.be' => 'یوتیوب',
+        'twitter.com' => 'توییتر (X)', 'x.com' => 'توییتر (X)', 't.co' => 'توییتر (X)', 'facebook.com' => 'فیسبوک',
+        'fb.com' => 'فیسبوک', 'linkedin.com' => 'لینکدین', 'pinterest' => 'پینترست', 'whatsapp' => 'واتساپ',
+        'wa.me' => 'واتساپ', 'reddit' => 'ردیت', 'virgool.io' => 'ویرگول', 'neshan' => 'نشان',
+    ];
+    foreach ($social as $needle => $name) {
+        if (str_contains($host, $needle)) {
+            return ['referrer' => $host, 'source' => 'شبکه اجتماعی: ' . $name, 'medium' => 'social'];
+        }
+    }
+    return ['referrer' => $host, 'source' => 'سایت دیگر (' . $host . ')', 'medium' => 'referral'];
+}
+
+/**
+ * Records one page view (and optional dwell-time update) into visit_events.
+ * Bots, API/admin paths and asset requests are filtered out. Cookie `abrin_vsid`
+ * is a random 16-hex visitor id (stored hashed; no raw IP is ever saved).
+ */
+function abrin_visit_track(array $body): array {
+    $ua = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 300);
+    if (abrin_visit_is_bot($ua)) {
+        return ['ok' => false, 'bot' => true];
+    }
+    $rawPath = (string)($body['path'] ?? '');
+    $path = $rawPath !== '' ? (string)parse_url($rawPath, PHP_URL_PATH) : (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+    if ($path === '' || $path === null) {
+        $path = '/';
+    }
+    $path = substr($path, 0, 160);
+    if (preg_match('#^/(api|admin)(/|$)#', $path) || preg_match('/\.(js|css|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|map|xml|txt|mp4|webm|mp3|json|zip|pdf)$/i', $path)) {
+        return ['ok' => false, 'skipped' => true];
+    }
+    // Dwell-time update for an existing pageview row
+    $dwellMs = 0;
+    if (!empty($body['dwell_ms']) && !empty($body['vid'])) {
+        $dwellMs = max(0, min(3600000, (int)$body['dwell_ms']));
+        $vid = preg_match('/^[a-f0-9]{16}$/', (string)$body['vid']) ? (string)$body['vid'] : '';
+        if ($vid !== '') {
+            $updated = abrin_tx(static function (array &$db) use ($vid, $dwellMs): bool {
+                for ($i = count($db['visit_events']) - 1; $i >= max(0, count($db['visit_events']) - 400); $i--) {
+                    if ((string)($db['visit_events'][$i]['token'] ?? '') === $vid) {
+                        if ((int)($db['visit_events'][$i]['dwell_ms'] ?? 0) <= 0) {
+                            $db['visit_events'][$i]['dwell_ms'] = $dwellMs;
+                            return true;
+                        }
+                        return false;
+                    }
+                }
+                return false;
+            });
+            return ['ok' => $updated];
+        }
+        return ['ok' => false];
+    }
+
+    $vsid = (string)($_COOKIE['abrin_vsid'] ?? '');
+    $isNewVisitor = !preg_match('/^[a-f0-9]{16}$/', $vsid);
+    if ($isNewVisitor) {
+        $vsid = bin2hex(random_bytes(8));
+    }
+    abrin_set_cookie('abrin_vsid', $vsid, 365 * 86400);
+    $visitorHash = substr(hash('sha256', $vsid . '|abrin-visitor-pepper-v1'), 0, 24);
+
+    $ref = trim((string)($body['ref'] ?? ($_SERVER['HTTP_REFERER'] ?? '')));
+    $refInfo = abrin_visit_referrer_info($ref);
+    $dev = abrin_visit_device_info($ua);
+    $lang = strtolower(trim(explode(',', (string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''))[0]));
+    $lang = preg_match('/^[a-z]{2}(-[a-z]{2})?$/i', $lang) ? $lang : '';
+    $country = strtoupper(substr((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? ($_SERVER['HTTP_X_COUNTRY_CODE'] ?? '')), 0, 2));
+    $utm = function (string $key) use ($body, $ref): string {
+        $val = trim((string)($body[$key] ?? ''));
+        if ($val === '' && $ref !== '') {
+            $q = @parse_url($ref, PHP_URL_QUERY);
+            if (is_string($q) && $q !== '') {
+                parse_str($q, $params);
+                $val = trim((string)($params[$key] ?? ''));
+            }
+        }
+        return substr($val, 0, 80);
+    };
+
+    $token = bin2hex(random_bytes(8));
+    abrin_tx(static function (array &$db) use ($token, $visitorHash, $isNewVisitor, $path, $refInfo, $ref, $dev, $ua, $lang, $country, $utm, $now): void {
+        $user = abrin_find_user_session($db);
+        $db['visit_events'][] = [
+            'id' => abrin_next_id($db, 'visit_events'),
+            'token' => $token,
+            'visitor_hash' => $visitorHash,
+            'is_new_visitor' => $isNewVisitor ? 1 : 0,
+            'user_id' => $user !== null ? (int)$user['id'] : null,
+            'path' => $path,
+            'referrer' => substr((string)$refInfo['referrer'], 0, 160),
+            'source' => (string)$refInfo['source'],
+            'medium' => (string)$refInfo['medium'],
+            'utm_source' => $utm('utm_source'),
+            'utm_medium' => $utm('utm_medium'),
+            'utm_campaign' => $utm('utm_campaign'),
+            'device' => $dev['device'],
+            'browser' => $dev['browser'],
+            'os' => $dev['os'],
+            'language' => $lang,
+            'country' => $country,
+            'user_agent' => $ua,
+            'dwell_ms' => 0,
+            'created_at' => $now,
+        ];
+        if (count($db['visit_events']) > ABRIN_VISIT_MAX) {
+            $db['visit_events'] = array_slice($db['visit_events'], -12000);
+        }
+    });
+    return ['ok' => true, 'vid' => $token];
 }

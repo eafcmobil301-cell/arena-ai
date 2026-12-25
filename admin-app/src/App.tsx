@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   LayoutDashboard, Receipt, ShieldCheck, Server, Layers, Users, LifeBuoy,
   ScrollText, Globe, Settings, History, LogOut, ExternalLink, Menu, X,
-  Tag, Bell, UserCog, DatabaseBackup,
+  Tag, Bell, UserCog, DatabaseBackup, Activity,
 } from 'lucide-react';
 import { adminFetch, setAdminCsrf } from './lib/api';
 import { AdminLoginPage, type AdminUser } from './pages/AdminLoginPage';
 import { AdminDashboard, type OverviewData } from './pages/AdminDashboard';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DepositsPage } from './pages/DepositsPage';
 import { KycAdminPage } from './pages/KycAdminPage';
 import { OrdersAdminPage } from './pages/OrdersAdminPage';
@@ -78,6 +79,7 @@ export function App() {
     {
       title: 'محصول، فروش و کاربران',
       items: [
+        { id: 'analytics', perm: 'visits', label: 'بازدیدکنندگان سایت', icon: Activity },
         { id: 'users', perm: 'users', label: 'کاربران (CRM)', icon: Users },
         { id: 'plans', perm: 'plans', label: 'تعرفه‌ها و OS', icon: Layers },
         { id: 'coupons', perm: 'coupons', label: 'کدهای تخفیف', icon: Tag },
@@ -178,6 +180,7 @@ export function App() {
         </header>
         <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto">
           {tab === 'dashboard' && <AdminDashboard onNav={setTab} />}
+          {tab === 'analytics' && <AnalyticsPage />}
           {tab === 'deposits' && <DepositsPage notify={notify} onChanged={refreshBadges} />}
           {tab === 'kyc' && <KycAdminPage notify={notify} onChanged={refreshBadges} />}
           {tab === 'orders' && <OrdersAdminPage notify={notify} onChanged={refreshBadges} />}

@@ -8,7 +8,7 @@ const TABLES = [
   'stored_files', 'kyc_submissions', 'vps_plans', 'os_images',
   'wallet_deposits', 'wallet_transactions', 'vps_orders',
   'tickets', 'ticket_messages', 'faqs', 'blog_posts', 'audit_logs',
-  'coupons', 'notifications',
+  'coupons', 'notifications', 'visit_events',
 ];
 
 const SNAP_RE = /^abrin-(pre-restore|snapshot)-\d{8}-\d{6}\.json$/;

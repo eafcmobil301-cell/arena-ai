@@ -56,7 +56,7 @@ function abrin_ensure_tables(array $data): array {
         'stored_files', 'kyc_submissions', 'vps_plans', 'os_images',
         'wallet_deposits', 'wallet_transactions', 'vps_orders',
         'tickets', 'ticket_messages', 'faqs', 'blog_posts', 'audit_logs',
-        'coupons', 'notifications',
+        'coupons', 'notifications', 'visit_events',
     ];
     foreach ($lists as $t) {
         if (!isset($data[$t]) || !is_array($data[$t])) {

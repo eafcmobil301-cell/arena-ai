@@ -248,3 +248,28 @@ CREATE INDEX IF NOT EXISTS idx_deposits_status ON wallet_deposits(status, create
 CREATE INDEX IF NOT EXISTS idx_tx_user ON wallet_transactions(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON vps_orders(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tickets_user ON tickets(user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS visit_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  is_new_visitor INTEGER NOT NULL DEFAULT 0,
+  user_id INTEGER,
+  path TEXT NOT NULL DEFAULT '/',
+  referrer TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'ورود مستقیم',
+  medium TEXT NOT NULL DEFAULT 'direct',
+  utm_source TEXT NOT NULL DEFAULT '',
+  utm_medium TEXT NOT NULL DEFAULT '',
+  utm_campaign TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL DEFAULT 'desktop',
+  browser TEXT NOT NULL DEFAULT 'سایر',
+  os TEXT NOT NULL DEFAULT 'سایر',
+  language TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT '',
+  user_agent TEXT NOT NULL DEFAULT '',
+  dwell_ms INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_visit_created ON visit_events (created_at);
+CREATE INDEX IF NOT EXISTS idx_visit_token ON visit_events (token);

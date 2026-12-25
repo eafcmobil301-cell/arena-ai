@@ -1,6 +1,8 @@
 import { RouterProvider, useRouter, Link } from './lib/router';
+import { useEffect } from 'react';
 import { AppProvider, useApp } from './lib/auth';
 import { ToastProvider } from './components/ui/Toast';
+import { trackVisit } from './lib/analytics';
 import { HomePage } from './pages/HomePage';
 import { SeoLandingPage } from './pages/SeoLandingPage';
 import { AuthPage } from './pages/AuthPage';
@@ -15,6 +17,10 @@ import { ProfilePage } from './pages/ProfilePage';
 function Routes() {
   const { path } = useRouter();
   const { settings } = useApp();
+
+  useEffect(() => {
+    trackVisit(path);
+  }, [path]);
 
   if (settings?.maintenance_mode === '1') {
     return (
