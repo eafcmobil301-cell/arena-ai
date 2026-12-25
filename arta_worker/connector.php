@@ -440,7 +440,28 @@ function worker_brain_http(array $messages, array $payload, array $config, calla
             $headers[] = 'X-API-Key: ' . $config['brain_api_key'];
         }
     }
-    $response = worker_http('POST', $url, $headers, $body, $config, $progress);
+    $response = null;
+    $lastError = null;
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        try {
+            $response = worker_http('POST', $url, $headers, $body, $config, $progress);
+            $lastError = null;
+            break;
+        } catch (Throwable $error) {
+            $lastError = $error;
+            $message = $error->getMessage();
+            $limited = str_contains($message, 'HTTP 402') || str_contains($message, 'HTTP 429')
+                || str_contains($message, 'Free limit') || str_contains($message, 'rate limit');
+            if (!$limited || $attempt === 4) {
+                throw $error;
+            }
+            $progress();
+            sleep(48);
+        }
+    }
+    if (!is_array($response)) {
+        throw $lastError ?: new RuntimeException('brain در دسترس نیست.');
+    }
     $answer = worker_extract_answer($response);
     if ($answer === '') {
         throw new RuntimeException('brain پاسخ متنی قابل استفاده برنگرداند.');

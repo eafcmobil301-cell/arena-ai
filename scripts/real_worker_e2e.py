@@ -105,6 +105,58 @@ class Client:
         return {"email": email, "password": password, "user": payload.get("user"), "csrf": self.csrf}
 
 
+def clear_test_backlog() -> int:
+    """Fail only old requests owned by known synthetic test accounts."""
+    if not CPANEL_PASS:
+        return 0
+    auth = "Basic " + base64.b64encode(f"{CPANEL_USER}:{CPANEL_PASS}".encode()).decode()
+
+    def read(name: str):
+        query = urllib.parse.urlencode({"dir": DATA_DIR, "file": name})
+        req = urllib.request.Request(
+            f"https://{CPANEL_HOST}:2083/execute/Fileman/get_file_content?{query}",
+            headers={"Authorization": auth},
+        )
+        with urllib.request.urlopen(req, timeout=45) as response:
+            payload = json.loads(response.read().decode())
+        content = str((payload.get("data") or {}).get("content") or "")
+        return json.loads(content) if content else {}
+
+    identity = read("simorgh-identity.json")
+    test_user_ids = {
+        str(user.get("id"))
+        for user in (identity.get("users") or {}).values()
+        if str(user.get("email", "")).startswith(("simorgh-visual-", "simorgh-real-worker-", "simorgh-studio-"))
+    }
+    state = read("state.json")
+    changed = 0
+    request_ids = set()
+    for request_id, request in (state.get("requests") or {}).items():
+        if request.get("user_id") in test_user_ids and request.get("status") in {"pending", "claimed"}:
+            request["status"] = "failed"
+            request["error"] = "stale synthetic test request"
+            request_ids.add(request_id)
+            changed += 1
+    for job in (state.get("jobs") or {}).values():
+        if job.get("request_id") in request_ids and job.get("status") not in {"completed", "failed"}:
+            job["status"] = "failed"
+            job["error"] = "stale synthetic test request"
+    if changed:
+        content = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+        data = urllib.parse.urlencode({"dir": DATA_DIR, "file": "state.json", "content": content}).encode()
+        req = urllib.request.Request(
+            f"https://{CPANEL_HOST}:2083/execute/Fileman/save_file_content",
+            data=data,
+            headers={"Authorization": auth, "Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as response:
+            saved = json.loads(response.read().decode())
+        if saved.get("status") != 1:
+            raise RuntimeError("Could not clear synthetic test backlog")
+    return changed
+
+
 def wait_worker(client: Client, token_path: Path, timeout: int = 90) -> dict:
     deadline = time.time() + timeout
     last = {}
@@ -142,13 +194,16 @@ def main() -> None:
         "transport": "authenticated Worker API: register → heartbeat → inbox → claim → respond",
         "brain": {
             "provider": "Pollinations real external LLM" if use_pollinations else "GitHub Models",
-            "url": "https://text.pollinations.ai" if use_pollinations else "https://models.github.ai/inference/chat/completions",
+            "url": "https://text.pollinations.ai/openai" if use_pollinations else "https://models.github.ai/inference/chat/completions",
             "model": "openai" if use_pollinations else MODEL,
         },
         "answers": [],
         "checks": {},
     }
     work = Path(tempfile.mkdtemp(prefix="simorgh-real-worker-"))
+    report["checks"]["stale_test_requests_cleared"] = clear_test_backlog()
+    if use_pollinations:
+        time.sleep(45)
     key = agent_key()
     agent_id = f"github-real-{int(time.time())}-{secrets.token_hex(3)}"
     config = {
@@ -162,9 +217,9 @@ def main() -> None:
         "poll_interval": 1,
         "heartbeat_interval": 2,
         "lease_renew_interval": 2,
-        "brain": "pollinations" if use_pollinations else "openai",
-        "brain_url": "https://text.pollinations.ai" if use_pollinations else "https://models.github.ai/inference/chat/completions",
-        "brain_api_key": "" if use_pollinations else GITHUB_TOKEN,
+        "brain": "openai",
+        "brain_url": "https://text.pollinations.ai/openai" if use_pollinations else "https://models.github.ai/inference/chat/completions",
+        "brain_api_key": "public" if use_pollinations else GITHUB_TOKEN,
         "brain_model": "openai" if use_pollinations else MODEL,
         "brain_timeout": 120,
         "state_file": str(work / "worker-state.json"),
