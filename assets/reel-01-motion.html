@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>استودیو ریلز اَبرین — موشن‌گرافیک و دانلود ویدیو</title>
+<style>
+  @font-face { font-family: 'Vazirmatn'; font-weight: 400; font-display: swap; src: url('/reel-assets/fonts/ar-400.woff2') format('woff2'); unicode-range: U+0600-06FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: 'Vazirmatn'; font-weight: 600; font-display: swap; src: url('/reel-assets/fonts/ar-600.woff2') format('woff2'); unicode-range: U+0600-06FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: 'Vazirmatn'; font-weight: 700; font-display: swap; src: url('/reel-assets/fonts/ar-700.woff2') format('woff2'); unicode-range: U+0600-06FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: 'Vazirmatn'; font-weight: 800; font-display: swap; src: url('/reel-assets/fonts/ar-800.woff2') format('woff2'); unicode-range: U+0600-06FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: 'Vazirmatn'; font-weight: 900; font-display: swap; src: url('/reel-assets/fonts/ar-900.woff2') format('woff2'); unicode-range: U+0600-06FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: 'Vazirmatn'; font-weight: 700; font-display: swap; src: url('/reel-assets/fonts/la-700.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F; }
+  @font-face { font-family: 'Vazirmatn'; font-weight: 900; font-display: swap; src: url('/reel-assets/fonts/la-900.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F; }
+
+  :root {
+    --bg: #05080f;
+    --card: #0c1322;
+    --border: rgba(255,255,255,0.10);
+    --em: #10b981;
+    --em2: #34d399;
+    --cy: #06b6d4;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 20% 10%, rgba(16,185,129,0.14), transparent 40%),
+                radial-gradient(circle at 80% 90%, rgba(6,182,212,0.12), transparent 45%),
+                var(--bg);
+    color: var(--text);
+    font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .layout {
+    width: 100%;
+    max-width: 1120px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 880px) {
+    .layout { grid-template-columns: 1fr; justify-items: center; }
+    .panel { width: 100%; max-width: 460px; }
+  }
+  .stage-wrap {
+    position: relative;
+    width: min(390px, calc(100vw - 36px));
+    aspect-ratio: 9 / 16;
+    border-radius: 28px;
+    overflow: hidden;
+    border: 2px solid rgba(52,211,153,0.32);
+    box-shadow: 0 30px 90px rgba(0,0,0,0.65), 0 0 60px rgba(16,185,129,0.12);
+    background: #05080f;
+  }
+  .stage-wrap canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .rec-badge {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    background: rgba(225,29,72,0.92);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 5px 11px;
+    border-radius: 999px;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 4px 16px rgba(225,29,72,0.5);
+  }
+  .rec-badge.show { display: inline-flex; }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+  .play-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5,8,15,0.28);
+    cursor: pointer;
+    transition: opacity .25s;
+  }
+  .play-overlay.hidden { opacity: 0; pointer-events: none; }
+  .play-circle {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #34d399, #059669);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 12px 40px rgba(16,185,129,0.5);
+    transition: transform .2s;
+  }
+  .play-overlay:hover .play-circle { transform: scale(1.07); }
+
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 38px; height: 38px; }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 900; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .pill-status {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: rgba(16,185,129,0.14);
+    color: var(--em2);
+    border: 1px solid rgba(52,211,153,0.3);
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn {
+    font-family: inherit;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.05);
+    color: var(--text);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all .15s;
+  }
+  .btn:hover:not(:disabled) { background: rgba(255,255,255,0.10); border-color: rgba(52,211,153,0.4); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #04100b;
+    border: none;
+    padding: 15px 18px;
+    font-size: 14px;
+    font-weight: 900;
+    box-shadow: 0 12px 32px rgba(16,185,129,0.3);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(135deg, #34d399, #10b981); }
+  .btn-danger {
+    background: rgba(225,29,72,0.18);
+    border-color: rgba(244,63,94,0.45);
+    color: #fda4af;
+  }
+  .seek-wrap { display: flex; flex-direction: column; gap: 6px; }
+  .seek-bar {
+    position: relative;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.1);
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .seek-fill {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: 0%;
+    background: linear-gradient(90deg, #06b6d4, #34d399);
+    border-radius: 999px;
+  }
+  .seek-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-weight: 700; }
+  .scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .sc-btn {
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 8px 6px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.03);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .sc-btn.active {
+    background: rgba(16,185,129,0.18);
+    border-color: rgba(52,211,153,0.55);
+    color: #fff;
+  }
+  .opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+  .opts label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; color: #cbd5e1; }
+  .opts input[type=checkbox] { accent-color: #10b981; width: 15px; height: 15px; }
+  .speed-group { display: inline-flex; gap: 4px; background: rgba(0,0,0,0.35); padding: 3px; border-radius: 10px; }
+  .speed-btn {
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    direction: ltr;
+  }
+  .speed-btn.active { background: #10b981; color: #04100b; }
+
+  .progress-box {
+    display: none;
+    background: rgba(16,185,129,0.08);
+    border: 1px solid rgba(52,211,153,0.35);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 12px;
+    gap: 8px;
+    flex-direction: column;
+  }
+  .progress-box.show { display: flex; }
+  .pbar { height: 7px; background: rgba(255,255,255,0.1); border-radius: 999px; overflow: hidden; }
+  .pbar-in { height: 100%; width: 0%; background: linear-gradient(90deg, #06b6d4, #34d399); transition: width .2s; }
+
+  .caption-box {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 11.5px;
+    line-height: 1.8;
+    color: #cbd5e1;
+  }
+  .caption-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 800; color: #fff; font-size: 12px; }
+  .mini-note { font-size: 11px; color: var(--muted); line-height: 1.75; }
+
+  /* Fullscreen clean mode for phone screen-recording */
+  body.fs-mode { padding: 0; background: #000; }
+  body.fs-mode .layout { display: flex; justify-content: center; align-items: center; max-width: none; height: 100vh; }
+  body.fs-mode .panel { display: none; }
+  body.fs-mode .stage-wrap {
+    width: auto;
+    height: 100vh;
+    max-width: 100vw;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+  .fs-exit {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 99;
+    background: rgba(0,0,0,0.65);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    display: none;
+    opacity: .6;
+  }
+  body.fs-mode .fs-exit { display: block; }
+  .fs-exit:hover { opacity: 1; }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #10b981;
+    color: #04100b;
+    font-size: 12.5px;
+    font-weight: 900;
+    padding: 10px 18px;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all .25s;
+    z-index: 100;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<button class="fs-exit" id="fsExitBtn">✕ خروج از تمام‌صفحه</button>
+<div class="toast" id="toast"></div>
+
+<div class="layout">
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="reelCanvas" width="1080" height="1920" dir="rtl"></canvas>
+    <div class="rec-badge" id="recBadge"><span class="rec-dot"></span> در حال ضبط...</div>
+    <div class="play-overlay" id="playOverlay">
+      <div class="play-circle">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="#04100b"><path d="M8 5v14l11-7z"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="head">
+      <div class="brand">
+        <img src="/reel-assets/img/logo.svg" alt="AbrinCloud" />
+        <div>
+          <h1>ریلز اول اَبرین — موشن‌گرافیک Full HD</h1>
+          <p>ابعاد <span dir="ltr">1080×1920 (9:16)</span> • سینک‌شده با صدای گوینده انتخابی شما</p>
+        </div>
+      </div>
+      <span class="pill-status" id="statusPill">در حال بارگذاری فایل‌ها...</span>
+    </div>
+
+    <button class="btn btn-primary" id="exportBtn" disabled>
+      ⬇ ساخت و دانلود مستقیم فایل ویدیو (با صدا و افکت)
+    </button>
+
+    <div class="progress-box" id="progressBox">
+      <div style="display:flex;justify-content:space-between;font-weight:800;">
+        <span id="progressText">در حال رندر و ضبط ویدیو... لطفاً این تب را نبندید</span>
+        <span id="progressPct" dir="ltr">0%</span>
+      </div>
+      <div class="pbar"><div class="pbar-in" id="progressFill"></div></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn" id="playBtn" disabled>▶ پخش پیش‌نمایش</button>
+      <button class="btn" id="restartBtn" disabled>↺ از ابتدا</button>
+      <button class="btn" id="coverBtn" disabled>🖼 دانلود کاور ریلز (PNG)</button>
+      <button class="btn" id="fsBtn" disabled>⛶ تمام‌صفحه (اسکرین‌رکورد)</button>
+    </div>
+
+    <div class="seek-wrap">
+      <div class="seek-bar" id="seekBar"><div class="seek-fill" id="seekFill"></div></div>
+      <div class="seek-meta">
+        <span id="curSceneLabel">صحنه ۱ از ۶ — قلاب</span>
+        <span id="timeLabel" dir="ltr">00:00 / 00:00</span>
+      </div>
+    </div>
+
+    <div class="scenes" id="sceneBtns"></div>
+
+    <div class="opts">
+      <div style="display:flex;gap:14px;flex-wrap:wrap;">
+        <label><input type="checkbox" id="optSfx" checked /> افکت صوتی (Whoosh/Pop)</label>
+        <label><input type="checkbox" id="optMusic" checked /> موزیک پس‌زمینه ملایم</label>
+        <label><input type="checkbox" id="optSafe" /> نمایش کادر امن اینستاگرام</label>
+      </div>
+      <div class="speed-group" title="سرعت پخش">
+        <button class="speed-btn" data-speed="1">1.0x</button>
+        <button class="speed-btn active" data-speed="1.15">1.15x</button>
+        <button class="speed-btn" data-speed="1.25">1.25x</button>
+      </div>
+    </div>
+
+    <div class="caption-box">
+      <div class="caption-head">
+        <span>📝 کپشن آماده برای زیر همین ریلز</span>
+        <button class="btn" id="copyCapBtn" style="padding:4px 10px;font-size:11px;border-radius:8px;">کپی کپشن</button>
+      </div>
+      <div id="captionText">می‌دونی پشت خیلی از سرویس‌های VPN یه چیز ساده‌ست؟ یک سرور مجازی (VPS) ⚡<br><br>توی اَبرین همه تعرفه‌های VPS آمریکا الان ۵۰٪ کاهش قیمت خورده — شروع از فقط ۷۷۵ هزار تومان با پرداخت ۱۰۰٪ ریالی و بدون نیاز به کارت دلاری 🔥<br><br>✅ آی‌پی ثابت آمریکا (IPv4 + IPv6)<br>✅ لینوکس و ویندوز سرور (2019 / 2022 / 2025)<br>✅ ترافیک واقعی ۱ تا ۶ ترابایت<br>✅ آی‌پی تمیز با احراز هویت سریع یک‌باره<br><br>اگه می‌خوای بدونی کدوم پلن برای شروع به کارت میاد، کلمه «شروع» رو کامنت کن 👇<br>🌐 لینک سایت در بیو: unlimited313.site<br><br>#خرید_vps #سرور_مجازی #سرور_مجازی_آمریکا #vps_آمریکا #سرور_ویندوز #سرور_لینوکس #ابرین</div>
+    </div>
+
+    <div class="mini-note">
+      💡 <b>نکته خروجی:</b> در کروم و سافاری جدید، دکمه سبز بالا ویدیو را با کیفیت کامل <span dir="ltr">1080×1920</span> همراه با صدای گوینده، افکت‌ها و موزیک به‌صورت فایل <b>MP4</b> یا <b>WebM</b> ذخیره می‌کند (به اندازه طول ویدیو زمان می‌برد). اگر در گوشی قدیمی دانلود نشد، دکمه <b>تمام‌صفحه</b> را بزنید و با ضبط صفحه گوشی (Screen Record) خیلی تمیز ضبط کنید.
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const W = 1080, H = 1920;
+  const canvas = document.getElementById('reelCanvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  // Polyfill roundRect for older browsers
+  if (!ctx.roundRect) {
+    ctx.roundRect = function(x, y, w, h, r) {
+      r = Math.min(r, w / 2, h / 2);
+      this.beginPath();
+      this.moveTo(x + r, y);
+      this.arcTo(x + w, y, x + w, y + h, r);
+      this.arcTo(x + w, y + h, x, y + h, r);
+      this.arcTo(x, y + h, x, y, r);
+      this.arcTo(x, y, x + w, y, r);
+      this.closePath();
+      return this;
+    };
+  }
+
+  // Easing helpers
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
+  const easeOutExpo = t => t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t));
+  const easeOutBack = t => {
+    const c1 = 1.70158, c3 = c1 + 1, x = clamp(t) - 1;
+    return 1 + c3 * x * x * x + c1 * x * x;
+  };
+  const easeInOut = t => {
+    const x = clamp(t);
+    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  };
+  const toFa = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+  const fmtToman = n => toFa(Math.round(n).toLocaleString('en-US'));
+  const fmtTime = s => {
+    const m = Math.floor(s / 60), r = Math.floor(s % 60);
+    return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+  };
+
+  // 6 scene definitions (durations updated dynamically from decoded AudioBuffers!)
+  const GAP = 0.24;
+  const SCENES = [
+    {
+      id: 0, short: '۱. قلاب', label: 'صحنه ۱ از ۶ — قلاب', audioUrl: '/reel-assets/audio/s1.mp3',
+      dur: 3.0, start: 0, end: 3.0,
+      subs: [
+        [0.0, 0.52, 'می‌دونی مردم چطوری'],
+        [0.52, 1.0, 'وی‌پی‌ان می‌سازن؟'],
+      ],
+    },
+    {
+      id: 1, short: '۲. راز VPS', label: 'صحنه ۲ از ۶ — راز اصلی (VPS)', audioUrl: '/reel-assets/audio/s2.mp3',
+      dur: 9.0, start: 3.0, end: 12.0,
+      subs: [
+        [0.0, 0.26, 'پشت تقریباً همه‌ش یه چیزه:'],
+        [0.26, 0.60, 'یک سرور مجازی خارج از کشور، همون وی‌پی‌اس!'],
+        [0.60, 0.84, 'یه کامپیوتر همیشه روشن با آی‌پی ثابت'],
+        [0.84, 1.0, 'که کنترلش دست خودته'],
+      ],
+    },
+    {
+      id: 2, short: '۳. قیمت‌ها', label: 'صحنه ۳ از ۶ — اَبرین و ۵۰٪ تخفیف', audioUrl: '/reel-assets/audio/s3.mp3',
+      dur: 10.5, start: 12.0, end: 22.5,
+      subs: [
+        [0.0, 0.28, 'از کجا بگیری ارزون و بدون کارت دلاری؟'],
+        [0.28, 0.56, 'توی سایت اَبرین همه پلن‌ها ریالیه'],
+        [0.56, 0.80, 'و تازگی همه‌شون ۵۰٪ ارزون‌تر شدن'],
+        [0.80, 1.0, 'شروع از فقط ۷۷۵ هزار تومن!'],
+      ],
+    },
+    {
+      id: 3, short: '۴. مراحل', label: 'صحنه ۴ از ۶ — ۴ قدم خرید از سایت', audioUrl: '/reel-assets/audio/s4.mp3',
+      dur: 11.0, start: 22.5, end: 33.5,
+      subs: [
+        [0.0, 0.20, 'خریدش هم فقط چهار تا قدمه:'],
+        [0.20, 0.42, 'وارد سایت می‌شی و با گوگل ثبت‌نام می‌کنی'],
+        [0.42, 0.72, 'یه بار سریع احراز هویت تا آی‌پی‌ها تمیز بمونن'],
+        [0.72, 1.0, 'کیف پول رو شارژ و پلنت رو سفارش می‌دی'],
+      ],
+    },
+    {
+      id: 4, short: '۵. کسب‌وکار', label: 'صحنه ۵ از ۶ — شروع با هزینه کم', audioUrl: '/reel-assets/audio/s5.mp3',
+      dur: 10.0, start: 33.5, end: 43.5,
+      subs: [
+        [0.0, 0.34, 'با همین هزینه کم سرور شخصی خودت رو داری'],
+        [0.34, 0.68, 'هم سایت، ربات و سرویس‌های خودت رو راه می‌ندازی'],
+        [0.68, 1.0, 'و کم‌کم کسب‌وکارت رو می‌سازی 🚀'],
+      ],
+    },
+    {
+      id: 5, short: '۶. شروع', label: 'صحنه ۶ از ۶ — دعوت به اقدام', audioUrl: '/reel-assets/audio/s6.mp3',
+      dur: 6.5, start: 43.5, end: 50.0,
+      subs: [
+        [0.0, 0.30, 'لینک سایت توی بیو هست'],
+        [0.30, 0.68, 'می‌خوای بدونی کدوم پلن به کارت میاد؟'],
+        [0.68, 1.0, 'کلمه «شروع» رو کامنت کن برات بفرستم!'],
+      ],
+    },
+  ];
+  let totalDur = 50;
+
+  // Deterministic floating particles
+  const particles = Array.from({ length: 48 }, (_, i) => ({
+    x: ((i * 239.3) % W),
+    y: ((i * 417.7) % H),
+    r: 1.8 + (i % 5) * 1.15,
+    sp: 22 + (i % 7) * 11,
+    ph: i * 1.37,
+    cyan: i % 3 === 0,
+  }));
+
+  // Assets
+  const imgs = {};
+  const maskedImgs = {};
+  const audioBuffers = [];
+  let audioCtx = null;
+
+  function loadImg(url) {
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = () => res(im);
+      im.onerror = rej;
+      im.src = url;
+    });
+  }
+
+  function makeRadialMasked(img, size = 768) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const x = c.getContext('2d');
+    x.drawImage(img, 0, 0, size, size);
+    x.globalCompositeOperation = 'destination-in';
+    const g = x.createRadialGradient(size/2, size/2, size*0.30, size/2, size/2, size*0.495);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(0.75, 'rgba(0,0,0,0.92)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  function trimAudioBuffer(ac, buf, threshold = 0.012) {
+    const ch = buf.getChannelData(0);
+    const sr = buf.sampleRate;
+    let s = 0, e = ch.length - 1;
+    while (s < e && Math.abs(ch[s]) < threshold) s++;
+    while (e > s && Math.abs(ch[e]) < threshold) e--;
+    s = Math.max(0, s - Math.floor(sr * 0.03));
+    e = Math.min(ch.length, e + Math.floor(sr * 0.07));
+    const len = Math.max(1, e - s);
+    const out = ac.createBuffer(buf.numberOfChannels, len, sr);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      out.copyToChannel(buf.getChannelData(c).subarray(s, e), c);
+    }
+    return out;
+  }
+
+  // ── Procedural Web Audio SFX & Ambient Bed ──────────────────────────────
+  let noiseBuf = null;
+  function getNoiseBuf(ac) {
+    if (noiseBuf) return noiseBuf;
+    const len = ac.sampleRate * 1.0;
+    const b = ac.createBuffer(1, len, ac.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    noiseBuf = b;
+    return b;
+  }
+
+  function schedWhoosh(ac, dest, when, dur = 0.36, gainAmt = 0.16, freqStart = 280, freqEnd = 2200) {
+    const src = ac.createBufferSource();
+    src.buffer = getNoiseBuf(ac);
+    const filt = ac.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.Q.setValueAtTime(1.8, when);
+    filt.frequency.setValueAtTime(freqStart, when);
+    filt.frequency.exponentialRampToValueAtTime(freqEnd, when + dur * 0.45);
+    filt.frequency.exponentialRampToValueAtTime(220, when + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(gainAmt, when + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    src.connect(filt).connect(g).connect(dest);
+    src.start(when);
+    src.stop(when + dur + 0.05);
+  }
+
+  function schedBoom(ac, dest, when, gainAmt = 0.28) {
+    const osc = ac.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(130, when);
+    osc.frequency.exponentialRampToValueAtTime(38, when + 0.55);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(gainAmt, when + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.65);
+    osc.connect(g).connect(dest);
+    osc.start(when);
+    osc.stop(when + 0.7);
+  }
+
+  function schedPop(ac, dest, when, freq = 660, gainAmt = 0.09) {
+    const osc = ac.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq * 0.7, when);
+    osc.frequency.exponentialRampToValueAtTime(freq, when + 0.06);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(gainAmt, when + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.14);
+    osc.connect(g).connect(dest);
+    osc.start(when);
+    osc.stop(when + 0.16);
+  }
+
+  function schedChime(ac, dest, when, notes = [523.25, 659.25, 783.99, 1046.5], gainAmt = 0.06) {
+    notes.forEach((f, i) => {
+      const t = when + i * 0.055;
+      const osc = ac.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gainAmt, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      osc.connect(g).connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.7);
+    });
+  }
+
+  function schedAmbientBed(ac, dest, startWhen, totalRealDur, activeNodes) {
+    // Subtle dark-tech ambient pulse chord progression (Em -> C -> G -> D)
+    const chords = [
+      [82.41, 123.47, 164.81, 196.0],
+      [65.41, 130.81, 164.81, 196.0],
+      [98.00, 123.47, 146.83, 196.0],
+      [73.42, 110.00, 146.83, 185.0],
+    ];
+    const barDur = 3.2;
+    const master = ac.createGain();
+    master.gain.setValueAtTime(0.0001, startWhen);
+    master.gain.linearRampToValueAtTime(0.055, startWhen + 0.8);
+    master.gain.setValueAtTime(0.055, Math.max(startWhen + 0.9, startWhen + totalRealDur - 1.2));
+    master.gain.exponentialRampToValueAtTime(0.0001, startWhen + totalRealDur + 0.2);
+
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(480, startWhen);
+    master.connect(lp).connect(dest);
+
+    let t = 0, ci = 0;
+    while (t < totalRealDur) {
+      const ch = chords[ci % chords.length];
+      const seg = Math.min(barDur, totalRealDur - t + 0.2);
+      ch.forEach((freq) => {
+        const osc = ac.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, startWhen + t);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, startWhen + t);
+        g.gain.linearRampToValueAtTime(0.18, startWhen + t + 0.25);
+        g.gain.linearRampToValueAtTime(0.12, startWhen + t + seg - 0.25);
+        g.gain.exponentialRampToValueAtTime(0.0001, startWhen + t + seg);
+        osc.connect(g).connect(master);
+        osc.start(startWhen + t);
+        osc.stop(startWhen + t + seg + 0.05);
+        activeNodes.push(osc);
+      });
+      // Soft rhythmic sub pulse every 0.8s
+      for (let b = 0; b < seg; b += 0.8) {
+        const kick = ac.createOscillator();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(92, startWhen + t + b);
+        kick.frequency.exponentialRampToValueAtTime(42, startWhen + t + b + 0.16);
+        const kg = ac.createGain();
+        kg.gain.setValueAtTime(0.0001, startWhen + t + b);
+        kg.gain.linearRampToValueAtTime(0.45, startWhen + t + b + 0.01);
+        kg.gain.exponentialRampToValueAtTime(0.0001, startWhen + t + b + 0.22);
+        kick.connect(kg).connect(master);
+        kick.start(startWhen + t + b);
+        kick.stop(startWhen + t + b + 0.25);
+        activeNodes.push(kick);
+      }
+      t += barDur;
+      ci++;
+    }
+  }
+
+  // ── Drawing Primitives ──────────────────────────────────────────────────
+  function drawText(text, x, y, {
+    size = 56, weight = 900, color = '#fff', align = 'center', dir = 'rtl',
+    shadowColor = null, shadowBlur = 0, maxWidth = undefined,
+  } = {}) {
+    ctx.save();
+    ctx.direction = dir;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.font = `${weight} ${size}px "Vazirmatn", system-ui, sans-serif`;
+    if (shadowColor) {
+      ctx.shadowColor = shadowColor;
+      ctx.shadowBlur = shadowBlur;
+    }
+    ctx.fillStyle = color;
+    if (maxWidth) ctx.fillText(text, x, y, maxWidth);
+    else ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  function drawGlassCard(x, y, w, h, r = 34, {
+    fill = 'rgba(13, 22, 38, 0.80)',
+    stroke = 'rgba(255,255,255,0.14)',
+    lineWidth = 2,
+    glow = null,
+    glowBlur = 0,
+  } = {}) {
+    ctx.save();
+    if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = glowBlur; }
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    if (lineWidth > 0) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPill(text, cx, cy, {
+    padX = 34, h = 68, size = 32, weight = 800,
+    bg = 'rgba(16,185,129,0.16)', border = 'rgba(52,211,153,0.55)',
+    color = '#6ee7b7', dir = 'rtl', glow = null,
+  } = {}) {
+    ctx.save();
+    ctx.font = `${weight} ${size}px "Vazirmatn", system-ui, sans-serif`;
+    const tw = ctx.measureText(text).width;
+    const w = tw + padX * 2;
+    drawGlassCard(cx - w / 2, cy - h / 2, w, h, h / 2, {
+      fill: bg, stroke: border, lineWidth: 2.5, glow, glowBlur: glow ? 28 : 0,
+    });
+    ctx.restore();
+    drawText(text, cx, cy + 2, { size, weight, color, dir });
+  }
+
+  function drawFloating3D(key, cx, cy, size, rot = 0, scale = 1, glowColor = 'rgba(16,185,129,0.42)') {
+    const im = maskedImgs[key] || imgs[key];
+    if (!im) return;
+    ctx.save();
+    ctx.translate(cx, cy);
+    // Volumetric aura behind 3D render
+    const g = ctx.createRadialGradient(0, 0, size * 0.08, 0, 0, size * 0.62);
+    g.addColorStop(0, glowColor);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.drawImage(im, -size / 2, -size / 2, size, size);
+    // Boost slight crispness
+    ctx.globalAlpha = 0.35;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(im, -size / 2, -size / 2, size, size);
+    ctx.restore();
+  }
+
+  function drawBackdrop(t, accentHue = 0) {
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#091120');
+    bg.addColorStop(0.5, '#060a14');
+    bg.addColorStop(1, '#03060c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle moving perspective grid
+    ctx.save();
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.065)';
+    ctx.lineWidth = 1.5;
+    const step = 90;
+    const oy = (t * 48) % step;
+    for (let x = 0; x <= W; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = oy; y <= H; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    // Fade grid softly at top & bottom
+    const vg = ctx.createLinearGradient(0, 0, 0, H);
+    vg.addColorStop(0, 'rgba(5,8,15,0.75)');
+    vg.addColorStop(0.25, 'rgba(5,8,15,0.0)');
+    vg.addColorStop(0.75, 'rgba(5,8,15,0.0)');
+    vg.addColorStop(1, 'rgba(3,6,12,0.88)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // Volumetric drifting light orbs
+    const ox1 = W * 0.25 + Math.sin(t * 0.7) * 160;
+    const oy1 = H * 0.28 + Math.cos(t * 0.5) * 120;
+    const g1 = ctx.createRadialGradient(ox1, oy1, 10, ox1, oy1, 520);
+    g1.addColorStop(0, accentHue ? 'rgba(6,182,212,0.22)' : 'rgba(16,185,129,0.22)');
+    g1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, W, H);
+
+    const ox2 = W * 0.78 + Math.cos(t * 0.6) * 150;
+    const oy2 = H * 0.70 + Math.sin(t * 0.45) * 130;
+    const g2 = ctx.createRadialGradient(ox2, oy2, 10, ox2, oy2, 480);
+    g2.addColorStop(0, accentHue ? 'rgba(16,185,129,0.18)' : 'rgba(6,182,212,0.17)');
+    g2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, W, H);
+
+    // Floating micro-particles
+    ctx.save();
+    for (const p of particles) {
+      const py = ((p.y - t * p.sp) % H + H) % H;
+      const px = p.x + Math.sin(t * 1.1 + p.ph) * 24;
+      const al = 0.18 + 0.42 * (0.5 + 0.5 * Math.sin(t * 2.2 + p.ph));
+      ctx.fillStyle = p.cyan ? `rgba(56,189,248,${al})` : `rgba(52,211,153,${al})`;
+      ctx.beginPath();
+      ctx.arc(px, py, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawHudChrome(sceneIdx, localP, t) {
+    // 6-segment sleek top progress bar (inside top safe area y=126)
+    const pad = 64, gap = 10, bw = (W - pad * 2 - gap * 5) / 6, by = 122;
+    for (let i = 0; i < 6; i++) {
+      // RTL order from right to left
+      const bx = W - pad - (i + 1) * bw - i * gap;
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 7, 4);
+      ctx.fill();
+      let fill = i < sceneIdx ? 1 : (i === sceneIdx ? clamp(localP) : 0);
+      if (fill > 0) {
+        const fw = bw * fill;
+        const g = ctx.createLinearGradient(bx + bw, by, bx, by);
+        g.addColorStop(0, '#34d399');
+        g.addColorStop(1, '#06b6d4');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.roundRect(bx + bw - fw, by, fw, 7, 4);
+        ctx.fill();
+      }
+    }
+
+    // Top-right mini brand watermark + top-left site badge
+    if (imgs.logo) {
+      ctx.drawImage(imgs.logo, W - pad - 58, 152, 58, 58);
+    }
+    drawText('اَبرین', W - pad - 74, 174, { size: 28, weight: 900, align: 'right', color: '#fff' });
+    drawText('ABRINCLOUD', W - pad - 74, 200, { size: 15, weight: 700, align: 'right', dir: 'ltr', color: '#6ee7b7' });
+
+    drawGlassCard(pad, 158, 250, 46, 23, { fill: 'rgba(15,23,42,0.7)', stroke: 'rgba(255,255,255,0.15)', lineWidth: 1.5 });
+    drawText('unlimited313.site', pad + 125, 182, { size: 20, weight: 700, dir: 'ltr', color: '#e2e8f0' });
+
+    // Subtle animated subtitle pill above Instagram bottom safe zone
+    const sc = SCENES[sceneIdx];
+    const sub = sc.subs.find(([a, b]) => localP >= a && localP <= b) || sc.subs[sc.subs.length - 1];
+    if (sub) {
+      const [a, b, text] = sub;
+      const sp = clamp((localP - a) / Math.max(0.08, (b - a)));
+      const alpha = easeOut(sp * 4) * (1 - clamp((sp - 0.92) / 0.08));
+      const sy = 1495 + (1 - easeOut(sp * 4)) * 22;
+      ctx.save();
+      ctx.globalAlpha = clamp(alpha, 0.02, 1);
+      ctx.font = '800 38px "Vazirmatn", system-ui, sans-serif';
+      const tw = Math.min(880, ctx.measureText(text).width);
+      const pw = tw + 68, ph = 86;
+      drawGlassCard(W / 2 - pw / 2, sy - ph / 2, pw, ph, 26, {
+        fill: 'rgba(5, 10, 20, 0.88)',
+        stroke: 'rgba(52, 211, 153, 0.5)',
+        lineWidth: 2.5,
+        glow: 'rgba(0,0,0,0.65)',
+        glowBlur: 24,
+      });
+      drawText(text, W / 2, sy + 2, { size: 38, weight: 800, color: '#ffffff', maxWidth: 860 });
+      ctx.restore();
+    }
+  }
+
+  function drawSafeOverlay() {
+    ctx.save();
+    ctx.fillStyle = 'rgba(244,63,94,0.16)';
+    ctx.fillRect(0, 0, W, 200);
+    ctx.fillRect(0, 1570, W, H - 1570);
+    ctx.fillRect(W - 140, 1020, 140, 550);
+    ctx.strokeStyle = 'rgba(244,63,94,0.75)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 10]);
+    ctx.strokeRect(44, 200, W - 88, 1370);
+    ctx.setLineDash([]);
+    drawText('ناحیه دکمه‌ها و کپشن اینستاگرام', W / 2, 1730, { size: 28, weight: 800, color: '#fda4af' });
+    ctx.restore();
+  }
+
+  // ── 6 Motion-Graphics Scenes ────────────────────────────────────────────
+  function drawScene1(p, t, lt) {
+    // Radial radar rings expanding behind 3D shield
+    const cx = W / 2, cy = 830;
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const rp = ((lt * 0.45 + i * 0.25) % 1);
+      const rad = 140 + rp * 430;
+      ctx.strokeStyle = `rgba(52,211,153,${(1 - rp) * 0.42})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Rotating segmented HUD ring
+    ctx.translate(cx, cy);
+    ctx.rotate(lt * 0.55);
+    ctx.strokeStyle = 'rgba(6,182,212,0.45)';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([42, 26]);
+    ctx.beginPath(); ctx.arc(0, 0, 315, 0, Math.PI * 2); ctx.stroke();
+    ctx.rotate(-lt * 1.1);
+    ctx.strokeStyle = 'rgba(52,211,153,0.35)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([18, 22]);
+    ctx.beginPath(); ctx.arc(0, 0, 355, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // Orbiting network node dots
+    for (let i = 0; i < 6; i++) {
+      const ang = lt * 0.7 + (i * Math.PI * 2) / 6;
+      const nx = cx + Math.cos(ang) * 385;
+      const ny = cy + Math.sin(ang) * 385;
+      const sc = easeOutBack((p - i * 0.04) * 3);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(52,211,153,0.28)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+      ctx.fillStyle = i % 2 ? '#38bdf8' : '#34d399';
+      ctx.beginPath(); ctx.arc(nx, ny, 10 * sc, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 3D Shield popping in
+    const sScale = 0.65 + 0.35 * easeOutBack(p * 2.6);
+    drawFloating3D('shield', cx, cy + Math.sin(lt * 3) * 14, 590, Math.sin(lt * 1.4) * 0.05, sScale, 'rgba(16,185,129,0.5)');
+
+    // Top hook kinetic text
+    const t1 = easeOutBack(p * 3.8);
+    ctx.save();
+    ctx.globalAlpha = clamp(p * 5);
+    ctx.translate(W / 2, 390 + (1 - t1) * 70);
+    ctx.scale(0.8 + 0.2 * t1, 0.8 + 0.2 * t1);
+    drawText('می‌دونی مردم چطوری', 0, 0, { size: 70, weight: 900, color: '#f8fafc', shadowColor: 'rgba(0,0,0,0.6)', shadowBlur: 24 });
+    ctx.restore();
+
+    // Giant glowing VPN badge
+    const t2 = easeOutBack((p - 0.14) * 3.4);
+    ctx.save();
+    ctx.globalAlpha = clamp((p - 0.12) * 5);
+    ctx.translate(W / 2, 1210);
+    ctx.scale(0.5 + 0.5 * t2, 0.5 + 0.5 * t2);
+    const bg = ctx.createLinearGradient(-220, -68, 220, 68);
+    bg.addColorStop(0, '#34d399');
+    bg.addColorStop(0.5, '#10b981');
+    bg.addColorStop(1, '#06b6d4');
+    drawGlassCard(-210, -70, 420, 140, 38, { fill: bg, stroke: '#d1fae5', lineWidth: 3, glow: 'rgba(16,185,129,0.65)', glowBlur: 45 });
+    drawText('VPN', 0, 6, { size: 96, weight: 900, dir: 'ltr', color: '#04100b' });
+    ctx.restore();
+
+    // Bottom punch word
+    const t3 = easeOutBack((p - 0.28) * 3.4);
+    ctx.save();
+    ctx.globalAlpha = clamp((p - 0.26) * 5);
+    drawText('می‌سازن؟', W / 2, 1365 + (1 - t3) * 50, { size: 76, weight: 900, color: '#6ee7b7', shadowColor: 'rgba(16,185,129,0.5)', shadowBlur: 28 });
+    ctx.restore();
+  }
+
+  function drawScene2(p, t, lt) {
+    // Phase A: Globe + US signal arc (0 -> 0.5), Phase B: Server Cube rises & takes focus (0.42 -> 1)
+    const split = easeInOut((p - 0.42) / 0.22);
+
+    // Top badge
+    const bp = easeOutBack(p * 4.5);
+    ctx.save(); ctx.globalAlpha = clamp(p * 5);
+    drawPill('راز اصلی پشت پرده', W / 2, 330 + (1 - bp) * 30, { size: 30, bg: 'rgba(6,182,212,0.16)', border: 'rgba(56,189,248,0.55)', color: '#7dd3fc' });
+    ctx.restore();
+
+    // Headline
+    drawText('همه‌چیز با یک', W / 2, 445, { size: 62, weight: 900, color: '#f8fafc' });
+    const vScale = easeOutBack((p - 0.1) * 4);
+    ctx.save();
+    ctx.translate(W / 2, 565);
+    ctx.scale(0.6 + 0.4 * vScale, 0.6 + 0.4 * vScale);
+    const vg = ctx.createLinearGradient(-190, 0, 190, 0);
+    vg.addColorStop(0, '#34d399'); vg.addColorStop(1, '#38bdf8');
+    drawGlassCard(-185, -58, 370, 116, 30, { fill: vg, stroke: '#ecfdf5', lineWidth: 2.5, glow: 'rgba(16,185,129,0.55)', glowBlur: 36 });
+    drawText('VPS', 0, 5, { size: 80, weight: 900, dir: 'ltr', color: '#04100b' });
+    ctx.restore();
+
+    // 3D Globe (moves up/left and shrinks slightly when Server Cube rises)
+    const gx = lerp(W / 2, W * 0.28, split);
+    const gy = lerp(930, 880, split) + Math.sin(lt * 2.2) * 10;
+    const gs = lerp(610, 410, split);
+    ctx.save();
+    ctx.globalAlpha = lerp(1, 0.55, split);
+    drawFloating3D('globe', gx, gy, gs, lt * 0.08, 1, 'rgba(6,182,212,0.45)');
+    ctx.restore();
+
+    // Animated signal connection arc on globe (first half)
+    if (split < 0.85) {
+      ctx.save();
+      ctx.globalAlpha = 1 - split;
+      const sx = gx + 120, sy = gy + 20, ex = gx - 115, ey = gy - 75;
+      const arcP = easeInOut(clamp(p / 0.38));
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 6;
+      ctx.shadowColor = '#10b981';
+      ctx.shadowBlur = 20;
+      ctx.beginPath();
+      for (let i = 0; i <= 40 * arcP; i++) {
+        const u = i / 40;
+        const x = (1-u)*(1-u)*sx + 2*(1-u)*u*(gx) + u*u*ex;
+        const y = (1-u)*(1-u)*sy + 2*(1-u)*u*(gy - 240) + u*u*ey;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      // Pulsing beacon at US dot
+      const pr = 12 + ((lt * 35) % 40);
+      ctx.strokeStyle = `rgba(52,211,153,${1 - pr/52})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(ex, ey, pr, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#34d399';
+      ctx.beginPath(); ctx.arc(ex, ey, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 3D Server Cube rising smoothly in second half
+    if (split > 0.01) {
+      const cx = lerp(W * 0.72, W * 0.56, split);
+      const cy = lerp(1280, 940, easeOutBack(split)) + Math.cos(lt * 2.6) * 12;
+      ctx.save();
+      ctx.globalAlpha = clamp(split * 1.4);
+      drawFloating3D('cube', cx, cy, 560, Math.sin(lt * 1.5) * 0.06, 0.7 + 0.3 * split, 'rgba(16,185,129,0.52)');
+      ctx.restore();
+    }
+
+    // 3 Spec pills popping in along bottom of visual
+    const specs = [
+      { t: 'آمریکا • لوکیشن اوهایو', y: 1210, at: 0.48, dir: 'rtl' },
+      { t: 'IPv4 + IPv6 اختصاصی ثابت', y: 1295, at: 0.64, dir: 'rtl' },
+      { t: '۲۴ ساعته روشن • کنترل کامل دست خودت', y: 1380, at: 0.78, dir: 'rtl' },
+    ];
+    specs.forEach((s) => {
+      const sp = easeOutBack((p - s.at) * 6);
+      if (p < s.at) return;
+      ctx.save();
+      ctx.globalAlpha = clamp((p - s.at) * 8);
+      drawPill(s.t, W / 2, s.y + (1 - sp) * 35, {
+        size: 30, h: 66, padX: 38,
+        bg: 'rgba(15,23,42,0.88)', border: 'rgba(52,211,153,0.55)', color: '#ecfdf5',
+      });
+      ctx.restore();
+    });
+  }
+
+  function drawScene3(p, t, lt) {
+    // Logo slam + Abrin title
+    const lp = easeOutBack(p * 4.2);
+    if (imgs.logo) {
+      ctx.save();
+      ctx.translate(W / 2, 345);
+      ctx.scale(0.5 + 0.5 * lp, 0.5 + 0.5 * lp);
+      ctx.shadowColor = 'rgba(16,185,129,0.55)';
+      ctx.shadowBlur = 40;
+      ctx.drawImage(imgs.logo, -72, -72, 144, 144);
+      ctx.restore();
+    }
+    drawText('اَبرین • AbrinCloud', W / 2, 462, { size: 48, weight: 900, color: '#fff' });
+    drawPill('پرداخت ۱۰۰٪ ریالی • بدون کارت دلاری', W / 2, 540, {
+      size: 28, h: 58, bg: 'rgba(16,185,129,0.16)', border: 'rgba(52,211,153,0.55)', color: '#6ee7b7',
+    });
+
+    // Main Glowing Pricing Card (Nano plan)
+    const cp = easeOutBack((p - 0.14) * 3.8);
+    const cardW = 840, cardH = 540, cardX = (W - cardW) / 2, cardY = 620 + (1 - cp) * 140;
+    ctx.save();
+    ctx.globalAlpha = clamp((p - 0.12) * 5);
+
+    // Animated neon border gradient
+    const bg = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+    bg.addColorStop(0, '#0f1a2e');
+    bg.addColorStop(1, '#070d18');
+    const br = ctx.createLinearGradient(
+      cardX + Math.cos(lt * 2) * cardW, cardY,
+      cardX + cardW, cardY + Math.sin(lt * 2) * cardH + cardH
+    );
+    br.addColorStop(0, '#34d399');
+    br.addColorStop(0.5, '#06b6d4');
+    br.addColorStop(1, '#34d399');
+    drawGlassCard(cardX, cardY, cardW, cardH, 46, {
+      fill: bg, stroke: br, lineWidth: 5, glow: 'rgba(16,185,129,0.35)', glowBlur: 55,
+    });
+
+    // Card header
+    drawText('پلن ابرین نانو', cardX + cardW - 56, cardY + 76, { size: 46, weight: 900, align: 'right', color: '#fff' });
+    drawText('شروع اقتصادی سرور آمریکا', cardX + cardW - 56, cardY + 124, { size: 25, weight: 600, align: 'right', color: '#94a3b8' });
+
+    // Pulsing 50% OFF badge
+    const offP = easeOutBack((p - 0.44) * 5);
+    if (p >= 0.44) {
+      const pulse = 1 + Math.sin(lt * 8) * 0.04;
+      ctx.save();
+      ctx.translate(cardX + 165, cardY + 95);
+      ctx.scale(offP * pulse, offP * pulse);
+      ctx.rotate(-0.06);
+      drawGlassCard(-118, -42, 236, 84, 24, { fill: '#10b981', stroke: '#d1fae5', lineWidth: 3, glow: 'rgba(16,185,129,0.6)', glowBlur: 28 });
+      drawText('۵۰٪ تخفیف', 0, 3, { size: 34, weight: 900, color: '#04100b' });
+      ctx.restore();
+    }
+
+    // Old price with animated sharp red diagonal slash
+    const slashP = easeOut((p - 0.40) / 0.14);
+    const oldY = cardY + 230;
+    drawText('۱,۵۵۰,۰۰۰ تومان', W / 2, oldY, { size: 46, weight: 800, color: slashP > 0 ? '#64748b' : '#e2e8f0' });
+    if (slashP > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.shadowColor = '#f43f5e';
+      ctx.shadowBlur = 18;
+      const sx1 = W / 2 - 205, sy1 = oldY + 20, sx2 = W / 2 + 205, sy2 = oldY - 20;
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1);
+      ctx.lineTo(lerp(sx1, sx2, slashP), lerp(sy1, sy2, slashP));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Rolling counter -> 775,000 تومان
+    const cntP = easeOutExpo((p - 0.50) / 0.20);
+    const shownPrice = p < 0.50 ? 1550000 : lerp(1550000, 775000, cntP);
+    const newScale = p < 0.50 ? 0.92 : 0.92 + 0.12 * easeOutBack((p - 0.50) * 5);
+    ctx.save();
+    ctx.translate(W / 2, cardY + 345);
+    ctx.scale(newScale, newScale);
+    drawText(`${fmtToman(shownPrice)}`, 0, -10, {
+      size: 102, weight: 900,
+      color: p >= 0.50 ? '#34d399' : '#ffffff',
+      shadowColor: p >= 0.50 ? 'rgba(52,211,153,0.55)' : 'rgba(0,0,0,0)',
+      shadowBlur: 36,
+    });
+    drawText('تومان / ماهانه', 0, 62, { size: 30, weight: 700, color: '#cbd5e1' });
+    ctx.restore();
+
+    // Hardware spec strip at bottom of card
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cardX + 46, cardY + 455); ctx.lineTo(cardX + cardW - 46, cardY + 455); ctx.stroke();
+    drawText('512MB RAM   •   2 vCPU   •   20GB SSD   •   1TB', W / 2, cardY + 498, {
+      size: 27, weight: 700, dir: 'ltr', color: '#a7f3d0',
+    });
+    ctx.restore();
+
+    // 3 mini other-plan chips underneath (real halved prices!)
+    const minis = [
+      { n: 'ابرین کر (2G)', pr: '۱,۹۰۰,۰۰۰', at: 0.70 },
+      { n: 'ابرین پرو (4G)', pr: '۳,۲۱۵,۰۰۰', at: 0.76 },
+      { n: 'اسکیل (8G)', pr: '۶,۱۶۵,۰۰۰', at: 0.82 },
+    ];
+    const mw = 264, mg = 24, startX = (W - (mw * 3 + mg * 2)) / 2;
+    minis.forEach((m, i) => {
+      if (p < m.at) return;
+      const mp = easeOutBack((p - m.at) * 6);
+      const mx = startX + (2 - i) * (mw + mg);
+      const my = 1230 + (1 - mp) * 45;
+      ctx.save();
+      ctx.globalAlpha = clamp((p - m.at) * 8);
+      drawGlassCard(mx, my, mw, 136, 26, { fill: 'rgba(15,23,42,0.85)', stroke: 'rgba(52,211,153,0.35)', lineWidth: 2 });
+      drawText(m.n, mx + mw / 2, my + 48, { size: 25, weight: 800, color: '#cbd5e1' });
+      drawText(m.pr, mx + mw / 2, my + 94, { size: 32, weight: 900, color: '#34d399' });
+      ctx.restore();
+    });
+  }
+
+  function drawScene4(p, t, lt) {
+    drawPill('سفارش سریع و آنلاین', W / 2, 318, { size: 28, h: 58 });
+    drawText('خریدش فقط ۴ تا قدمه!', W / 2, 418, { size: 64, weight: 900, color: '#fff' });
+
+    const steps = [
+      { num: '۱', title: 'ثبت‌نام سریع با گوگل', sub: 'وارد سایت شو — در کمتر از ۳۰ ثانیه', at: 0.14 },
+      { num: '۲', title: 'احراز هویت سریع (یک‌باره)', sub: 'برای حفظ کیفیت و تمیز ماندن آی‌پی‌ها', at: 0.36 },
+      { num: '۳', title: 'شارژ ریالی کیف پول', sub: 'کارت‌به‌کارت + ارسال رسید بدون کارت ارزی', at: 0.60 },
+      { num: '۴', title: 'انتخاب پلن و تحویل سرور', sub: 'لینوکس یا ویندوز سرور با دسترسی کامل', at: 0.78 },
+    ];
+
+    const cw = 880, ch = 178, gap = 34, cx = (W - cw) / 2, topY = 515;
+    // Vertical glowing spine line on the right connecting step circles
+    const spineX = cx + cw - 92;
+    const spineP = easeOut(clamp((p - 0.12) / 0.70));
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(spineX, topY + ch/2); ctx.lineTo(spineX, topY + 3*(ch+gap) + ch/2); ctx.stroke();
+    ctx.strokeStyle = '#10b981';
+    ctx.shadowColor = '#10b981';
+    ctx.shadowBlur = 18;
+    ctx.beginPath(); ctx.moveTo(spineX, topY + ch/2); ctx.lineTo(spineX, lerp(topY + ch/2, topY + 3*(ch+gap) + ch/2, spineP)); ctx.stroke();
+    ctx.restore();
+
+    steps.forEach((st, i) => {
+      const sy = topY + i * (ch + gap);
+      const sp = easeOutBack((p - st.at) * 5.2);
+      const active = p >= st.at;
+      const done = i < 3 ? p >= steps[i + 1].at : p >= 0.90;
+      const isCurrent = active && !done;
+      if (!active) return;
+
+      ctx.save();
+      ctx.globalAlpha = clamp((p - st.at) * 7);
+      const ox = (1 - sp) * 90;
+      drawGlassCard(cx - ox, sy, cw, ch, 32, {
+        fill: isCurrent ? 'rgba(16, 185, 129, 0.14)' : 'rgba(13, 22, 38, 0.86)',
+        stroke: isCurrent ? '#34d399' : (done ? 'rgba(52,211,153,0.45)' : 'rgba(255,255,255,0.12)'),
+        lineWidth: isCurrent ? 4 : 2,
+        glow: isCurrent ? 'rgba(16,185,129,0.42)' : null,
+        glowBlur: 32,
+      });
+
+      // Number circle
+      const bx = spineX - ox, by = sy + ch / 2;
+      ctx.fillStyle = done ? '#10b981' : '#0f172a';
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(bx, by, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      drawText(done ? '✓' : st.num, bx, by + 3, { size: 46, weight: 900, color: done ? '#04100b' : '#34d399' });
+
+      // Text
+      drawText(st.title, bx - 78, by - 24, { size: 40, weight: 900, align: 'right', color: '#ffffff' });
+      drawText(st.sub, bx - 78, by + 30, { size: 25, weight: 600, align: 'right', color: '#94a3b8' });
+      ctx.restore();
+    });
+  }
+
+  function drawScene5(p, t, lt) {
+    drawPill('با کمترین سرمایه شروع کن', W / 2, 318, { size: 28, h: 58, bg: 'rgba(6,182,212,0.16)', border: 'rgba(56,189,248,0.55)', color: '#7dd3fc' });
+    drawText('کسب‌وکار آنلاینت رو بساز', W / 2, 422, { size: 60, weight: 900, color: '#fff' });
+
+    // Animated rising growth chart card
+    const gx = 96, gy = 520, gw = W - 192, gh = 470;
+    drawGlassCard(gx, gy, gw, gh, 40, { fill: 'rgba(11,19,34,0.86)', stroke: 'rgba(52,211,153,0.35)', lineWidth: 3 });
+
+    // Horizontal chart guide lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 2;
+    for (let i = 1; i <= 4; i++) {
+      const ly = gy + (gh / 5) * i;
+      ctx.beginPath(); ctx.moveTo(gx + 40, ly); ctx.lineTo(gx + gw - 40, ly); ctx.stroke();
+    }
+
+    // Curve points
+    const pts = [
+      [0.08, 0.80], [0.24, 0.72], [0.38, 0.76], [0.54, 0.54],
+      [0.68, 0.58], [0.82, 0.30], [0.93, 0.18],
+    ].map(([u, v]) => [gx + u * gw, gy + v * gh]);
+
+    const cp = easeOut(clamp((p - 0.08) / 0.58));
+    const totalSegs = pts.length - 1;
+    const fIdx = cp * totalSegs;
+    const iEnd = Math.floor(fIdx);
+    const frac = fIdx - iEnd;
+
+    const drawn = pts.slice(0, iEnd + 1);
+    if (iEnd < totalSegs) {
+      drawn.push([lerp(pts[iEnd][0], pts[iEnd+1][0], frac), lerp(pts[iEnd][1], pts[iEnd+1][1], frac)]);
+    }
+
+    if (drawn.length > 1) {
+      // Filled emerald area underneath
+      const ag = ctx.createLinearGradient(0, gy + 60, 0, gy + gh);
+      ag.addColorStop(0, 'rgba(16,185,129,0.38)');
+      ag.addColorStop(1, 'rgba(16,185,129,0.0)');
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.moveTo(drawn[0][0], gy + gh - 30);
+      drawn.forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.lineTo(drawn[drawn.length - 1][0], gy + gh - 30);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing stroke
+      ctx.save();
+      const lg = ctx.createLinearGradient(gx, 0, gx + gw, 0);
+      lg.addColorStop(0, '#06b6d4'); lg.addColorStop(1, '#34d399');
+      ctx.strokeStyle = lg;
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = '#10b981';
+      ctx.shadowBlur = 24;
+      ctx.beginPath();
+      drawn.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+      ctx.stroke();
+
+      // Glowing leading dot
+      const [lx, ly] = drawn[drawn.length - 1];
+      ctx.fillStyle = '#ecfdf5';
+      ctx.beginPath(); ctx.arc(lx, ly, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(lx, ly, 24 + Math.sin(lt * 8) * 5, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    drawText('رشد مقیاس‌پذیر از ۵۱۲ مگابایت تا ۱۶ گیگابایت رم', gx + gw - 46, gy + 54, { size: 28, weight: 800, align: 'right', color: '#a7f3d0' });
+
+    // 4 Feature cards (2x2)
+    const feats = [
+      { t: 'سرور شخصی و امن', s: 'کنترل و حریم خصوصی کامل', at: 0.22 },
+      { t: 'وب‌سایت و ربات', s: 'وردپرس، تلگرام، API و داکر', at: 0.38 },
+      { t: 'لینوکس و ویندوز', s: 'Ubuntu تا Windows 2025', at: 0.54 },
+      { t: 'ترافیک تا ۶ ترابایت', s: 'پشتیبانی تیکتی ۲۴ ساعته', at: 0.68 },
+    ];
+    const fw = 426, fh = 152, fg = 36, fx0 = (W - (fw * 2 + fg)) / 2, fy0 = 1042;
+    feats.forEach((f, i) => {
+      if (p < f.at) return;
+      const fp = easeOutBack((p - f.at) * 6);
+      const col = i % 2, row = Math.floor(i / 2);
+      const fx = fx0 + (1 - col) * (fw + fg);
+      const fy = fy0 + row * (fh + fg) + (1 - fp) * 45;
+      ctx.save();
+      ctx.globalAlpha = clamp((p - f.at) * 8);
+      drawGlassCard(fx, fy, fw, fh, 28, { fill: 'rgba(15,23,42,0.88)', stroke: 'rgba(52,211,153,0.42)', lineWidth: 2.5 });
+      drawText(f.t, fx + fw / 2, fy + 56, { size: 32, weight: 900, color: '#ffffff' });
+      drawText(f.s, fx + fw / 2, fy + 104, { size: 22, weight: 600, color: '#94a3b8' });
+      ctx.restore();
+    });
+  }
+
+  function drawScene6(p, t, lt) {
+    const cx = W / 2;
+    // Pulsing halo rings behind Abrin logo
+    const ly = 560;
+    for (let i = 0; i < 3; i++) {
+      const rp = ((lt * 0.5 + i * 0.33) % 1);
+      ctx.strokeStyle = `rgba(52,211,153,${(1 - rp) * 0.5})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, ly, 120 + rp * 250, 0, Math.PI * 2); ctx.stroke();
+    }
+    const ls = easeOutBack(p * 4) * (1 + Math.sin(lt * 4) * 0.03);
+    if (imgs.logo) {
+      ctx.save();
+      ctx.translate(cx, ly);
+      ctx.scale(ls, ls);
+      ctx.shadowColor = 'rgba(16,185,129,0.7)';
+      ctx.shadowBlur = 55;
+      ctx.drawImage(imgs.logo, -115, -115, 230, 230);
+      ctx.restore();
+    }
+
+    drawText('اَبرین • AbrinCloud', cx, 752, { size: 60, weight: 900, color: '#fff' });
+    drawText('سرور مجازی آمریکا با ۵۰٪ تخفیف', cx, 822, { size: 32, weight: 700, color: '#6ee7b7' });
+
+    // Glowing Domain Pill with animated sheen sweep
+    const dp = easeOutBack((p - 0.14) * 4);
+    const dw = 680, dh = 122, dx = cx - dw / 2, dy = 910;
+    ctx.save();
+    ctx.translate(cx, dy + dh / 2);
+    ctx.scale(0.6 + 0.4 * dp, 0.6 + 0.4 * dp);
+    const dg = ctx.createLinearGradient(-dw/2, 0, dw/2, 0);
+    dg.addColorStop(0, '#34d399'); dg.addColorStop(0.5, '#10b981'); dg.addColorStop(1, '#06b6d4');
+    drawGlassCard(-dw/2, -dh/2, dw, dh, 61, { fill: dg, stroke: '#ecfdf5', lineWidth: 3.5, glow: 'rgba(16,185,129,0.65)', glowBlur: 45 });
+    // Clip sheen
+    ctx.beginPath(); ctx.roundRect(-dw/2, -dh/2, dw, dh, 61); ctx.clip();
+    const sx = -dw + ((lt * 520) % (dw * 2.4));
+    const sg = ctx.createLinearGradient(sx, -dh, sx + 140, dh);
+    sg.addColorStop(0, 'rgba(255,255,255,0)');
+    sg.addColorStop(0.5, 'rgba(255,255,255,0.45)');
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(sx, -dh, 180, dh * 2);
+    drawText('unlimited313.site', 0, 5, { size: 54, weight: 900, dir: 'ltr', color: '#04100b' });
+    ctx.restore();
+
+    drawText('لینک سایت در بیو پیج هست', cx, 1082, { size: 32, weight: 800, color: '#e2e8f0' });
+
+    // Animated Instagram Comment Box where «شروع» types itself!
+    const cp = easeOutBack((p - 0.42) * 4.5);
+    if (p >= 0.40) {
+      const bw = 660, bh = 128, bx = cx - bw / 2, by = 1175 + (1 - cp) * 60;
+      ctx.save();
+      ctx.globalAlpha = clamp((p - 0.40) * 6);
+      drawGlassCard(bx, by, bw, bh, 34, {
+        fill: 'rgba(15,23,42,0.92)', stroke: 'rgba(52,211,153,0.75)', lineWidth: 3.5, glow: 'rgba(16,185,129,0.4)', glowBlur: 32,
+      });
+      // Send button on the left
+      drawGlassCard(bx + 22, by + 22, 130, 84, 24, { fill: '#10b981', lineWidth: 0 });
+      drawText('ارسال', bx + 87, by + 66, { size: 30, weight: 900, color: '#04100b' });
+
+      const word = 'شروع';
+      const tp = clamp((p - 0.52) / 0.28);
+      const chars = Math.min(word.length, Math.floor(tp * (word.length + 0.99)));
+      const typed = word.slice(0, chars);
+      const cursor = Math.sin(lt * 10) > 0 ? '|' : '';
+      drawText(typed || 'اینجا کامنت کن...', bx + bw - 44, by + 66, {
+        size: typed ? 52 : 30,
+        weight: typed ? 900 : 600,
+        align: 'right',
+        color: typed ? '#34d399' : '#64748b',
+      });
+      if (typed && cursor) {
+        ctx.font = '900 52px "Vazirmatn", system-ui, sans-serif';
+        const tw = ctx.measureText(typed).width;
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(bx + bw - 48 - tw - 6, by + 38, 4, 52);
+      }
+      drawText('برای مشاوره پلن، کلمه «شروع» رو کامنت کن', cx, by + bh + 48, { size: 27, weight: 800, color: '#a7f3d0' });
+      ctx.restore();
+    }
+  }
+
+  function renderFrame(t, showSafe = false) {
+    const tc = clamp(t, 0, totalDur - 0.001);
+    let si = SCENES.findIndex(s => tc >= s.start && tc < s.end);
+    if (si < 0) si = SCENES.length - 1;
+    const sc = SCENES[si];
+    const lt = tc - sc.start;
+    const dur = Math.max(0.1, sc.end - sc.start);
+    const p = clamp(lt / dur);
+
+    drawBackdrop(tc, si % 2 === 1 ? 1 : 0);
+
+    // Subtle zoom punch on scene entry
+    const entry = easeOut(clamp(lt / 0.38));
+    const exit = clamp((dur - lt) / 0.16);
+    ctx.save();
+    const z = lerp(1.06, 1.0, entry) + (1 - exit) * 0.04;
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(z, z);
+    ctx.translate(-W / 2, -H / 2);
+    ctx.globalAlpha = clamp(entry * 2) * clamp(exit * 1.4);
+
+    if (si === 0) drawScene1(p, tc, lt);
+    else if (si === 1) drawScene2(p, tc, lt);
+    else if (si === 2) drawScene3(p, tc, lt);
+    else if (si === 3) drawScene4(p, tc, lt);
+    else if (si === 4) drawScene5(p, tc, lt);
+    else drawScene6(p, tc, lt);
+    ctx.restore();
+
+    // Diagonal light-beam flash right on scene transition
+    if (si > 0 && lt < 0.28) {
+      const fp = 1 - lt / 0.28;
+      ctx.save();
+      ctx.fillStyle = `rgba(52, 211, 153, ${fp * 0.16})`;
+      ctx.fillRect(0, 0, W, H);
+      const bx = lerp(-400, W + 400, 1 - fp);
+      const bg = ctx.createLinearGradient(bx, 0, bx + 260, H * 0.4);
+      bg.addColorStop(0, 'rgba(255,255,255,0)');
+      bg.addColorStop(0.5, `rgba(110,231,183,${fp * 0.38})`);
+      bg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(bx, 0, 320, H);
+      ctx.restore();
+    }
+
+    drawHudChrome(si, p, tc);
+    if (showSafe) drawSafeOverlay();
+    return si;
+  }
+
+  // Dedicated crisp 1080x1920 Instagram Reels Cover (center 1:1 grid-safe!)
+  function renderCover() {
+    drawBackdrop(1.2, 0);
+    // Subtle center 1:1 profile-grid framing glow (y: 420..1500)
+    const cx = W / 2, cy = 960;
+    const g = ctx.createRadialGradient(cx, cy - 60, 40, cx, cy, 560);
+    g.addColorStop(0, 'rgba(16,185,129,0.34)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    if (imgs.logo) ctx.drawImage(imgs.logo, cx - 58, 455, 116, 116);
+    drawText('اَبرین • ABRINCLOUD', cx, 610, { size: 30, weight: 800, color: '#6ee7b7' });
+
+    drawFloating3D('shield', cx, 855, 440, 0, 1, 'rgba(16,185,129,0.52)');
+
+    drawText('مردم چطوری', cx, 1110, { size: 78, weight: 900, color: '#ffffff', shadowColor: 'rgba(0,0,0,0.7)', shadowBlur: 28 });
+    const bg = ctx.createLinearGradient(cx - 210, 0, cx + 210, 0);
+    bg.addColorStop(0, '#34d399'); bg.addColorStop(1, '#06b6d4');
+    drawGlassCard(cx - 195, 1175, 390, 128, 34, { fill: bg, stroke: '#ecfdf5', lineWidth: 3, glow: 'rgba(16,185,129,0.65)', glowBlur: 40 });
+    drawText('VPN', cx, 1244, { size: 88, weight: 900, dir: 'ltr', color: '#04100b' });
+    drawText('می‌سازن؟', cx, 1380, { size: 82, weight: 900, color: '#6ee7b7', shadowColor: 'rgba(16,185,129,0.55)', shadowBlur: 28 });
+
+    drawPill('شروع VPS از ۷۷۵ هزار تومان', cx, 1525, { size: 30, h: 66, bg: 'rgba(15,23,42,0.9)', border: 'rgba(52,211,153,0.65)', color: '#fff' });
+    drawText('unlimited313.site', cx, 1618, { size: 28, weight: 700, dir: 'ltr', color: '#94a3b8' });
+  }
+
+  // ── Playback & Recording Engine ─────────────────────────────────────────
+  let playing = false;
+  let recording = false;
+  let speed = 1.15;
+  let curTime = 0; // in timeline seconds (1.0x scale)
+  let playStartWall = 0;
+  let playStartTimeline = 0;
+  let rafId = null;
+  let activeAudioNodes = [];
+  let mediaRecorder = null;
+  let recChunks = [];
+  let exportDest = null;
+
+  const $ = id => document.getElementById(id);
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  function stopAudio() {
+    for (const n of activeAudioNodes) {
+      try { n.stop(); } catch {}
+      try { n.disconnect(); } catch {}
+    }
+    activeAudioNodes = [];
+  }
+
+  function scheduleAllAudio(fromTimelineSec, destNode) {
+    stopAudio();
+    activeAudioNodes.push(destNode);
+    const ac = audioCtx;
+    const now = ac.currentTime + 0.04;
+    const useSfx = $('optSfx').checked;
+    const useMusic = $('optMusic').checked;
+    const toWall = tl => now + (tl - fromTimelineSec) / speed;
+
+    // 1. Voiceover clips (trimmed)
+    SCENES.forEach((sc, i) => {
+      const buf = audioBuffers[i];
+      if (!buf) return;
+      const clipEnd = sc.start + buf.duration;
+      if (clipEnd <= fromTimelineSec) return;
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.setValueAtTime(speed, now);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(1.18, now);
+      src.connect(g).connect(destNode);
+      if (fromTimelineSec <= sc.start) {
+        src.start(toWall(sc.start));
+      } else {
+        const offset = fromTimelineSec - sc.start;
+        src.start(now, offset);
+      }
+      activeAudioNodes.push(src);
+    });
+
+    // 2. Procedural SFX
+    if (useSfx) {
+      const fire = (tl, fn) => { if (tl >= fromTimelineSec) fn(toWall(tl)); };
+      fire(0.0, w => { schedBoom(ac, destNode, w, 0.26); schedWhoosh(ac, destNode, w, 0.4, 0.14); });
+      for (let i = 1; i < SCENES.length; i++) {
+        fire(SCENES[i].start, w => schedWhoosh(ac, destNode, w, 0.32, 0.15));
+      }
+      // Scene 2 spec pops
+      const s2 = SCENES[1];
+      [0.48, 0.64, 0.78].forEach((f, idx) => fire(s2.start + (s2.end - s2.start) * f, w => schedPop(ac, destNode, w, 520 + idx * 120, 0.08)));
+      // Scene 3 price slash + chime
+      const s3 = SCENES[2];
+      fire(s3.start + (s3.end - s3.start) * 0.40, w => schedWhoosh(ac, destNode, w, 0.2, 0.18, 1200, 3800));
+      fire(s3.start + (s3.end - s3.start) * 0.50, w => schedChime(ac, destNode, w));
+      // Scene 4 four step pops
+      const s4 = SCENES[3];
+      [0.14, 0.36, 0.60, 0.78].forEach((f, idx) => fire(s4.start + (s4.end - s4.start) * f, w => schedPop(ac, destNode, w, 480 + idx * 110, 0.09)));
+      // Scene 5 growth shimmer
+      const s5 = SCENES[4];
+      fire(s5.start + (s5.end - s5.start) * 0.15, w => schedChime(ac, destNode, w, [440, 554.37, 659.25], 0.045));
+      // Scene 6 CTA sparkle + typing taps
+      const s6 = SCENES[5];
+      fire(s6.start + (s6.end - s6.start) * 0.14, w => schedChime(ac, destNode, w, [523.25, 659.25, 783.99], 0.055));
+      [0.54, 0.61, 0.68, 0.75].forEach((f, idx) => fire(s6.start + (s6.end - s6.start) * f, w => schedPop(ac, destNode, w, 780 + idx * 50, 0.06)));
+    }
+
+    // 3. Ambient dark-tech music bed
+    if (useMusic) {
+      const remReal = Math.max(0.2, (totalDur - fromTimelineSec) / speed);
+      schedAmbientBed(ac, destNode, now, remReal, activeAudioNodes);
+    }
+  }
+
+  function updateUi(t, si) {
+    const pct = clamp(t / totalDur) * 100;
+    $('seekFill').style.width = `${pct}%`;
+    $('timeLabel').textContent = `${fmtTime(t / speed)} / ${fmtTime(totalDur / speed)}`;
+    $('curSceneLabel').textContent = SCENES[si].label;
+    document.querySelectorAll('.sc-btn').forEach((b, i) => b.classList.toggle('active', i === si));
+  }
+
+  function tick() {
+    if (!playing) return;
+    const elapsedWall = audioCtx.currentTime - playStartWall;
+    curTime = playStartTimeline + elapsedWall * speed;
+    if (curTime >= totalDur) {
+      curTime = totalDur;
+      const si = renderFrame(totalDur - 0.01, !recording && $('optSafe').checked);
+      updateUi(totalDur, si);
+      stopPlayback(true);
+      return;
+    }
+    const si = renderFrame(curTime, !recording && $('optSafe').checked);
+    updateUi(curTime, si);
+    if (recording) {
+      const pct = Math.round((curTime / totalDur) * 100);
+      $('progressPct').textContent = `${pct}%`;
+      $('progressFill').style.width = `${pct}%`;
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  async function startPlayback(fromSec = curTime, forExport = false) {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    if (fromSec >= totalDur - 0.1) fromSec = 0;
+
+    curTime = fromSec;
+    playStartTimeline = fromSec;
+    playStartWall = audioCtx.currentTime + 0.04;
+    playing = true;
+    $('playOverlay').classList.add('hidden');
+    $('playBtn').textContent = '⏸ توقف';
+
+    const master = audioCtx.createGain();
+    master.gain.value = 1;
+    master.connect(audioCtx.destination);
+    if (forExport && exportDest) {
+      master.connect(exportDest);
+    }
+    scheduleAllAudio(fromSec, master);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stopPlayback(reachedEnd = false) {
+    playing = false;
+    cancelAnimationFrame(rafId);
+    stopAudio();
+    $('playBtn').textContent = '▶ پخش پیش‌نمایش';
+    if (!recording) $('playOverlay').classList.remove('hidden');
+    if (recording && mediaRecorder && mediaRecorder.state === 'recording') {
+      setTimeout(() => {
+        try { mediaRecorder.stop(); } catch {}
+      }, reachedEnd ? 250 : 0);
+    }
+  }
+
+  async function startExport() {
+    if (recording) {
+      recording = false;
+      stopPlayback(false);
+      $('recBadge').classList.remove('show');
+      $('progressBox').classList.remove('show');
+      $('exportBtn').classList.remove('btn-danger');
+      $('exportBtn').classList.add('btn-primary');
+      $('exportBtn').textContent = '⬇ ساخت و دانلود مستقیم فایل ویدیو (با صدا و افکت)';
+      return;
+    }
+    if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+      showToast('مرورگر شما ضبط مستقیم را پشتیبانی نمی‌کند — از تمام‌صفحه و اسکرین‌رکورد استفاده کنید.');
+      return;
+    }
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+    // Pick best supported container (prefer MP4 for Instagram!)
+    const candidates = [
+      { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
+      { mime: 'video/mp4', ext: 'mp4' },
+      { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+      { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+      { mime: 'video/webm', ext: 'webm' },
+    ];
+    const picked = candidates.find(c => MediaRecorder.isTypeSupported(c.mime)) || { mime: '', ext: 'webm' };
+
+    exportDest = audioCtx.createMediaStreamDestination();
+    const videoStream = canvas.captureStream(30);
+    const mixed = new MediaStream([
+      ...videoStream.getVideoTracks(),
+      ...exportDest.stream.getAudioTracks(),
+    ]);
+
+    recChunks = [];
+    const opts = picked.mime ? { mimeType: picked.mime, videoBitsPerSecond: 7500000 } : { videoBitsPerSecond: 7500000 };
+    mediaRecorder = new MediaRecorder(mixed, opts);
+    mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      const wasRec = recording;
+      recording = false;
+      $('recBadge').classList.remove('show');
+      $('progressBox').classList.remove('show');
+      $('playOverlay').classList.remove('hidden');
+      $('exportBtn').classList.remove('btn-danger');
+      $('exportBtn').classList.add('btn-primary');
+      $('exportBtn').textContent = '⬇ ساخت و دانلود مستقیم فایل ویدیو (با صدا و افکت)';
+      if (!wasRec || !recChunks.length) return;
+      const blob = new Blob(recChunks, { type: picked.mime || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `abrin-reel-01.${picked.ext}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      showToast(`ویدیو آماده و دانلود شد! (abrin-reel-01.${picked.ext})`);
+    };
+
+    recording = true;
+    $('recBadge').classList.add('show');
+    $('progressBox').classList.add('show');
+    $('progressPct').textContent = '0%';
+    $('progressFill').style.width = '0%';
+    $('progressText').textContent = `در حال ضبط ویدیو (${picked.ext.toUpperCase()})... لطفاً این تب را نبندید`;
+    $('exportBtn').classList.remove('btn-primary');
+    $('exportBtn').classList.add('btn-danger');
+    $('exportBtn').textContent = '⏹ لغو ضبط ویدیو';
+
+    // Render frame 0 before starting recorder
+    renderFrame(0, false);
+    mediaRecorder.start(250);
+    await startPlayback(0, true);
+  }
+
+  // ── Init & Load Assets ──────────────────────────────────────────────────
+  async function init() {
+    // Build scene buttons
+    const sb = $('sceneBtns');
+    SCENES.forEach((sc, i) => {
+      const b = document.createElement('button');
+      b.className = 'sc-btn' + (i === 0 ? ' active' : '');
+      b.textContent = sc.short;
+      b.onclick = () => {
+        if (recording) return;
+        curTime = sc.start + 0.01;
+        if (playing) { stopPlayback(false); startPlayback(curTime); }
+        else { const si = renderFrame(curTime, $('optSafe').checked); updateUi(curTime, si); }
+      };
+      sb.appendChild(b);
+    });
+
+    try {
+      await Promise.all([
+        document.fonts.load('600 28px Vazirmatn', 'ابجد'),
+        document.fonts.load('700 32px Vazirmatn', 'ابجد'),
+        document.fonts.load('800 40px Vazirmatn', 'ابجد'),
+        document.fonts.load('900 72px Vazirmatn', 'ابجد'),
+        document.fonts.load('700 32px Vazirmatn', 'VPN012'),
+        document.fonts.load('900 72px Vazirmatn', 'VPN012'),
+      ]);
+      await document.fonts.ready;
+      const [logo, shield, globe, cube] = await Promise.all([
+        loadImg('/reel-assets/img/logo.svg'),
+        loadImg('/reel-assets/img/3d-shield-core.webp'),
+        loadImg('/reel-assets/img/3d-globe-network.webp'),
+        loadImg('/reel-assets/img/3d-server-cube.webp'),
+      ]);
+      imgs.logo = logo; imgs.shield = shield; imgs.globe = globe; imgs.cube = cube;
+      maskedImgs.shield = makeRadialMasked(shield);
+      maskedImgs.globe = makeRadialMasked(globe);
+      maskedImgs.cube = makeRadialMasked(cube);
+
+      // Decode all 6 voiceover clips via OfflineAudioContext (works without user gesture!)
+      const rawBufs = await Promise.all(SCENES.map(s => fetch(s.audioUrl).then(r => r.arrayBuffer())));
+      const decCtx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000);
+      let cursor = 0;
+      for (let i = 0; i < rawBufs.length; i++) {
+        const decoded = await decCtx.decodeAudioData(rawBufs[i]);
+        const trimmed = trimAudioBuffer(decCtx, decoded);
+        audioBuffers.push(trimmed);
+        const padEnd = i === SCENES.length - 1 ? 0.9 : GAP;
+        SCENES[i].start = cursor;
+        SCENES[i].dur = trimmed.duration + padEnd;
+        SCENES[i].end = cursor + SCENES[i].dur;
+        cursor = SCENES[i].end;
+      }
+      totalDur = cursor;
+
+      $('statusPill').textContent = `آماده • ${fmtTime(totalDur / speed)}`;
+      ['playBtn', 'restartBtn', 'exportBtn', 'coverBtn', 'fsBtn'].forEach(id => $(id).disabled = false);
+      renderFrame(0.65, false); // Attractive initial preview frame!
+      updateUi(0, 0);
+    } catch (e) {
+      console.error(e);
+      $('statusPill').textContent = 'خطا در بارگذاری فایل‌ها';
+      $('statusPill').style.background = 'rgba(244,63,94,0.2)';
+      $('statusPill').style.color = '#fda4af';
+    }
+  }
+
+  // Events
+  $('playOverlay').onclick = () => { if (!playing && !$('playBtn').disabled) startPlayback(curTime); };
+  $('playBtn').onclick = () => {
+    if (recording) return;
+    if (playing) stopPlayback(false); else startPlayback(curTime);
+  };
+  $('restartBtn').onclick = () => {
+    if (recording) return;
+    stopPlayback(false);
+    startPlayback(0);
+  };
+  $('exportBtn').onclick = startExport;
+  $('coverBtn').onclick = () => {
+    if (recording) return;
+    renderCover();
+    const a = document.createElement('a');
+    a.download = 'abrin-reel-01-cover.png';
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+    showToast('کاور ریلز دانلود شد! (abrin-reel-01-cover.png)');
+    if (!playing) setTimeout(() => renderFrame(curTime || 0.65, $('optSafe').checked), 400);
+  };
+  $('fsBtn').onclick = () => {
+    document.body.classList.add('fs-mode');
+    try { document.documentElement.requestFullscreen?.(); } catch {}
+  };
+  $('fsExitBtn').onclick = () => {
+    document.body.classList.remove('fs-mode');
+    try { if (document.fullscreenElement) document.exitFullscreen?.(); } catch {}
+  };
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) document.body.classList.remove('fs-mode');
+  });
+  $('seekBar').onclick = e => {
+    if (recording) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const frac = clamp((rect.right - e.clientX) / rect.width); // RTL
+    curTime = frac * totalDur;
+    if (playing) { stopPlayback(false); startPlayback(curTime); }
+    else { const si = renderFrame(curTime, $('optSafe').checked); updateUi(curTime, si); }
+  };
+  $('optSafe').onchange = () => {
+    if (!playing && !recording) renderFrame(curTime || 0.65, $('optSafe').checked);
+  };
+  document.querySelectorAll('.speed-btn').forEach(b => {
+    b.onclick = () => {
+      if (recording) return;
+      speed = Number(b.dataset.speed);
+      document.querySelectorAll('.speed-btn').forEach(x => x.classList.toggle('active', x === b));
+      $('statusPill').textContent = `آماده • ${fmtTime(totalDur / speed)}`;
+      if (playing) { stopPlayback(false); startPlayback(curTime); }
+      else updateUi(curTime, SCENES.findIndex(s => curTime >= s.start && curTime < s.end) || 0);
+    };
+  });
+  $('copyCapBtn').onclick = async () => {
+    const txt = $('captionText').innerText;
+    try { await navigator.clipboard.writeText(txt); showToast('کپشن کپی شد!'); }
+    catch { showToast('لطفاً متن کپشن را دستی انتخاب و کپی کنید.'); }
+  };
+  // Tap canvas in fullscreen to play/pause
+  canvas.onclick = () => {
+    if (!document.body.classList.contains('fs-mode') || recording) return;
+    if (playing) stopPlayback(false); else startPlayback(curTime);
+  };
+
+  init();
+})();
+</script>
+</body>
+</html>

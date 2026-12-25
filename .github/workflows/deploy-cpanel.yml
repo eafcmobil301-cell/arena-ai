@@ -1,0 +1,81 @@
+name: Deploy AbrinCloud to cPanel
+
+# یک‌کلیک دیپلوی: secrets را در ریپو تنظیم کنید، سپس Actions → Run workflow
+# امنیت: رمز هاست هرگز در کد یا چت ذخیره نمی‌شود؛ فقط به‌صورت encrypted secret.
+# محافظت از دیتا: پوشه _storage (دیتای کاربران و رسیدها) هرگز لمس/حذف نمی‌شود.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/unlimited313-cpanel-deploy.zip'
+
+concurrency:
+  group: deploy-cpanel
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unpack deploy zip
+        run: |
+          rm -rf deploy/public_html
+          mkdir -p deploy/public_html
+          unzip -o -q deploy/unlimited313-cpanel-deploy.zip -d deploy/public_html
+          echo "Files ready: $(find deploy/public_html -type f | wc -l)"
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Upload to cPanel (FTP/FTPS 21 → fallback SFTP 22)
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          USER: ${{ secrets.CPANEL_USER }}
+          PASS: ${{ secrets.CPANEL_PASS }}
+        run: |
+          if [ -z "${HOST:-}" ] || [ -z "${USER:-}" ] || [ -z "${PASS:-}" ]; then
+            echo "::error::Secrets تنظیم نشده‌اند: CPANEL_HOST / CPANEL_USER / CPANEL_PASS را در Settings → Secrets and variables → Actions اضافه کنید."
+            exit 1
+          fi
+          MIRROR_ARGS='-R --no-perms --no-umask --exclude-glob ^_storage/ --verbose=1'
+          echo "=== Attempt 1: FTP/FTPS port 21 → $HOST ==="
+          if lftp -u "$USER","$PASS" -p 21 "$HOST" -e "
+              set ftp:ssl-allow yes;
+              set ssl:verify-certificate no;
+              set net:max-retries 2;
+              set net:timeout 25;
+              set net:total-timeout 600;
+              mirror $MIRROR_ARGS deploy/public_html /public_html;
+              bye"; then
+            echo "✅ FTP upload finished"
+            exit 0
+          fi
+          echo "=== Attempt 2: SFTP port 22 → $HOST ==="
+          if lftp -u "$USER","$PASS" -p 22 "sftp://$HOST" -e "
+              set net:max-retries 2;
+              set net:timeout 25;
+              set net:total-timeout 600;
+              mirror $MIRROR_ARGS deploy/public_html /public_html;
+              bye"; then
+            echo "✅ SFTP upload finished"
+            exit 0
+          fi
+          echo "::error::FTP (21) و SFTP (22) هر دو ناموفق بودند. مقدار secrets و فعال بودن FTP در cPanel را چک کنید."
+          exit 1
+
+      - name: Live health check
+        run: |
+          sleep 3
+          code=$(curl -sk -o /dev/null -w '%{http_code}' https://unlimited313.site/api/health || echo 000)
+          echo "GET https://unlimited313.site/api/health → HTTP $code"
+          if [ "$code" = "200" ]; then
+            echo "🎉 Deployment verified — unlimited313.site is LIVE"
+          else
+            echo "⚠️ Health check returned $code — اگر دامنه هنوز به هاست وصل نیست، DNS را چک کنید."
+          fi

@@ -1,3 +1,18 @@
+# ─── AbrinCloud (site/admin/php/deploy) ───
+node_modules/
+.magicui-src/
+deploy/public_html/
+deploy/*.zip
+preview-server/data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+dist/
+.DS_Store
+
+# ─── VANGAR Shahnameh film pipeline (main project files) ───
 # Python / virtualenvs
 .venv/
 __pycache__/
