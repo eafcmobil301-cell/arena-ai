@@ -18,16 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      HOST: ${{ secrets.ARTA_CPANEL_HOST || secrets.CPANEL_HOST }}
-      CPANEL_ACCOUNT_USER: ${{ secrets.ARTA_CPANEL_USER || secrets.CPANEL_USER }}
-      PASS: ${{ secrets.ARTA_CPANEL_PASS || secrets.CPANEL_PASS }}
+      HOST: 765433128.cloudylink.com
+      CPANEL_ACCOUNT_USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
     steps:
       - name: Check whether configured credentials target this account
         id: target
         shell: bash
         run: |
           set -u
-          if [ -n "${HOST:-}" ] && [ -n "${CPANEL_ACCOUNT_USER:-}" ] && [ -n "${PASS:-}" ]; then
+          if [ -n "${PASS:-}" ]; then
             echo "credentials_present=true" >> "$GITHUB_OUTPUT"
           else
             echo "credentials_present=false" >> "$GITHUB_OUTPUT"
@@ -43,7 +43,7 @@ jobs:
           else
             echo "user_matches=false" >> "$GITHUB_OUTPUT"
           fi
-          echo "ARTA_CPANEL_* secret set preferred over legacy CPANEL_* when both exist."
+          echo "Host and account name are fixed; only ARTA_CPANEL_PASS is required as a repository secret."
 
       - name: Stop safely when credentials belong to another account
         if: steps.target.outputs.credentials_present != 'true' || steps.target.outputs.host_matches != 'true' || steps.target.outputs.user_matches != 'true'
@@ -53,7 +53,7 @@ jobs:
           echo "cloudylink_host_match=${{ steps.target.outputs.host_matches }}"
           echo "unsite_user_match=${{ steps.target.outputs.user_matches }}"
           echo "No credential values were printed and no hosting changes were made."
-          echo "Configure ARTA_CPANEL_HOST, ARTA_CPANEL_USER, and ARTA_CPANEL_PASS in repository secrets."
+          echo "Configure the encrypted repository secret ARTA_CPANEL_PASS. No hosting change was made."
 
       - name: Query cPanel UAPI read-only endpoints
         if: steps.target.outputs.credentials_present == 'true' && steps.target.outputs.host_matches == 'true' && steps.target.outputs.user_matches == 'true'
