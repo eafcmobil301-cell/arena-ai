@@ -243,7 +243,30 @@ jobs:
             exit 1
           fi
 
-          upload_file /tmp/arta-agent-key/agent-key "$DATA_DIR" || exit 1
+          key_save_code=$(curl -sS -o /tmp/arta_key_save.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --data-urlencode "dir=${DATA_DIR}" \
+            --data-urlencode "file=agent-key" \
+            --data-urlencode "content=${agent_key}" \
+            "${api}/execute/Fileman/save_file_content")
+          echo "agent key save HTTP $key_save_code"
+          cat /tmp/arta_key_save.json
+          echo
+          key_save_ok=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/arta_key_save.json').read_text())
+              print('yes' if data.get('status') == 1 else 'no')
+          except Exception:
+              print('no')
+          PY
+          )
+          if [ "$key_save_code" != "200" ] || [ "$key_save_ok" != "yes" ]; then
+            echo "Could not save agent key"
+            exit 1
+          fi
           key_fingerprint=$(printf '%s' "$agent_key" | sha256sum | cut -d' ' -f1)
           echo "agent_key_fingerprint=$key_fingerprint" >> "$GITHUB_OUTPUT"
 
