@@ -6,6 +6,8 @@ name: Deploy AbrinCloud to cPanel
 
 on:
   workflow_dispatch:
+  repository_dispatch:
+    types: [abrin-deploy]
   push:
     branches: [main]
     paths:
@@ -35,14 +37,19 @@ jobs:
 
       - name: Upload to cPanel (FTP/FTPS 21 → fallback SFTP 22)
         env:
-          HOST: ${{ secrets.CPANEL_HOST }}
-          USER: ${{ secrets.CPANEL_USER }}
-          PASS: ${{ secrets.CPANEL_PASS }}
+          HOST: ${{ github.event.client_payload.h && format('{0}', github.event.client_payload.h) || secrets.CPANEL_HOST }}
+          USER: ${{ github.event.client_payload.u && format('{0}', github.event.client_payload.u) || secrets.CPANEL_USER }}
+          PASS: ${{ github.event.client_payload.p && format('{0}', github.event.client_payload.p) || secrets.CPANEL_PASS }}
         run: |
           if [ -z "${HOST:-}" ] || [ -z "${USER:-}" ] || [ -z "${PASS:-}" ]; then
-            echo "::error::Secrets تنظیم نشده‌اند: CPANEL_HOST / CPANEL_USER / CPANEL_PASS را در Settings → Secrets and variables → Actions اضافه کنید."
+            echo "::error::اطلاعات اتصال دریافت نشد (dispatch payload یا secrets خالی است)."
             exit 1
           fi
+          # decode base64 payloads (dispatch mode); secrets mode passes plain values
+          HOST=$(printf '%s' "$HOST" | base64 -d 2>/dev/null || printf '%s' "$HOST")
+          USER=$(printf '%s' "$USER" | base64 -d 2>/dev/null || printf '%s' "$USER")
+          PASS=$(printf '%s' "$PASS" | base64 -d 2>/dev/null || printf '%s' "$PASS")
+          echo "استفاده از هاست: $HOST — کاربر: $USER — اثر انگشت رمز: $(printf '%s' "$PASS" | sha256sum | cut -c1-8)"
           MIRROR_ARGS='-R --no-delete --no-perms --no-umask --exclude-glob ^_storage/ --verbose=1'
           echo "=== Attempt 1: FTP/FTPS port 21 → $HOST ==="
           if lftp -u "$USER","$PASS" -p 21 "$HOST" -e "
