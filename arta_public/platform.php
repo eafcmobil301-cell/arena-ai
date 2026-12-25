@@ -160,6 +160,79 @@ function simorgh_settings(): array
     return $store['settings'];
 }
 
+function simorgh_worker_brain_path(): string
+{
+    return arta_data_dir() . '/worker-brain.json';
+}
+
+function simorgh_worker_brain_config(): array
+{
+    $path = simorgh_worker_brain_path();
+    $data = is_file($path) ? json_decode((string) file_get_contents($path), true) : [];
+    return is_array($data) ? $data : [];
+}
+
+function simorgh_worker_brain_public(): array
+{
+    $config = simorgh_worker_brain_config();
+    return [
+        'provider' => (string) ($config['provider'] ?? 'openrouter'),
+        'base_url' => (string) ($config['base_url'] ?? 'https://openrouter.ai/api/v1/chat/completions'),
+        'model' => (string) ($config['model'] ?? 'openai/gpt-4o-mini'),
+        'model_pro' => (string) ($config['model_pro'] ?? ($config['model'] ?? 'openai/gpt-4o-mini')),
+        'model_pro_max' => (string) ($config['model_pro_max'] ?? ($config['model'] ?? 'openai/gpt-4o-mini')),
+        'allow_without_key' => !empty($config['allow_without_key']),
+        'api_key_configured' => trim((string) ($config['api_key'] ?? '')) !== '',
+        'updated_at' => (string) ($config['updated_at'] ?? ''),
+    ];
+}
+
+function simorgh_worker_brain_update(array $input): array
+{
+    $current = simorgh_worker_brain_config();
+    $provider = trim((string) ($input['provider'] ?? $current['provider'] ?? 'openrouter'));
+    if (!in_array($provider, ['openrouter', 'openai', 'compatible'], true)) {
+        $provider = 'compatible';
+    }
+    $baseUrl = trim((string) ($input['base_url'] ?? $current['base_url'] ?? 'https://openrouter.ai/api/v1/chat/completions'));
+    if ($baseUrl === '' || !preg_match('#^https://#i', $baseUrl)) {
+        arta_error('نشانی Brain باید با HTTPS شروع شود.', 422);
+    }
+    $model = trim((string) ($input['model'] ?? $current['model'] ?? 'openai/gpt-4o-mini'));
+    $modelPro = trim((string) ($input['model_pro'] ?? $current['model_pro'] ?? $model));
+    $modelProMax = trim((string) ($input['model_pro_max'] ?? $current['model_pro_max'] ?? $modelPro));
+    if ($model === '' || $modelPro === '' || $modelProMax === '') {
+        arta_error('نام مدل‌های Worker را کامل کن.', 422);
+    }
+    $apiKey = trim((string) ($input['api_key'] ?? ''));
+    if ($apiKey !== '') {
+        $current['api_key'] = $apiKey;
+    }
+    if (!empty($input['clear_api_key'])) {
+        unset($current['api_key']);
+    }
+    $current['provider'] = $provider;
+    $current['base_url'] = $baseUrl;
+    $current['model'] = $model;
+    $current['model_pro'] = $modelPro;
+    $current['model_pro_max'] = $modelProMax;
+    $current['allow_without_key'] = !empty($input['allow_without_key']);
+    $current['updated_at'] = arta_now();
+    $encoded = json_encode($current, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    if ($encoded === false || @file_put_contents(simorgh_worker_brain_path(), $encoded, LOCK_EX) === false) {
+        arta_error('ذخیرهٔ تنظیمات Brain ممکن نشد.', 500);
+    }
+    @chmod(simorgh_worker_brain_path(), 0600);
+    simorgh_admin_audit('worker_brain_settings', [
+        'provider' => $provider,
+        'base_url' => $baseUrl,
+        'model' => $model,
+        'api_key_updated' => $apiKey !== '',
+        'api_key_configured' => trim((string) ($current['api_key'] ?? '')) !== '',
+    ]);
+    return simorgh_worker_brain_public();
+}
+
 function simorgh_set_cookie(string $name, string $value, int $expires): void
 {
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')

@@ -341,6 +341,7 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
                 'google_client_id' => (string) (simorgh_settings()['google_client_id'] ?? ''),
             ],
             'bridge' => arta_bridge_status(arta_read_state()),
+            'dispatcher' => simorgh_dispatcher_status(),
         ]);
     }
 
@@ -1329,7 +1330,9 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
     }
 
     if ($method === 'GET' && $path === '/api/admin/settings') {
-        arta_json(['settings' => simorgh_settings()]);
+        $settings = simorgh_settings();
+        $settings['worker_brain'] = simorgh_worker_brain_public();
+        arta_json(['settings' => $settings]);
     }
 
     if (($method === 'POST' || $method === 'PATCH') && $path === '/api/admin/settings') {
@@ -1387,7 +1390,11 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
             $store['settings'] = $current;
             return $current;
         });
+        if (isset($body['worker_brain']) && is_array($body['worker_brain'])) {
+            simorgh_worker_brain_update($body['worker_brain']);
+        }
         simorgh_admin_audit('settings_update', ['keys' => array_keys($body)]);
+        $settings['worker_brain'] = simorgh_worker_brain_public();
         arta_json(['settings' => $settings]);
     }
 

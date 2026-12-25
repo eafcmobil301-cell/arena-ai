@@ -73,6 +73,7 @@ function worker_default_config(): array
         'name' => worker_env('SIMORGH_AGENT_NAME', 'سیمرغ Worker'),
         'capacity' => max(1, (int) worker_env('SIMORGH_WORKER_CAPACITY', '1')),
         'agent_key' => worker_env('SIMORGH_AGENT_KEY'),
+        'agent_key_file' => worker_env('SIMORGH_AGENT_KEY_FILE'),
         'agent_token' => worker_env('SIMORGH_AGENT_TOKEN'),
         'verify_tls' => worker_env('SIMORGH_VERIFY_TLS', '1') !== '0',
         'poll_interval' => max(1, (int) worker_env('SIMORGH_POLL_INTERVAL', '2')),
@@ -109,6 +110,7 @@ function worker_load_config(array $argv): array
         'agent_id' => worker_arg($argv, 'agent-id'),
         'name' => worker_arg($argv, 'name'),
         'agent_key' => worker_arg($argv, 'agent-key'),
+        'agent_key_file' => worker_arg($argv, 'agent-key-file'),
         'agent_token' => worker_arg($argv, 'agent-token'),
         'brain' => worker_arg($argv, 'brain'),
         'brain_url' => worker_arg($argv, 'brain-url'),
@@ -119,6 +121,13 @@ function worker_load_config(array $argv): array
         if ($value !== null) {
             $config[$key] = $value;
         }
+    }
+    $agentKeyFile = trim((string) ($config['agent_key_file'] ?? ''));
+    if ($agentKeyFile !== '' && trim((string) $config['agent_key']) === '') {
+        if (!is_file($agentKeyFile) || !is_readable($agentKeyFile)) {
+            throw new RuntimeException('فایل agent_key_file برای Worker خوانا نیست.');
+        }
+        $config['agent_key'] = trim((string) file_get_contents($agentKeyFile));
     }
     $config['base_url'] = rtrim((string) $config['base_url'], '/');
     $config['capacity'] = max(1, min(20, (int) $config['capacity']));

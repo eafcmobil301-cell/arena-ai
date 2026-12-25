@@ -260,6 +260,14 @@ async function loadSettings() {
   form.elements.payment_card_holder.value = settings.payment_card_holder || "";
   form.elements.price_pro_max.value = settings.plans?.pro_max?.price ?? 0;
   form.elements.days_pro_max.value = settings.plans?.pro_max?.days ?? 30;
+  const workerBrain = settings.worker_brain || {};
+  form.elements.worker_brain_base_url.value = workerBrain.base_url || "https://openrouter.ai/api/v1/chat/completions";
+  form.elements.worker_brain_api_key.value = "";
+  form.elements.worker_brain_model.value = workerBrain.model || "openai/gpt-4o-mini";
+  form.elements.worker_brain_model_pro.value = workerBrain.model_pro || workerBrain.model || "openai/gpt-4o-mini";
+  form.elements.worker_brain_model_pro_max.value = workerBrain.model_pro_max || workerBrain.model_pro || workerBrain.model || "openai/gpt-4o-mini";
+  $("worker-brain-state").textContent = workerBrain.api_key_configured ? "کلید Brain ذخیره شده · در انتظار Heartbeat Worker" : "Brain هنوز کلید ندارد؛ Worker پیام نمی‌گیرد";
+  $("worker-brain-state").className = `status-pill ${workerBrain.api_key_configured ? "success" : "warning"}`;
   $("autopilot-state").textContent = settings.content_autopilot ? "فعال" : "غیرفعال";
   $("autopilot-state").className = `status-pill ${settings.content_autopilot ? "success" : "warning"}`;
 }
@@ -279,6 +287,14 @@ async function saveSettings(event) {
     payment_card: form.elements.payment_card.value.replace(/[^0-9]/g, ""),
     payment_card_holder: form.elements.payment_card_holder.value.trim(),
     plans: { pro_max: { name: "سیمرغ ۱ Pro Max", price: Number(form.elements.price_pro_max.value), days: Number(form.elements.days_pro_max.value) } },
+    worker_brain: {
+      provider: "openrouter",
+      base_url: form.elements.worker_brain_base_url.value.trim(),
+      api_key: form.elements.worker_brain_api_key.value.trim(),
+      model: form.elements.worker_brain_model.value.trim(),
+      model_pro: form.elements.worker_brain_model_pro.value.trim(),
+      model_pro_max: form.elements.worker_brain_model_pro_max.value.trim(),
+    },
   };
   await adminRequest("/api/admin/settings", { method: "POST", json: payload });
   toast("تنظیمات ذخیره شد.");

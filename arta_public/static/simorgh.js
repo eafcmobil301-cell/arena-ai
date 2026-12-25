@@ -152,7 +152,7 @@ async function loadBootstrap() {
   renderModels();
   renderConversations();
   renderNotifications();
-  updateConnection(data.bridge);
+  updateConnection(data.bridge, data.dispatcher);
   if (!state.current) resetConversationView();
 }
 function renderUser() {
@@ -601,10 +601,15 @@ function showBillingStep(planId, data) {
     } catch (error) { toast(error.message); }
   });
 }
-function updateConnection(bridge) {
-  const online = Boolean(bridge?.online);
+function updateConnection(bridge, dispatcher) {
+  const workerOnline = Number(dispatcher?.online_workers || 0) > 0;
+  const online = Boolean(bridge?.online) || workerOnline;
   $("connection-status").classList.toggle("online", online);
-  $("connection-status").textContent = online ? "آنلاین · آمادهٔ پاسخ" : "در انتظار اتصال ایجنت";
+  $("connection-status").textContent = workerOnline
+    ? "آنلاین · Worker آمادهٔ پاسخ"
+    : online
+      ? "آنلاین · دستیار متصل"
+      : "در انتظار اتصال ایجنت";
 }
 async function loadSupportTickets() {
   const data = await request("/api/support/tickets");
@@ -837,7 +842,7 @@ if (SpeechRecognition) {
 async function checkHealth() {
   try {
     const health = await request("/api/health");
-    updateConnection(health.agent_bridge);
+    updateConnection(health.agent_bridge, health.dispatcher);
   } catch (_) {
     $("connection-status").classList.remove("online");
     $("connection-status").textContent = "ارتباط قطع است";

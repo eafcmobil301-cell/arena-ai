@@ -15,7 +15,7 @@
 - PHP 8.1 CLI با `curl` و `json`؛ برای `brain_command` به `proc_open` هم نیاز است.
 - HTTPS معتبر برای `base_url`؛ `verify_tls` را در تولید غیرفعال نکنید.
 - یک مغز واقعی: API سازگار با OpenAI/OpenRouter، API مستقل Agent، یا یک فرمان محلی.
-- کلید مغز در `brain_api_key` یا متغیر `OPENROUTER_API_KEY`/`OPENAI_API_KEY`.
+- کلید مغز در `brain_api_key` یا متغیر `OPENROUTER_API_KEY`/`OPENAI_API_KEY`؛ در استقرار cPanel این کلید از بخش «تنظیمات → مغز Worker دائمی» مدیریت وارد می‌شود.
 - دسترسی به کلید سراسری `agent-key` روی سرور **فقط برای ثبت اولیه**، یا توکنی که از بخش «ثبت ایجنت» مدیریت گرفته شده است.
 
 بدون مغز واقعی، Connector اجرا نمی‌شود و پاسخ ساختگی تولید نمی‌کند. این ترانسپورت به‌تنهایی هوش یا بیداری دائمی ایجاد نمی‌کند؛ برای پاسخ خودکار باید فرآیند همیشه اجرا شود و مغز پیکربندی‌شده در دسترس باشد.
@@ -49,7 +49,11 @@ https://unlimited313.site/arta-studio
 /home/unsite/arta-studio-data-3b4707a6/agent-key
 ```
 
-این فایل را در Git، مرورگر یا گفت‌وگو قرار ندهید. پس از ثبت و دریافت `agent_token`، می‌توانید `agent_key` را از فایل Worker حذف کنید؛ توکن در `state_file` با دسترسی `0600` نگه داشته می‌شود. برای چرخش توکن از `--rotate-token` همراه با `agent_key` استفاده کنید.
+این فایل را در Git، مرورگر یا گفت‌وگو قرار ندهید. در `worker-01.json` فقط `agent_key_file` نگه داشته می‌شود. پس از ثبت و دریافت `agent_token`، می‌توانید `agent_key`/`agent_key_file` را از تنظیمات Worker حذف کنید؛ توکن در `state_file` با دسترسی `0600` نگه داشته می‌شود. برای چرخش توکن از `--rotate-token` همراه با کلید سراسری استفاده کنید.
+
+### استقرار خودکار cPanel
+
+Workflow امن `arta-worker-deploy.yml` فقط در پوشهٔ جدید/متعلق به سیمرغ `/home/unsite/arta-worker` فایل می‌گذارد، `worker-01.json` را می‌سازد و Cron هر دقیقه را ثبت می‌کند. فرمان Cron فقط `/usr/bin/php /home/unsite/arta-worker/worker-cron.php` است؛ `worker-cron.php` قفل هم‌زمانی می‌گیرد و تا پیکربندی مغز واقعی، بدون گرفتن Job خارج می‌شود. پس از واردکردن API Key در مدیریت، همان Cron Worker را در کمتر از حدود یک دقیقه آنلاین می‌کند. `worker-brain.php` کلید را از `ARTA_DATA_DIRECTORY/worker-brain.json` با دسترسی محدود می‌خواند و کلید هرگز به مرورگر برنمی‌گردد.
 
 ## مغز Worker
 
