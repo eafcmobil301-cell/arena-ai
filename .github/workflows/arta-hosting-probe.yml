@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  statuses: write
 
 jobs:
   probe:
@@ -138,3 +139,16 @@ jobs:
                   print('interesting_apps=' + ' || '.join(names))
           PY
           rm -f /tmp/arta_stats.json /tmp/DomainInfo_list_domains.json /tmp/PassengerApps_list_applications.json /tmp/Features_list_features.json /tmp/Appl_list_apps.json
+
+      - name: Publish non-secret probe result
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          description="credentials_present=${{ steps.target.outputs.credentials_present }}; host_match=${{ steps.target.outputs.host_matches }}; user_match=${{ steps.target.outputs.user_matches }}"
+          gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state=success \
+            -f context=arta-hosting-probe \
+            -f description="$description" >/dev/null
+          echo "$description"
