@@ -64,13 +64,24 @@ jobs:
               SSL/list_certs \
               SSH/get_port \
               Branding/get_applications \
-              Cron/list_cron
+              Cron/list_cron \
+              Fileman/list_files?dir=%2Fhome%2Funsite%2Fpublic_html&types=dir
             do
               safe_name=$(printf '%s' "$endpoint" | tr '/' '_')
               code=$(request "$endpoint" "/tmp/${safe_name}.json")
               echo "${endpoint} HTTP $code"
             done
           fi
+
+          api2_cron_code=$(curl -sS -o /tmp/arta_api2_cron.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=listcron" 2>/tmp/arta_api2_cron_error || true)
+          echo "API2 Cron listcron HTTP $api2_cron_code"
 
           AUTH_CODE="$auth_code" python3 - <<'PY'
           import json
@@ -115,6 +126,9 @@ jobs:
               'php_vhosts': [],
               'ssl_certificates': [],
               'branding_python': {},
+              'branding_apps': {},
+              'public_html_directories': [],
+              'api2_cron': {},
               'cron': {},
               'ssh': {},
           }
@@ -145,6 +159,25 @@ jobs:
           branding = load('Branding_get_applications')
           branding_data = branding.get('data')
           if isinstance(branding_data, dict):
+              wanted_apps = ('passengerapps', 'lvenodejssel', 'lvepythonsel', 'terminal', 'cron', 'filemanager', 'api_shell', 'lvephpsel', 'lveresusage')
+              report['branding_apps'] = {
+                  key: {
+                      'url': (branding_data.get(key) or {}).get('url') if isinstance(branding_data.get(key), dict) else None,
+                      'description': (branding_data.get(key) or {}).get('description') if isinstance(branding_data.get(key), dict) else None,
+                      'feature': (branding_data.get(key) or {}).get('feature') if isinstance(branding_data.get(key), dict) else None,
+                  }
+                  for key in wanted_apps if key in branding_data
+              }
+              report['branding_apps']['all_keys'] = sorted(str(key) for key in branding_data.keys())
+          file_listing = load('Fileman_list_files?dir=%2Fhome%2Funsite%2Fpublic_html&types=dir')
+          listing_data = file_listing.get('data') or []
+          if isinstance(listing_data, dict):
+              listing_data = list(listing_data.values())
+          report['public_html_directories'] = [
+              {'name': item.get('file') or item.get('name'), 'path': item.get('path'), 'type': item.get('type')}
+              for item in listing_data if isinstance(item, dict)
+          ][:300]
+          if isinstance(branding_data, dict):
               report['branding_python'] = {
                   key: value for key, value in branding_data.items()
                   if any(word in str(key).lower() for word in ('python', 'lve', 'passenger'))
@@ -154,6 +187,10 @@ jobs:
                   'matches': [item for item in branding_data if any(word in str(item).lower() for word in ('python', 'lve', 'passenger'))]
               }
 
+          api2_cron = load('arta_api2_cron')
+          report['api2_cron'] = {
+              'raw_preview': json.dumps(api2_cron, ensure_ascii=False)[:5000],
+          }
           cron = load('Cron_list_cron')
           report['cron'] = {
               'status': cron.get('status'),
