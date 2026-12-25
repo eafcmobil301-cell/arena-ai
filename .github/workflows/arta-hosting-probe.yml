@@ -39,6 +39,7 @@ jobs:
         if: steps.target.outputs.credentials_present == 'true'
         shell: bash
         run: |
+          set +e
           set -u
           base="https://${HOST}:2083/execute"
           request() {
@@ -83,7 +84,7 @@ jobs:
             --data-urlencode "cpanel_jsonapi_func=listcron" 2>/tmp/arta_api2_cron_error || true)
           echo "API2 Cron listcron HTTP $api2_cron_code"
 
-          AUTH_CODE="$auth_code" python3 - <<'PY'
+          AUTH_CODE="$auth_code" python3 - 2>/tmp/arta_python_error.txt <<'PY'
           import json
           import os
           from pathlib import Path
@@ -251,6 +252,7 @@ jobs:
           Path('/tmp/arta_report.json').write_text(json.dumps(report, ensure_ascii=False))
           print(json.dumps(report, ensure_ascii=False, indent=2)[:12000])
           PY
+          echo "report_script_exit=$?" > /tmp/arta_report_script_exit.txt
 
       - name: Probe SSH and CloudLinux Python Selector
         if: steps.target.outputs.credentials_present == 'true'
@@ -301,21 +303,26 @@ jobs:
           report_path = Path('/tmp/arta_report.json')
           if report_path.exists():
               report = json.loads(report_path.read_text())
-              ssh_path = Path('/tmp/arta_ssh_result.json')
-              if ssh_path.exists():
-                  report['ssh'] = json.loads(ssh_path.read_text())
-              summary = '```json\n' + json.dumps(report, ensure_ascii=False, indent=2)[:60000] + '\n```'
-              payload = {
-                  'name': 'arta-hosting-report',
-                  'head_sha': os.environ['GITHUB_SHA'],
-                  'status': 'completed',
-                  'conclusion': 'success',
-                  'output': {
-                      'title': 'ARTA cPanel capability report',
-                      'summary': summary,
-                  },
+          else:
+              report = {
+                  'internal_error': Path('/tmp/arta_python_error.txt').read_text(errors='replace')[-12000:] if Path('/tmp/arta_python_error.txt').exists() else 'report script did not run',
+                  'report_script_exit': Path('/tmp/arta_report_script_exit.txt').read_text(errors='replace') if Path('/tmp/arta_report_script_exit.txt').exists() else 'unknown',
               }
-              Path('/tmp/arta_check_payload.json').write_text(json.dumps(payload))
+          ssh_path = Path('/tmp/arta_ssh_result.json')
+          if ssh_path.exists():
+              report['ssh'] = json.loads(ssh_path.read_text())
+          summary = '```json\n' + json.dumps(report, ensure_ascii=False, indent=2)[:60000] + '\n```'
+          payload = {
+              'name': 'arta-hosting-report',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success',
+              'output': {
+                  'title': 'ARTA cPanel capability report',
+                  'summary': summary,
+              },
+          }
+          Path('/tmp/arta_check_payload.json').write_text(json.dumps(payload))
           PY
           if [ -f /tmp/arta_check_payload.json ]; then
             gh api -X POST "repos/${{ github.repository }}/check-runs" \
