@@ -43,7 +43,18 @@ jobs:
             --data-urlencode "cpanel_jsonapi_apiversion=2" \
             --data-urlencode "cpanel_jsonapi_module=Cron" \
             --data-urlencode "cpanel_jsonapi_func=fetchcron" > /tmp/worker-cron.json
-          probe_command="date -u > ${DIR}/cron-probe.log 2>&1; /usr/bin/php ${DIR}/worker-cron.php >> ${DIR}/cron-probe.log 2>&1"
+          cat > /tmp/cron-probe.sh <<'SH'
+          #!/bin/sh
+          date -u > /home/unsite/arta-worker/cron-probe.log 2>&1
+          command -v php >> /home/unsite/arta-worker/cron-probe.log 2>&1
+          /usr/bin/php -v >> /home/unsite/arta-worker/cron-probe.log 2>&1
+          /usr/bin/php /home/unsite/arta-worker/worker-cron.php >> /home/unsite/arta-worker/cron-probe.log 2>&1
+          echo worker_exit=$? >> /home/unsite/arta-worker/cron-probe.log 2>&1
+          SH
+          curl -sS --connect-timeout 15 --max-time 60 -u "${USER}:${PASS}" \
+            -F "dir=${DIR}" -F "overwrite=1" -F "file-1=@/tmp/cron-probe.sh" \
+            "${api}/execute/Fileman/upload_files" > /tmp/probe-upload.json
+          probe_command="/bin/sh ${DIR}/cron-probe.sh"
           curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
             --get "${api}/json-api/cpanel" \
             --data-urlencode "cpanel_jsonapi_user=${USER}" \
