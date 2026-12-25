@@ -197,6 +197,10 @@ function simorgh_receipt_upload(array $user, string $requestId): array
 
 function simorgh_handle_platform_routes(string $method, string $path): bool
 {
+    if (function_exists('simorgh_handle_studio_routes') && simorgh_handle_studio_routes($method, $path)) {
+        return true;
+    }
+
     // Public configuration and authentication.
     if ($method === 'GET' && $path === '/api/auth/config') {
         $settings = simorgh_settings();

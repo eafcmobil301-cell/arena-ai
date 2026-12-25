@@ -96,6 +96,9 @@
           </label>
           <button class="icon-button" id="theme-toggle" type="button" title="تغییر پوسته" aria-label="تغییر پوسته">☾</button>
           <button class="icon-button" id="notifications-button" type="button" title="اعلان‌ها" aria-label="اعلان‌ها">♢<span class="notification-dot" id="notification-dot" hidden></span></button>
+          <button class="icon-button" id="studio-button" type="button" title="استودیو تولید" aria-label="استودیو تولید">✦</button>
+          <button class="icon-button" id="apps-button" type="button" title="ساخت اپلیکیشن" aria-label="ساخت اپلیکیشن">▣</button>
+          <button class="icon-button" id="market-button" type="button" title="بازار و معاملهٔ آزمایشی" aria-label="بازار و معاملهٔ آزمایشی">₿</button>
           <button class="icon-button" id="meeting-button" type="button" title="جلسهٔ یک‌به‌یک" aria-label="جلسهٔ یک‌به‌یک">◎</button>
           <button class="icon-button" id="export-button" type="button" title="خروجی گفت‌وگو" aria-label="خروجی گفت‌وگو">⇩</button>
         </div>
@@ -165,6 +168,9 @@
       <p class="eyebrow">خروجی گفت‌وگو</p><h2>کدام فایل را می‌سازی؟</h2>
       <div class="export-grid">
         <button type="button" data-export="pdf"><b>PDF</b><small>مناسب خواندن و چاپ</small></button>
+        <button type="button" data-export="docx"><b>Word</b><small>سند DOCX قابل ویرایش</small></button>
+        <button type="button" data-export="xlsx"><b>Excel</b><small>جدول XLSX پیام‌ها</small></button>
+        <button type="button" data-export="pptx"><b>PowerPoint</b><small>ارائهٔ PPTX از گفت‌وگو</small></button>
         <button type="button" data-export="md"><b>Markdown</b><small>متن ساختاریافته</small></button>
         <button type="button" data-export="txt"><b>Text</b><small>متن ساده</small></button>
         <button type="button" data-export="json"><b>JSON</b><small>دادهٔ کامل گفت‌وگو</small></button>
@@ -204,9 +210,59 @@
     </div>
   </div>
 
+
+  <div class="modal" id="studio-modal" hidden>
+    <div class="modal-card studio-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">SIMORGH STUDIO</p><h2>استودیو تولید سیمرغ</h2>
+      <p class="muted">نوع خروجی را انتخاب کن؛ فایل واقعی ساخته می‌شود و داخل همین گفت‌وگو قابل دانلود است.</p>
+      <form id="studio-form" class="stack-form">
+        <label>نوع خروجی<select name="type" id="studio-type"><option value="image">تصویر PNG/SVG</option><option value="audio">صدا و بافت صوتی WAV</option><option value="music">موسیقی اورجینال WAV</option><option value="video">ویدیوی متحرک AVI</option><option value="code">پروژهٔ کد و وب‌اپ ZIP</option></select></label>
+        <label>دستور تولید<textarea name="prompt" id="studio-prompt" rows="4" maxlength="1200" required placeholder="موضوع، فضا، رنگ، سبک و جزئیات خروجی را بنویس…"></textarea></label>
+        <button class="primary-button" type="submit" id="studio-submit">ساخت فایل واقعی</button>
+      </form>
+      <div id="studio-result" class="studio-result"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="apps-modal" hidden>
+    <div class="modal-card apps-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">APP GENERATOR</p><h2>اپلیکیشن‌ساز سیمرغ</h2>
+      <p class="muted">یک PWA نصب‌شونده و آفلاین با ذخیره‌سازی محلی بساز؛ پیش‌نمایش واقعی و ZIP پروژه تحویل بگیر.</p>
+      <form id="app-form" class="stack-form app-form-grid">
+        <label>نام اپ<input name="name" required maxlength="80" placeholder="مثلاً: کارهای من" /></label>
+        <label>قالب<select name="template"><option value="notes">یادداشت و فهرست</option><option value="tasks">مدیریت کار</option><option value="shop">فروشگاه و سبد</option><option value="dashboard">پیگیری هدف</option></select></label>
+        <label class="wide">توضیح<textarea name="description" rows="3" required maxlength="300" placeholder="این اپ چه کاری برای کاربر انجام می‌دهد؟"></textarea></label>
+        <label>رنگ برند<input name="color" type="color" value="#7c3aed" /></label>
+        <button class="primary-button" type="submit">ساخت اپ و پروژه</button>
+      </form>
+      <div class="support-history"><h3>اپ‌های من</h3><div id="apps-list" class="compact-list"></div></div>
+    </div>
+  </div>
+
+  <div class="modal" id="market-modal" hidden>
+    <div class="modal-card market-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">MARKET LAB · PAPER TRADING</p><h2>بازار و معاملهٔ آزمایشی</h2>
+      <div class="paper-warning">قیمت‌ها از CoinGecko گرفته می‌شوند. سفارش‌ها با ۱۰۰٬۰۰۰ دلار اعتبار مجازی اجرا می‌شوند؛ هیچ پول واقعی یا اتصال به صرافی در کار نیست.</div>
+      <div class="market-toolbar"><select id="market-symbol" aria-label="نماد"><option>BTC</option><option>ETH</option><option>SOL</option><option>BNB</option><option>XRP</option><option>DOGE</option><option>TON</option></select><button class="secondary-button" id="market-refresh" type="button">تازه‌سازی قیمت و تحلیل</button></div>
+      <div id="market-prices" class="market-prices"></div>
+      <div id="market-analysis" class="market-analysis"><div class="muted">در حال دریافت دادهٔ واقعی بازار…</div></div>
+      <div class="market-trade-grid">
+        <form id="paper-order-form" class="admin-form"><h3>سفارش آزمایشی</h3><label>جهت<select name="side"><option value="buy">خرید</option><option value="sell">فروش</option></select></label><label>مقدار<input name="quantity" type="number" min="0.00000001" step="any" required dir="ltr" placeholder="0.01" /></label><button class="primary-button" type="submit">ثبت سفارش با قیمت لحظه‌ای</button><button class="secondary-button" id="paper-reset" type="button">بازنشانی حساب آزمایشی</button></form>
+        <div class="portfolio-panel"><h3>دارایی آزمایشی</h3><div id="paper-portfolio" class="compact-list"></div></div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" hidden></div>
   <script src="static/vendor/html2canvas.min.js"></script>
   <script src="static/vendor/jspdf.umd.min.js"></script>
+  <script src="static/vendor/docx.iife.js"></script>
+  <script src="static/vendor/xlsx.full.min.js"></script>
+  <script src="static/vendor/pptxgen.bundle.js"></script>
   <script src="static/simorgh.js"></script>
+  <script src="static/studio.js"></script>
 </body>
 </html>

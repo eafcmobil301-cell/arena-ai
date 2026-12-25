@@ -437,17 +437,26 @@ try {
     }
 
     if ($method === 'GET' && $path === '/api/jobs') {
+        $user = simorgh_require_user();
         $state = arta_read_state();
-        $jobs = array_values($state['jobs']);
+        $jobs = array_values(array_filter($state['jobs'], function ($job) use ($state, $user) {
+            $ownerId = (string) ($job['user_id'] ?? ($state['requests'][$job['request_id'] ?? '']['user_id'] ?? ''));
+            return $ownerId !== '' && hash_equals($ownerId, (string) $user['id']);
+        }));
         usort($jobs, fn($a, $b) => strcmp((string) $b['created_at'], (string) $a['created_at']));
         arta_json(['jobs' => array_map('arta_public_job', array_slice($jobs, 0, 30))]);
     }
 
     if ($method === 'GET' && preg_match('#^/api/jobs/([a-f0-9]{8,32})$#', $path, $matches)) {
+        $user = simorgh_require_user();
         $jobId = $matches[1];
-        $job = arta_mutate_state(function (array &$state) use ($jobId) {
+        $job = arta_mutate_state(function (array &$state) use ($jobId, $user) {
             $job = $state['jobs'][$jobId] ?? null;
             if (!$job) {
+                return null;
+            }
+            $ownerId = (string) ($job['user_id'] ?? ($state['requests'][$job['request_id'] ?? '']['user_id'] ?? ''));
+            if ($ownerId === '' || !hash_equals($ownerId, (string) $user['id'])) {
                 return null;
             }
             $requestId = $job['request_id'] ?? '';
@@ -495,15 +504,30 @@ try {
     }
 
     if ($method === 'GET' && preg_match('#^/api/jobs/([a-f0-9]{8,32})/plan$#', $path, $matches)) {
+        $user = simorgh_require_user();
         $state = arta_read_state();
         $job = $state['jobs'][$matches[1]] ?? null;
-        if (!$job) {
+        $ownerId = $job ? (string) ($job['user_id'] ?? ($state['requests'][$job['request_id'] ?? '']['user_id'] ?? '')) : '';
+        if (!$job || $ownerId === '' || !hash_equals($ownerId, (string) $user['id'])) {
             arta_error('اجرا پیدا نشد.', 404);
         }
         arta_json(['plan' => ['intent' => 'arena_agent', 'reply' => '', 'steps' => []]]);
     }
 
     if ($method === 'POST' && $path === '/api/upload') {
+        $adminContext = simorgh_admin_context();
+        $uploadAsAdmin = $adminContext !== null
+            && hash_equals((string) ($adminContext['session']['csrf'] ?? ''), (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+        if ($uploadAsAdmin) {
+            simorgh_require_admin();
+            $ownerId = 'admin';
+            $visibility = 'public';
+        } else {
+            $uploadUser = simorgh_require_user();
+            simorgh_require_csrf();
+            $ownerId = (string) $uploadUser['id'];
+            $visibility = 'private';
+        }
         if (!isset($_FILES['file']) || !is_array($_FILES['file'])) {
             arta_error('فایل ارسال نشد.');
         }
@@ -537,6 +561,8 @@ try {
             'name' => $original,
             'kind' => arta_file_kind($extension),
             'source' => 'upload',
+            'user_id' => $ownerId,
+            'visibility' => $visibility,
             'path' => $destination,
             'created_at' => $now,
             'size_bytes' => $size,
@@ -549,8 +575,11 @@ try {
     }
 
     if ($method === 'GET' && $path === '/api/files') {
+        $user = simorgh_require_user();
         $state = arta_read_state();
-        $files = array_values($state['files']);
+        $files = array_values(array_filter($state['files'], function ($record) use ($user) {
+            return ($record['user_id'] ?? '') === $user['id'];
+        }));
         usort($files, fn($a, $b) => strcmp((string) $b['created_at'], (string) $a['created_at']));
         arta_json(['files' => array_map('arta_file_public', array_slice($files, 0, 100))]);
     }
@@ -561,13 +590,25 @@ try {
         if (!$record || !is_file((string) $record['path'])) {
             arta_error('فایل پیدا نشد.', 404);
         }
+        if (($record['visibility'] ?? 'private') !== 'public') {
+            $user = simorgh_current_user();
+            $ownerId = (string) ($record['user_id'] ?? '');
+            if (!$user || $ownerId === '' || !hash_equals($ownerId, (string) $user['id'])) {
+                arta_error('فایل پیدا نشد.', 404);
+            }
+        }
         arta_serve_file((string) $record['path'], (string) $record['name']);
     }
 
     if ($method === 'DELETE' && preg_match('#^/api/files/([a-f0-9]{8,32})$#', $path, $matches)) {
+        $user = simorgh_require_user();
+        simorgh_require_csrf();
         $id = $matches[1];
-        $record = arta_mutate_state(function (array &$state) use ($id) {
+        $record = arta_mutate_state(function (array &$state) use ($id, $user) {
             $record = $state['files'][$id] ?? null;
+            if (!$record || ($record['user_id'] ?? '') !== $user['id']) {
+                return null;
+            }
             unset($state['files'][$id]);
             return $record;
         });

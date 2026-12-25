@@ -16,7 +16,7 @@ def main() -> None:
         shutil.rmtree(DIST)
     (DIST / "static" / "downloads").mkdir(parents=True, exist_ok=True)
 
-    for name in ("index.php", "bootstrap.php", "platform.php", "routes_platform.php", ".htaccess", ".user.ini"):
+    for name in ("index.php", "bootstrap.php", "platform.php", "routes_platform.php", "studio.php", ".htaccess", ".user.ini"):
         shutil.copy2(SOURCE / name, DIST / name)
     shutil.copy2(SOURCE / "index.html", DIST / "index.html")
     shutil.copy2(SOURCE / "admin.html", DIST / "admin.html")

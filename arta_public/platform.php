@@ -69,13 +69,14 @@ function simorgh_store_defaults(string $name): array
         ],
         'billing' => ['subscriptions' => [], 'receipts' => []],
         'content' => ['items' => [], 'notifications' => []],
+        'studio' => ['apps' => [], 'portfolios' => []],
     ];
     return $defaults[$name] ?? [];
 }
 
 function simorgh_store_path(string $name): string
 {
-    if (!in_array($name, ['identity', 'chat', 'agents', 'admin', 'billing', 'content'], true)) {
+    if (!in_array($name, ['identity', 'chat', 'agents', 'admin', 'billing', 'content', 'studio'], true)) {
         throw new InvalidArgumentException('Unknown store');
     }
     return arta_data_dir() . '/simorgh-' . $name . '.json';
@@ -807,6 +808,7 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
         $state['jobs'][$jobId] = [
             'id' => $jobId,
             'request_id' => $requestId,
+            'user_id' => $user['id'],
             'kind' => 'simorgh-chat',
             'title' => $model['name'],
             'status' => 'running',

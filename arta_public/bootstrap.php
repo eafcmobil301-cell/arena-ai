@@ -375,3 +375,4 @@ function arta_web_payload(): array
 
 require_once __DIR__ . '/platform.php';
 require_once __DIR__ . '/routes_platform.php';
+require_once __DIR__ . '/studio.php';

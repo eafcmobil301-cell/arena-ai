@@ -276,7 +276,7 @@ function messageNode(message) {
   if (!isUser) {
     const actions = document.createElement("div");
     actions.className = "message-actions";
-    actions.innerHTML = '<button type="button" data-action="copy">کپی</button><button type="button" data-action="pdf">PDF</button><button type="button" data-action="md">Markdown</button><button type="button" data-action="txt">Text</button><button type="button" data-action="json">JSON</button>';
+    actions.innerHTML = '<button type="button" data-action="copy">کپی</button><button type="button" data-action="pdf">PDF</button><button type="button" data-action="docx">Word</button><button type="button" data-action="xlsx">Excel</button><button type="button" data-action="pptx">PowerPoint</button><button type="button" data-action="md">Markdown</button><button type="button" data-action="txt">Text</button><button type="button" data-action="json">JSON</button>';
     actions.querySelectorAll("button").forEach((button) => button.addEventListener("click", () => exportMessage(message, button.dataset.action)));
     body.appendChild(actions);
   }
@@ -454,9 +454,111 @@ async function exportMessage(message, format) {
     await exportPdf([{ title: "سیمرغ", messages: [message] }], `simorgh-${message.id}.pdf`);
     return;
   }
+  if (["docx", "xlsx", "pptx"].includes(format)) {
+    await exportOffice(format, [{ title: "سیمرغ", messages: [message] }], `simorgh-${message.id}.${format}`);
+    return;
+  }
   const content = format === "json" ? JSON.stringify(message, null, 2) : message.content || "";
   const mime = format === "json" ? "application/json;charset=utf-8" : format === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8";
   downloadBlob(new Blob([content], { type: mime }), `simorgh-${message.id}.${format}`);
+}
+
+function officeParagraphs(groups, docxLib) {
+  const { Paragraph, TextRun, HeadingLevel } = docxLib;
+  const children = [];
+  groups.forEach((group) => {
+    children.push(new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      bidirectional: true,
+      spacing: { after: 220 },
+      children: [new TextRun({ text: group.title || "گفت‌وگوی سیمرغ", bold: true, rightToLeft: true, font: "Tahoma" })],
+    }));
+    group.messages.forEach((message) => {
+      children.push(new Paragraph({
+        bidirectional: true,
+        spacing: { before: 180, after: 80 },
+        children: [new TextRun({
+          text: message.role === "user" ? "شما" : "سیمرغ",
+          bold: true,
+          color: "6256A8",
+          rightToLeft: true,
+          font: "Tahoma",
+        })],
+      }));
+      String(message.content || "").split(/\n/).forEach((line) => {
+        children.push(new Paragraph({
+          bidirectional: true,
+          spacing: { after: 70, line: 360 },
+          children: [new TextRun({ text: line || " ", rightToLeft: true, font: "Tahoma", size: 22 })],
+        }));
+      });
+    });
+  });
+  return children;
+}
+
+async function exportOffice(format, groups, filename) {
+  try {
+    toast(`در حال ساخت ${format.toUpperCase()}…`);
+    if (format === "docx") {
+      if (!window.docx?.Document) throw new Error("کتابخانهٔ Word بارگذاری نشد؛ صفحه را تازه کن.");
+      const document = new window.docx.Document({
+        creator: "Simorgh",
+        title: "گفت‌وگوی سیمرغ",
+        description: "خروجی واقعی گفت‌وگوی سیمرغ",
+        sections: [{ properties: {}, children: officeParagraphs(groups, window.docx) }],
+      });
+      const blob = await window.docx.Packer.toBlob(document);
+      downloadBlob(blob, filename);
+    } else if (format === "xlsx") {
+      if (!window.XLSX?.utils) throw new Error("کتابخانهٔ Excel بارگذاری نشد؛ صفحه را تازه کن.");
+      const rows = [["گفت‌وگو", "نقش", "زمان", "متن"]];
+      groups.forEach((group) => group.messages.forEach((message) => {
+        rows.push([group.title || "گفت‌وگوی سیمرغ", message.role === "user" ? "شما" : "سیمرغ", message.created_at || "", message.content || ""]);
+      }));
+      const sheet = window.XLSX.utils.aoa_to_sheet(rows);
+      sheet["!cols"] = [{ wch: 24 }, { wch: 12 }, { wch: 25 }, { wch: 100 }];
+      sheet["!autofilter"] = { ref: `A1:D${Math.max(1, rows.length)}` };
+      const workbook = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(workbook, sheet, "Simorgh");
+      const data = window.XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+      downloadBlob(new Blob([data], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), filename);
+    } else if (format === "pptx") {
+      if (!window.PptxGenJS) throw new Error("کتابخانهٔ PowerPoint بارگذاری نشد؛ صفحه را تازه کن.");
+      const pptx = new window.PptxGenJS();
+      pptx.layout = "LAYOUT_WIDE";
+      pptx.author = "Simorgh";
+      pptx.company = "Simorgh";
+      pptx.subject = "گفت‌وگوی سیمرغ";
+      pptx.title = groups[0]?.title || "گفت‌وگوی سیمرغ";
+      pptx.lang = "fa-IR";
+      const titleSlide = pptx.addSlide();
+      titleSlide.background = { color: "11131A" };
+      titleSlide.addText("سیمرغ", { x: 0.7, y: 1.6, w: 11.9, h: 0.8, fontFace: "Tahoma", fontSize: 34, bold: true, color: "A78BFA", align: "right", rtlMode: true });
+      titleSlide.addText(groups[0]?.title || "گفت‌وگو", { x: 0.7, y: 2.6, w: 11.9, h: 1.2, fontFace: "Tahoma", fontSize: 24, color: "FFFFFF", align: "right", rtlMode: true, fit: "shrink" });
+      groups.forEach((group) => group.messages.forEach((message) => {
+        const content = String(message.content || "");
+        const chunks = content.match(/[\s\S]{1,1100}(?:\s|$)|[\s\S]{1,1100}/g) || [""];
+        chunks.slice(0, 12).forEach((chunk, index) => {
+          const slide = pptx.addSlide();
+          slide.background = { color: message.role === "user" ? "F0EDFF" : "F7F8FC" };
+          slide.addText(`${group.title || "گفت‌وگو"} · ${message.role === "user" ? "شما" : "سیمرغ"}${chunks.length > 1 ? ` (${index + 1}/${chunks.length})` : ""}`, {
+            x: 0.55, y: 0.35, w: 12.2, h: 0.55, fontFace: "Tahoma", fontSize: 16, bold: true,
+            color: "6256A8", align: "right", rtlMode: true,
+          });
+          slide.addText(chunk.trim(), {
+            x: 0.55, y: 1.15, w: 12.2, h: 5.75, fontFace: "Tahoma", fontSize: 19,
+            color: "171923", align: "right", valign: "top", rtlMode: true, fit: "shrink", margin: 0.08,
+            breakLine: false,
+          });
+        });
+      }));
+      await pptx.writeFile({ fileName: filename, compression: true });
+    }
+    toast("فایل خروجی ساخته شد.");
+  } catch (error) {
+    toast(error.message || "ساخت فایل انجام نشد.");
+  }
 }
 function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -472,6 +574,8 @@ async function exportConversation(format) {
   if (!state.current) { toast("هنوز گفت‌وگویی برای خروجی نیست."); return; }
   if (format === "pdf") {
     await exportPdf([{ title: state.current.title, messages: state.messages }], `simorgh-${state.current.id}.pdf`);
+  } else if (["docx", "xlsx", "pptx"].includes(format)) {
+    await exportOffice(format, [{ title: state.current.title, messages: state.messages }], `simorgh-${state.current.id}.${format}`);
   } else {
     const anchor = document.createElement("a");
     anchor.href = api(`/api/conversations/${state.current.id}/export?format=${format}`);
