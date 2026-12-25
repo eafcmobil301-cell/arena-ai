@@ -44,7 +44,7 @@ jobs:
           import json, os
           from pathlib import Path
           data={}
-          for name in ('worker','github','azure','root','pollinations_get','pollinations_post','pollinations_post2'):
+          for name in ('worker','github','azure','root','pollinations_get','pollinations_post','pollinations_post2','pollinations_openai','pollinations_mistral','pollinations_llama'):
               data[name]={
                   'headers': Path('/tmp/'+name+'.headers').read_text(errors='replace')[-3000:] if Path('/tmp/'+name+'.headers').exists() else '',
                   'body': Path('/tmp/'+name+'.body').read_text(errors='replace')[:5000] if Path('/tmp/'+name+'.body').exists() else '',
