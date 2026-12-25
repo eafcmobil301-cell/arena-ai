@@ -61,7 +61,8 @@ jobs:
               Features/list_features \
               Appl/list_apps \
               Lang/php_get_vhosts \
-              SSL/list_certs
+              SSL/list_certs \
+              SSH/get_port
             do
               safe_name=$(printf '%s' "$endpoint" | tr '/' '_')
               code=$(request "$endpoint" "/tmp/${safe_name}.json")
@@ -111,6 +112,7 @@ jobs:
               'apps': [],
               'php_vhosts': [],
               'ssl_certificates': [],
+              'ssh': {},
           }
 
           domains = load('DomainInfo_list_domains')
@@ -185,7 +187,42 @@ jobs:
               },
           }
           Path('/tmp/arta_check_payload.json').write_text(json.dumps(payload))
+          Path('/tmp/arta_report.json').write_text(json.dumps(report, ensure_ascii=False))
           print(json.dumps(report, ensure_ascii=False, indent=2)[:12000])
+          PY
+
+      - name: Probe SSH and CloudLinux Python Selector
+        if: steps.target.outputs.credentials_present == 'true'
+        shell: bash
+        run: |
+          set +e
+          port=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data = json.loads(Path('/tmp/SSH_get_port.json').read_text()).get('data') or {}
+              print(int(data.get('port') or 22))
+          except Exception:
+              print(22)
+          PY
+          )
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/tmp/arta_sshpass_install.log 2>&1
+          sshpass -p "$PASS" ssh             -p "$port"             -o StrictHostKeyChecking=no             -o UserKnownHostsFile=/dev/null             -o LogLevel=ERROR             -o ConnectTimeout=15             -o NumberOfPasswordPrompts=1             -o PreferredAuthentications=password             -o PubkeyAuthentication=no             "${CPANEL_ACCOUNT_USER}@${HOST}"             "echo SSH_OK; hostname; python3 --version 2>&1; command -v cloudlinux-selector 2>&1; cloudlinux-selector get --json --interpreter python 2>&1; echo '--- directories ---'; ls -ld ~/public_html ~/virtualenv 2>&1"             >/tmp/arta_ssh_output.txt 2>&1
+          rc=$?
+          PORT="$port" RC="$rc" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          output_path = Path('/tmp/arta_ssh_output.txt')
+          output = output_path.read_text(errors='replace')[:24000] if output_path.exists() else ''
+          result = {
+              'port': int(os.environ.get('PORT') or 22),
+              'exit': int(os.environ.get('RC') or 1),
+              'output': output,
+          }
+          Path('/tmp/arta_ssh_result.json').write_text(json.dumps(result))
+          print('ssh_exit=' + str(result['exit']))
+          print(output[:12000])
           PY
 
       - name: Publish non-secret report and quick status
@@ -194,12 +231,35 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report_path = Path('/tmp/arta_report.json')
+          if report_path.exists():
+              report = json.loads(report_path.read_text())
+              ssh_path = Path('/tmp/arta_ssh_result.json')
+              if ssh_path.exists():
+                  report['ssh'] = json.loads(ssh_path.read_text())
+              summary = '```json\n' + json.dumps(report, ensure_ascii=False, indent=2)[:60000] + '\n```'
+              payload = {
+                  'name': 'arta-hosting-report',
+                  'head_sha': os.environ['GITHUB_SHA'],
+                  'status': 'completed',
+                  'conclusion': 'success',
+                  'output': {
+                      'title': 'ARTA cPanel capability report',
+                      'summary': summary,
+                  },
+              }
+              Path('/tmp/arta_check_payload.json').write_text(json.dumps(payload))
+          PY
           if [ -f /tmp/arta_check_payload.json ]; then
             gh api -X POST "repos/${{ github.repository }}/check-runs" \
               --input /tmp/arta_check_payload.json >/dev/null
           fi
           if [ "${{ steps.target.outputs.credentials_present }}" = "true" ]; then
-            description="Secret present; read-only cPanel report posted as arta-hosting-report"
+            description="Secret present; cPanel UAPI + SSH report posted as arta-hosting-report"
           else
             description="ARTA_CPANEL_PASS missing; cPanel report not run"
           fi
