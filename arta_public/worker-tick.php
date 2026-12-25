@@ -26,33 +26,66 @@ if (!$valid) {
     echo '{"detail":"forbidden"}';
     exit;
 }
-if (isset($_GET['probe']) && $_GET['probe'] === 'brain') {
-    $body = json_encode([
-        'model' => 'openai',
-        'messages' => [['role' => 'user', 'content' => 'Reply with exactly: OK']],
-        'temperature' => 0,
-    ], JSON_UNESCAPED_SLASHES);
-    $ch = curl_init('https://text.pollinations.ai/openai');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => $body,
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 15,
-        CURLOPT_TIMEOUT => 60,
-        CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_SSL_VERIFYHOST => 2,
-    ]);
-    $raw = curl_exec($ch);
-    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $error = curl_error($ch);
-    curl_close($ch);
+if (isset($_GET['probe']) && in_array($_GET['probe'], ['brain', 'candidates'], true)) {
+    $candidates = [
+        'pollinations_cached' => [
+            'url' => 'https://text.pollinations.ai/openai',
+            'body' => ['model' => 'openai', 'messages' => [['role' => 'user', 'content' => 'Reply with exactly: OK']], 'temperature' => 0],
+            'headers' => ['Content-Type: application/json'],
+        ],
+        'pollinations_fresh' => [
+            'url' => 'https://text.pollinations.ai/openai',
+            'body' => ['model' => 'openai', 'messages' => [['role' => 'user', 'content' => 'Give one short tip for saving electricity at home.']], 'temperature' => 0.4],
+            'headers' => ['Content-Type: application/json'],
+        ],
+        'llm7' => [
+            'url' => 'https://api.llm7.io/v1/chat/completions',
+            'body' => ['model' => 'gpt-4o-mini', 'messages' => [['role' => 'user', 'content' => 'Give one short tip for saving electricity at home.']], 'temperature' => 0.4],
+            'headers' => ['Content-Type: application/json', 'Authorization: Bearer unused'],
+        ],
+        'huggingface' => [
+            'url' => 'https://api-inference.huggingface.co/models/HuggingFaceH4/zephyr-7b-beta',
+            'body' => ['inputs' => 'Give one short tip for saving electricity at home.'],
+            'headers' => ['Content-Type: application/json'],
+        ],
+    ];
+    $multi = curl_multi_init();
+    $handles = [];
+    foreach ($candidates as $name => $candidate) {
+        $handle = curl_init($candidate['url']);
+        curl_setopt_array($handle, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode($candidate['body'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            CURLOPT_HTTPHEADER => $candidate['headers'],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT => 24,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+        ]);
+        curl_multi_add_handle($multi, $handle);
+        $handles[$name] = $handle;
+    }
+    do {
+        $status = curl_multi_exec($multi, $running);
+        if ($running) {
+            curl_multi_select($multi, 1.0);
+        }
+    } while ($running && $status === CURLM_OK);
+    $result = [];
+    foreach ($handles as $name => $handle) {
+        $raw = curl_multi_getcontent($handle);
+        $result[$name] = [
+            'http' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE),
+            'curl_error' => curl_error($handle),
+            'body_preview' => substr(trim((string) preg_replace('/\s+/', ' ', (string) $raw)), 0, 700),
+        ];
+        curl_multi_remove_handle($multi, $handle);
+        curl_close($handle);
+    }
+    curl_multi_close($multi);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode([
-        'http' => $status,
-        'curl_error' => $error,
-        'body_preview' => substr((string) $raw, 0, 1000),
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 $connector = '/home/unsite/arta-worker/connector.php';
