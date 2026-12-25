@@ -126,7 +126,7 @@ def clear_test_backlog() -> int:
     test_user_ids = {
         str(user.get("id"))
         for user in (identity.get("users") or {}).values()
-        if str(user.get("email", "")).startswith(("simorgh-visual-", "simorgh-real-worker-", "simorgh-studio-"))
+        if str(user.get("email", "")).startswith(("simorgh-visual-", "simorgh-real-worker-", "simorgh-studio-", "simorgh-cpanel-worker-"))
     }
     state = read("state.json")
     changed = 0

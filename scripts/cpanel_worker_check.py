@@ -10,6 +10,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from real_worker_e2e import clear_test_backlog
+
 BASE = os.environ.get("SIMORGH_BASE", "https://unlimited313.site/arta-studio").rstrip("/")
 EXPECTED_WORKER = os.environ.get("EXPECTED_WORKER", "simorgh-worker-cpanel-01")
 PROMPT = "سه راه عملی برای کاهش مصرف برق در خانه بگو و برای هرکدام یک جمله توضیح بده."
@@ -17,6 +19,7 @@ report = {"base": BASE, "expected_worker": EXPECTED_WORKER, "transport": "app AP
 
 
 def main() -> None:
+    report["checks"]["stale_test_requests_cleared"] = clear_test_backlog()
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     csrf = ""

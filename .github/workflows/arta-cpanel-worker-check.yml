@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify permanent cPanel Worker round trip
         env:
+          ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
           CPANEL_WORKER_REPORT: /tmp/cpanel-worker-report.json
         run: |
           set +e
