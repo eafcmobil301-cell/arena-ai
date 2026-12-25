@@ -54,6 +54,7 @@ try {
             'media_search' => ['enabled' => false, 'provider' => 'agent'],
             'director' => true,
             'public_base' => ARTA_PUBLIC_BASE,
+            'web_crypto' => function_exists('openssl_private_decrypt') && function_exists('openssl_decrypt'),
         ]);
     }
 
@@ -63,6 +64,114 @@ try {
 
     if ($method === 'GET' && $path === '/api/agent-bridge/status') {
         arta_json(arta_bridge_status(arta_read_state()));
+    }
+
+    if ($method === 'GET' && $path === '/api/agent-bridge/web') {
+        $payload = arta_web_payload();
+        $expectedKey = arta_agent_key();
+        $candidateKey = (string) ($payload['key'] ?? '');
+        if ($expectedKey === '' || !hash_equals($expectedKey, $candidateKey)) {
+            arta_error('کلید Agent معتبر نیست.', 401);
+        }
+        $action = (string) ($payload['action'] ?? '');
+        $requestId = (string) ($payload['request_id'] ?? '');
+
+        if ($action === 'heartbeat') {
+            $at = arta_now();
+            arta_mutate_state(function (array &$state) use ($at): void {
+                $state['last_heartbeat'] = $at;
+            });
+            arta_json(['online' => true, 'at' => $at]);
+        }
+
+        if ($action === 'status') {
+            arta_json(arta_bridge_status(arta_read_state()));
+        }
+
+        if ($action === 'inbox') {
+            $state = arta_read_state();
+            $pending = array_values(array_filter(
+                $state['requests'],
+                fn($item) => ($item['status'] ?? '') === 'pending'
+            ));
+            usort($pending, fn($a, $b) => strcmp((string) $a['created_at'], (string) $b['created_at']));
+            arta_json(['requests' => $pending]);
+        }
+
+        if ($action === 'claim') {
+            if (!preg_match('/^[a-f0-9]{8,32}$/', $requestId)) {
+                arta_error('شناسهٔ درخواست معتبر نیست.');
+            }
+            $request = arta_mutate_state(function (array &$state) use ($requestId) {
+                $item = $state['requests'][$requestId] ?? null;
+                if (!$item) {
+                    return null;
+                }
+                if (($item['status'] ?? '') === 'pending') {
+                    $item['status'] = 'claimed';
+                    $item['claimed_at'] = arta_now();
+                    $state['requests'][$requestId] = $item;
+                }
+                return $item;
+            });
+            if (!$request) {
+                arta_error('درخواست پیدا نشد.', 404);
+            }
+            arta_json(['request' => $request]);
+        }
+
+        if ($action === 'respond') {
+            if (!preg_match('/^[a-f0-9]{8,32}$/', $requestId)) {
+                arta_error('شناسهٔ درخواست معتبر نیست.');
+            }
+            $answer = trim((string) ($payload['answer'] ?? ''));
+            $result = $payload['result'] ?? [];
+            if ($answer === '') {
+                arta_error('پاسخ نمی‌تواند خالی باشد.');
+            }
+            if (!is_array($result)) {
+                $result = [];
+            }
+            $request = arta_mutate_state(function (array &$state) use ($requestId, $answer, $result) {
+                $item = $state['requests'][$requestId] ?? null;
+                if (!$item) {
+                    return null;
+                }
+                $item['status'] = 'completed';
+                $item['answered_at'] = arta_now();
+                $item['response'] = [
+                    'answer' => function_exists('mb_substr') ? mb_substr($answer, 0, 30000) : substr($answer, 0, 30000),
+                    'result' => $result,
+                ];
+                $state['requests'][$requestId] = $item;
+                return $item;
+            });
+            if (!$request) {
+                arta_error('درخواست پیدا نشد.', 404);
+            }
+            arta_json(['request' => $request]);
+        }
+
+        if ($action === 'request') {
+            $state = arta_read_state();
+            $request = $state['requests'][$requestId] ?? null;
+            if (!$request) {
+                arta_error('درخواست پیدا نشد.', 404);
+            }
+            arta_json(['request' => $request]);
+        }
+
+        if ($action === 'job') {
+            $jobId = (string) ($payload['job_id'] ?? '');
+            $state = arta_read_state();
+            $job = $state['jobs'][$jobId] ?? null;
+            if (!$job) {
+                arta_error('اجرا پیدا نشد.', 404);
+            }
+            arta_json(['job' => arta_public_job($job)]);
+        }
+
+        arta_error('کنش وب پشتیبانی نمی‌شود.', 400);
     }
 
     if ($method === 'POST' && $path === '/api/agent-bridge/heartbeat') {

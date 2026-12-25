@@ -42,6 +42,7 @@ function arta_default_state(): array
         'requests' => [],
         'jobs' => [],
         'files' => [],
+        'web_nonces' => [],
     ];
 }
 
@@ -52,7 +53,7 @@ function arta_normalize_state(array $state): array
             $state[$key] = $value;
         }
     }
-    foreach (['requests', 'jobs', 'files'] as $key) {
+    foreach (['requests', 'jobs', 'files', 'web_nonces'] as $key) {
         if (!is_array($state[$key])) {
             $state[$key] = [];
         }
@@ -285,4 +286,85 @@ function arta_serve_file(string $path, string $downloadName): void
     }
     fclose($handle);
     exit;
+}
+
+function arta_base64url_decode(string $value): string
+{
+    $value = strtr($value, '-_', '+/');
+    $padding = strlen($value) % 4;
+    if ($padding) {
+        $value .= str_repeat('=', 4 - $padding);
+    }
+    $decoded = base64_decode($value, true);
+    return $decoded === false ? '' : $decoded;
+}
+
+function arta_web_payload(): array
+{
+    if (!function_exists('openssl_private_decrypt') || !function_exists('openssl_decrypt')) {
+        arta_error('رمزنگاری وب در هاست فعال نیست.', 500);
+    }
+    $encoded = (string) ($_GET['payload'] ?? '');
+    if ($encoded === '' || strlen($encoded) > 30000) {
+        arta_error('بستهٔ وب معتبر نیست.', 400);
+    }
+    $packet = json_decode(arta_base64url_decode($encoded), true);
+    if (!is_array($packet)) {
+        arta_error('بستهٔ وب قابل خواندن نیست.', 400);
+    }
+    foreach (['key', 'iv', 'data', 'mac'] as $field) {
+        if (!isset($packet[$field]) || !is_string($packet[$field])) {
+            arta_error('بستهٔ وب ناقص است.', 400);
+        }
+    }
+    $privatePem = @file_get_contents(arta_data_dir() . '/web-private.pem');
+    $privateKey = $privatePem ? openssl_pkey_get_private($privatePem) : false;
+    if (!$privateKey) {
+        arta_error('کلید وب سرور در دسترس نیست.', 500);
+    }
+    $encryptedKey = base64_decode($packet['key'], true);
+    $iv = base64_decode($packet['iv'], true);
+    $ciphertext = base64_decode($packet['data'], true);
+    $mac = base64_decode($packet['mac'], true);
+    if ($encryptedKey === false || $iv === false || $ciphertext === false || $mac === false) {
+        arta_error('بستهٔ وب نامعتبر است.', 400);
+    }
+    $aesKey = '';
+    if (!openssl_private_decrypt($encryptedKey, $aesKey, $privateKey, OPENSSL_PKCS1_OAEP_PADDING)) {
+        arta_error('گشودن بستهٔ وب ممکن نشد.', 403);
+    }
+    $expectedMac = hash_hmac('sha256', $iv . $ciphertext, $aesKey, true);
+    if (!hash_equals($expectedMac, $mac)) {
+        arta_error('امضای بستهٔ وب معتبر نیست.', 403);
+    }
+    $plain = openssl_decrypt($ciphertext, 'AES-256-CBC', $aesKey, OPENSSL_RAW_DATA, $iv);
+    $payload = $plain === false ? null : json_decode($plain, true);
+    if (!is_array($payload)) {
+        arta_error('محتوای بستهٔ وب معتبر نیست.', 400);
+    }
+    $timestamp = (int) ($payload['ts'] ?? 0);
+    $nonce = (string) ($payload['nonce'] ?? '');
+    if (abs(time() - $timestamp) > 300 || !preg_match('/^[a-f0-9]{16,64}$/', $nonce)) {
+        arta_error('بستهٔ وب منقضی شده است.', 403);
+    }
+    $fresh = arta_mutate_state(function (array &$state) use ($nonce, $timestamp): bool {
+        $now = time();
+        $nonces = is_array($state['web_nonces'] ?? null) ? $state['web_nonces'] : [];
+        foreach ($nonces as $key => $value) {
+            if ((int) $value < $now - 600) {
+                unset($nonces[$key]);
+            }
+        }
+        if (isset($nonces[$nonce])) {
+            $state['web_nonces'] = $nonces;
+            return false;
+        }
+        $nonces[$nonce] = $timestamp;
+        $state['web_nonces'] = $nonces;
+        return true;
+    });
+    if (!$fresh) {
+        arta_error('بستهٔ وب قبلاً استفاده شده است.', 403);
+    }
+    return $payload;
 }

@@ -267,12 +267,56 @@ jobs:
             echo "Could not save agent key"
             exit 1
           fi
+          web_private_code=$(curl -sS -o /tmp/arta_existing_web_key.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/get_file_content" \
+            --data-urlencode "dir=${DATA_DIR}" \
+            --data-urlencode "file=web-private.pem")
+          existing_web_private=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/arta_existing_web_key.json').read_text())
+              content=str((data.get('data') or {}).get('content') or '')
+              if data.get('status') == 1 and 'BEGIN' in content and 'PRIVATE KEY' in content:
+                  print(content)
+          except Exception:
+              pass
+          PY
+          )
+          if [ -n "$existing_web_private" ]; then
+            web_private="$existing_web_private"
+            echo "Reusing existing ARTA web private key"
+          else
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /tmp/arta_web_private.pem 2>/tmp/arta_web_keygen.log
+            web_private=$(cat /tmp/arta_web_private.pem)
+            web_private_save_code=$(curl -sS -o /tmp/arta_web_private_save.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --data-urlencode "dir=${DATA_DIR}" \
+              --data-urlencode "file=web-private.pem" \
+              --data-urlencode "content=${web_private}" \
+              "${api}/execute/Fileman/save_file_content")
+            echo "web private key save HTTP $web_private_save_code"
+            cat /tmp/arta_web_private_save.json
+            echo
+          fi
+          printf '%s\n' "$web_private" > /tmp/arta_web_private.pem
+          chmod 600 /tmp/arta_web_private.pem
+          if ! openssl pkey -in /tmp/arta_web_private.pem -pubout -out /tmp/arta_web_public.pem 2>/tmp/arta_web_public_error.log; then
+            echo "Could not derive web public key"
+            cat /tmp/arta_web_public_error.log
+            exit 1
+          fi
+          web_public_b64=$(base64 -w0 < /tmp/arta_web_public.pem)
           key_fingerprint=$(printf '%s' "$agent_key" | sha256sum | cut -d' ' -f1)
           encrypted_key=$(printf '%s' "$agent_key" | openssl pkeyutl -encrypt \
             -pubin -inkey arta_public/agent-transport.pub \
             -pkeyopt rsa_padding_mode:oaep | base64 -w0)
           echo "agent_key_fingerprint=$key_fingerprint" >> "$GITHUB_OUTPUT"
           echo "encrypted_agent_key=$encrypted_key" >> "$GITHUB_OUTPUT"
+          echo "web_public_key=$web_public_b64" >> "$GITHUB_OUTPUT"
 
       - name: Verify public HTTPS and bridge health
         id: verify
@@ -323,6 +367,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           KEY_FINGERPRINT: ${{ steps.upload.outputs.agent_key_fingerprint }}
           ENCRYPTED_AGENT_KEY: ${{ steps.upload.outputs.encrypted_agent_key }}
+          WEB_PUBLIC_KEY: ${{ steps.upload.outputs.web_public_key }}
         run: |
           python3 - <<'PY'
           import json
@@ -332,6 +377,7 @@ jobs:
           report=json.loads(report_path.read_text()) if report_path.exists() else {}
           report['agent_key_fingerprint']=os.environ.get('KEY_FINGERPRINT', '')
           report['encrypted_agent_key']=os.environ.get('ENCRYPTED_AGENT_KEY', '')
+          report['web_public_key']=os.environ.get('WEB_PUBLIC_KEY', '')
           log_path=Path('/tmp/arta_upload.log')
           if log_path.exists():
               report['upload_log']=log_path.read_text(errors='replace')[-30000:]
