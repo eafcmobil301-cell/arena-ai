@@ -97,6 +97,7 @@ jobs:
         id: upload
         shell: bash
         run: |
+          exec > >(tee /tmp/worker_upload.log) 2>&1
           set -euo pipefail
           api="https://${HOST}:2083"
           mkdir -p /tmp/simorgh-worker-upload
@@ -243,6 +244,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
         run: |
           python3 - <<'PY'
           import json
@@ -250,19 +252,22 @@ jobs:
           from pathlib import Path
           status_path=Path('/tmp/worker_status.json')
           status=json.loads(status_path.read_text()) if status_path.exists() else {}
+          log_path=Path('/tmp/worker_upload.log')
+          upload_log=log_path.read_text(errors='replace')[-30000:] if log_path.exists() else ''
           report={
               'worker_dir': '/home/unsite/arta-worker',
               'connector_uploaded': True,
               'cron_command': '/usr/bin/php /home/unsite/arta-worker/worker-cron.php',
               'brain_config': 'awaiting admin worker_brain settings; unconfigured Worker does not claim Jobs',
               'status': status,
+              'upload_log': upload_log,
           }
           summary='```json\n'+json.dumps(report, ensure_ascii=False, indent=2)+'\n```'
           payload={
               'name': 'simorgh-worker-deploy',
               'head_sha': os.environ['GITHUB_SHA'],
               'status': 'completed',
-              'conclusion': 'success',
+              'conclusion': 'success' if os.environ.get('JOB_STATUS') == 'success' else 'failure',
               'output': {'title': 'Simorgh Worker deployment', 'summary': summary},
           }
           Path('/tmp/worker_check.json').write_text(json.dumps(payload))
