@@ -98,6 +98,48 @@ try {
             arta_json(['requests' => $pending]);
         }
 
+        if ($action === 'command') {
+            $message = trim((string) ($payload['message'] ?? ''));
+            if ($message === '') {
+                arta_error('پیام خالی است.');
+            }
+            $message = function_exists('mb_substr') ? mb_substr($message, 0, 4000) : substr($message, 0, 4000);
+            $requestId = arta_id();
+            $jobId = arta_id();
+            $now = arta_now();
+            $created = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $now) {
+                $state['requests'][$requestId] = [
+                    'id' => $requestId,
+                    'message' => $message,
+                    'file_id' => null,
+                    'subtitle_file_id' => null,
+                    'status' => 'pending',
+                    'created_at' => $now,
+                    'claimed_at' => null,
+                    'answered_at' => null,
+                    'response' => null,
+                ];
+                $state['jobs'][$jobId] = [
+                    'id' => $jobId,
+                    'request_id' => $requestId,
+                    'kind' => 'agent-bridge',
+                    'title' => 'پاسخ Agent متصل',
+                    'status' => 'running',
+                    'progress' => 0.08,
+                    'message' => 'درخواست برای Agent ارسال شد؛ در حال خواندن و پاسخ…',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                    'logs' => [
+                        ['at' => $now, 'message' => 'پیام کاربر در پل عمومی آرتا ثبت شد'],
+                    ],
+                    'result' => null,
+                    'error' => null,
+                ];
+                return ['request_id' => $requestId, 'job_id' => $jobId];
+            });
+            arta_json($created);
+        }
+
         if ($action === 'claim') {
             if (!preg_match('/^[a-f0-9]{8,32}$/', $requestId)) {
                 arta_error('شناسهٔ درخواست معتبر نیست.');
