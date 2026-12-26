@@ -174,6 +174,7 @@ def fetch_artifact_agent_key(path: Path, repository: str) -> None:
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     )
     run_id = listed.stdout.strip()
     if listed.returncode != 0 or not run_id or run_id == "null":
@@ -187,6 +188,7 @@ def fetch_artifact_agent_key(path: Path, repository: str) -> None:
             capture_output=True,
             text=True,
             check=False,
+            timeout=90,
         )
         if downloaded.returncode != 0:
             raise RuntimeError("the protected artifact could not be downloaded")
@@ -346,6 +348,7 @@ def gh_json(args: list[str]):
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "GitHub CLI request failed")
