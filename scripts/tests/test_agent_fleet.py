@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ for path in (SCRIPTS, FLEET):
 
 import simorgh_agent_relay as relay
 import run_agent as fleet
+import bootstrap
 
 
 def test_fleet_slots_are_unique_and_reserve_manager():
@@ -120,3 +122,14 @@ def test_relay_ignores_issues_owned_by_other_fleet_agents(monkeypatch):
     assert relay.request_belongs_to_this_relay(state, "request-a") is True
     assert relay.request_belongs_to_this_relay(state, "request-b") is False
     assert relay.request_belongs_to_this_relay(state, "unknown") is True
+
+def test_bootstrap_cli_exposes_slot_and_status():
+    completed = subprocess.run(
+        [sys.executable, str(FLEET / "bootstrap.py"), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0
+    assert "--slot" in completed.stdout
+    assert "--status" in completed.stdout

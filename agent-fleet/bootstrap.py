@@ -141,3 +141,7 @@ def main() -> None:
         sys.executable,
         [sys.executable, str(runtime / "agent-fleet" / "run_agent.py"), *forward],
     )
+
+
+if __name__ == "__main__":
+    main()
