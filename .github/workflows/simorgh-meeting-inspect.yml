@@ -84,4 +84,11 @@ jobs:
           Path('/tmp/meeting-check.json').write_text(json.dumps(payload,ensure_ascii=False))
           PY2
           fi
-          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/meeting-check.json >/dev/null
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/meeting-check.json >/dev/null 2>&1 || true
+          python3 - <<'PY3'
+          import json
+          from pathlib import Path
+          payload=json.loads(Path('/tmp/meeting-check.json').read_text())
+          Path('/tmp/meeting-report.md').write_text(str((payload.get('output') or {}).get('summary') or payload))
+          PY3
+          gh issue create --repo "${GITHUB_REPOSITORY}" --title "SIMORGH-DIAG-${GITHUB_RUN_ID}" --body-file /tmp/meeting-report.md >/dev/null
