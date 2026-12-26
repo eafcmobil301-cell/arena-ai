@@ -1,0 +1,39 @@
+name: Deploy exam (Payamhaye Aseman 9) to GitHub Pages
+
+# این ورک‌فلوی اختیاری است.
+# روش ساده‌تر: Settings → Pages → Source: «Deploy from a branch» → Branch: main (یا همین برنچ) → Folder: /docs
+# اگر Pages را با Source = «GitHub Actions» فعال کردی، این ورک‌فلو را از تب Actions دستی اجرا کن.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: exam-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload static site (docs/)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
