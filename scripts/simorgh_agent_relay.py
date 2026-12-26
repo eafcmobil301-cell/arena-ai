@@ -13,6 +13,7 @@ private ``/api/files/...`` URLs in the originating conversation.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import mimetypes
 import os
@@ -28,7 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from agent_relay_crypto import decrypt_payload, encrypt_payload  # noqa: E402
+from agent_relay_crypto import decrypt_bytes, decrypt_payload, encrypt_payload  # noqa: E402
 
 HOST = os.environ.get("SIMORGH_CPANEL_HOST", os.environ.get("ARTA_CPANEL_HOST", "765433128.cloudylink.com"))
 CPANEL_USER = os.environ.get("SIMORGH_CPANEL_USER", os.environ.get("ARTA_CPANEL_USER", "unsite"))
@@ -47,6 +48,7 @@ POLL_SECONDS = max(5.0, float(os.environ.get("SIMORGH_RELAY_POLL_SECONDS", "20")
 _STATE_SLUG = re.sub(r"[^A-Za-z0-9_.-]+", "-", AGENT_ID) or "agent"
 STATE_PATH = Path(os.environ.get("SIMORGH_RELAY_STATE", f"/tmp/simorgh_agent_relay_state_{_STATE_SLUG}.json"))
 ARTIFACT_DIR = Path(os.environ.get("SIMORGH_ARTIFACT_DIR", f"/tmp/simorgh-agent-artifacts/{_STATE_SLUG}"))
+GITHUB_BLOB_SCHEME = "github-blob://"
 
 
 def log(message: str) -> None:
@@ -211,19 +213,51 @@ def retire_unusable_request_issue(request_id: str, issue_number: int, agent_key:
     return False
 
 
-def download_artifact(source_url: str, request_id: str, name: str) -> Path:
+def download_github_blob(source_url: str, target: Path, agent_key: str) -> Path:
+    """Fetch and decrypt an original artifact from the GitHub Blob fallback."""
+    if not agent_key:
+        raise RuntimeError("Encrypted GitHub Blob transport requires the Agent key")
+    blob_sha = source_url[len(GITHUB_BLOB_SCHEME):].strip().lower()
+    if len(blob_sha) != 40 or any(char not in "0123456789abcdef" for char in blob_sha):
+        raise RuntimeError("Invalid encrypted GitHub Blob reference")
+    result = subprocess.run(
+        ["gh", "api", f"repos/{REPO}/git/blobs/{blob_sha}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "Could not read encrypted GitHub Blob")
+    payload = json.loads(result.stdout or "{}")
+    encoded = str(payload.get("content") or "")
+    if not encoded or str(payload.get("encoding") or "") != "base64":
+        raise RuntimeError("Encrypted GitHub Blob has no base64 content")
+    packet = base64.b64decode(encoded)
+    target.write_bytes(decrypt_bytes(packet, agent_key))
+    return target
+
+
+def download_artifact(
+    source_url: str,
+    request_id: str,
+    name: str,
+    agent_key: str = "",
+) -> Path:
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     target_dir = ARTIFACT_DIR / request_id
     target_dir.mkdir(parents=True, exist_ok=True)
     safe_name = Path(name).name or ("artifact-" + uuid.uuid4().hex[:8])
     target = target_dir / safe_name
-    request = urllib.request.Request(source_url, headers={"User-Agent": "Simorgh-Agent-Bridge/2"})
-    with urllib.request.urlopen(request, timeout=240) as response, target.open("wb") as output:
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            output.write(chunk)
+    if source_url.startswith(GITHUB_BLOB_SCHEME):
+        download_github_blob(source_url, target, agent_key)
+    else:
+        request = urllib.request.Request(source_url, headers={"User-Agent": "Simorgh-Agent-Bridge/2"})
+        with urllib.request.urlopen(request, timeout=240) as response, target.open("wb") as output:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                output.write(chunk)
     if target.stat().st_size <= 0:
         raise RuntimeError("Downloaded artifact is empty")
     return target
@@ -301,10 +335,27 @@ def materialize_result(
             name = str(item.get("name") or Path(urllib.parse.urlparse(source_url).path).name or "artifact.bin")
             kind = str(item.get("kind") or "other")
             media = item.get("media") if isinstance(item.get("media"), dict) else {}
-            local = download_artifact(source_url, request_id, name)
+            local = download_artifact(source_url, request_id, name, agent_key=key)
+            expected_digest = str(item.get("sha256") or "").strip().lower()
+            if expected_digest:
+                actual_digest = hashlib.sha256(local.read_bytes()).hexdigest()
+                if actual_digest != expected_digest:
+                    raise RuntimeError(
+                        f"Artifact checksum mismatch for {name}: "
+                        f"expected {expected_digest}, got {actual_digest}"
+                    )
             stored = upload_artifact(local, name, kind, request_id, key, media)
+            stored_size = int(stored.get("size_bytes") or 0)
+            if stored_size and stored_size != local.stat().st_size:
+                raise RuntimeError(
+                    f"Artifact size changed in Simorgh storage for {name}: "
+                    f"{local.stat().st_size} -> {stored_size}"
+                )
             cache[source_url] = stored
-            log(f"artifact stored for {request_id}: {stored.get('name')} -> {stored.get('url')}")
+            log(
+                f"artifact stored for {request_id}: {stored.get('name')} -> "
+                f"{stored.get('url')} bytes={local.stat().st_size} sha256={expected_digest or 'not-supplied'}"
+            )
         merged = {key_name: value for key_name, value in item.items() if key_name not in {"source_url", "github_url"}}
         merged.update(stored)
         if isinstance(item.get("media"), dict) and not merged.get("media"):

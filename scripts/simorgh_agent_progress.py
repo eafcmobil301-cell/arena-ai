@@ -165,7 +165,13 @@ def main() -> None:
         from simorgh_agent_reply import publish_artifact
 
         files = [
-            publish_artifact(path, args.request_id, args.repo, args.release_tag)
+            publish_artifact(
+                path,
+                args.request_id,
+                args.repo,
+                args.release_tag,
+                agent_key=agent_key,
+            )
             for path in args.artifact
         ]
         result = {"primary": files[0], "artifacts": files} if files else {}
@@ -197,7 +203,7 @@ def main() -> None:
                 "transport": item.get("transport", "github-release"),
                 "source_url": (
                     ""
-                    if str(item.get("source_url", "")).startswith("data:")
+                    if str(item.get("source_url", "")).startswith(("data:", "github-blob://"))
                     else item.get("source_url")
                 ),
             } for item in files],

@@ -22,14 +22,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from agent_relay_crypto import encrypt_payload  # noqa: E402
+from agent_relay_crypto import encrypt_bytes, encrypt_payload  # noqa: E402
 
 # GitHub's release upload endpoint is a separate host from the API.  Some
 # connected-Agent sandboxes can use the API but not uploads.github.com.  Small
 # real artifacts can still cross the encrypted Relay as a data URL; the Relay
 # immediately imports them into Simorgh's private file store.  Larger files
-# still use the normal GitHub Release transport.
+# use an authenticated encrypted Git Blob through the GitHub API, preserving
+# every original byte even when the Release upload host is unreachable.
 DATA_URL_FALLBACK_MAX_BYTES = 28000
+# When uploads.github.com is unreachable, full-quality media can still cross
+# the GitHub API as an encrypted, unreferenced Git blob.  Simorgh's Relay
+# imports it into the private file store before completing the Job.
+ENCRYPTED_BLOB_MAX_BYTES = 48 * 1024 * 1024
+GITHUB_BLOB_SCHEME = "github-blob://"
 
 KINDS = {
     ".mp4": "video", ".mov": "video", ".mkv": "video", ".webm": "video", ".avi": "video", ".m4v": "video",
@@ -62,7 +68,46 @@ def ensure_release(repo: str, tag: str) -> None:
         ])
 
 
-def publish_artifact(path: Path, request_id: str, repo: str, tag: str) -> dict:
+def create_encrypted_github_blob(path: Path, repo: str, agent_key: str) -> str:
+    """Store encrypted original bytes in an unreferenced GitHub Git blob.
+
+    The blob SHA is returned only inside the encrypted Relay response.  The
+    public repository never receives plaintext media or an uploaded file name.
+    """
+    size = path.stat().st_size
+    if size > ENCRYPTED_BLOB_MAX_BYTES:
+        raise RuntimeError(
+            f"Artifact is {size} bytes; the full-quality encrypted Blob limit is "
+            f"{ENCRYPTED_BLOB_MAX_BYTES} bytes"
+        )
+    packet = encrypt_bytes(path.read_bytes(), agent_key)
+    body = json.dumps({
+        "content": base64.b64encode(packet).decode("ascii"),
+        "encoding": "base64",
+    })
+    result = subprocess.run(
+        ["gh", "api", f"repos/{repo}/git/blobs", "--input", "-"],
+        input=body,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "GitHub encrypted Blob upload failed")
+    payload = json.loads(result.stdout or "{}")
+    sha = str(payload.get("sha") or "")
+    if len(sha) != 40 or any(char not in "0123456789abcdef" for char in sha.lower()):
+        raise RuntimeError("GitHub did not return a valid Blob SHA")
+    return GITHUB_BLOB_SCHEME + sha
+
+
+def publish_artifact(
+    path: Path,
+    request_id: str,
+    repo: str,
+    tag: str,
+    agent_key: str = "",
+) -> dict:
     path = path.resolve()
     if not path.is_file() or path.stat().st_size <= 0:
         raise RuntimeError(f"Artifact is missing or empty: {path}")
@@ -80,14 +125,20 @@ def publish_artifact(path: Path, request_id: str, repo: str, tag: str) -> dict:
             shutil.copy2(path, upload_path)
             run(["gh", "release", "upload", tag, str(upload_path), "--repo", repo, "--clobber"])
     except RuntimeError as exc:
-        if path.stat().st_size > DATA_URL_FALLBACK_MAX_BYTES:
+        size = path.stat().st_size
+        if size <= DATA_URL_FALLBACK_MAX_BYTES:
+            encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+            source_url = f"data:{mime};base64,{encoded}"
+            transport = "encrypted-data-url"
+        elif agent_key:
+            source_url = create_encrypted_github_blob(path, repo, agent_key)
+            transport = "encrypted-github-blob"
+        else:
             raise RuntimeError(
                 "GitHub Release upload failed and the artifact is too large "
-                "for the encrypted Relay fallback: " + str(exc)
+                "for the legacy fallback; no full-quality encrypted Blob "
+                "credential is available: " + str(exc)
             ) from exc
-        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
-        source_url = f"data:{mime};base64,{encoded}"
-        transport = "encrypted-data-url"
     return {
         "id": f"agent-{digest[:16]}",
         "name": path.name,
@@ -125,7 +176,11 @@ def main() -> None:
     if not isinstance(result, dict):
         raise SystemExit("Result JSON must be an object")
 
-    published = [publish_artifact(path, args.request_id, args.repo, args.release_tag) for path in args.artifact]
+    agent_key = args.agent_key_file.read_text(encoding="utf-8").strip()
+    published = [
+        publish_artifact(path, args.request_id, args.repo, args.release_tag, agent_key=agent_key)
+        for path in args.artifact
+    ]
     if published:
         artifacts = result.get("artifacts") if isinstance(result.get("artifacts"), list) else []
         artifacts.extend(published)
@@ -135,7 +190,6 @@ def main() -> None:
         result.setdefault("summary", answer.strip())
         result.setdefault("source", "simorgh-tool-agent")
 
-    agent_key = args.agent_key_file.read_text(encoding="utf-8").strip()
     body = encrypt_payload({
         "request_id": args.request_id,
         "answer": answer,
@@ -153,7 +207,11 @@ def main() -> None:
         "artifacts": [{
             "name": item["name"],
             "transport": item.get("transport", "github-release"),
-            "source_url": "" if str(item.get("source_url", "")).startswith("data:") else item["source_url"],
+            "source_url": (
+                ""
+                if str(item.get("source_url", "")).startswith(("data:", GITHUB_BLOB_SCHEME))
+                else item["source_url"]
+            ),
         } for item in published],
     }, ensure_ascii=False))
 

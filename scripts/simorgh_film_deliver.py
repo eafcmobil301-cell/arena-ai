@@ -60,7 +60,13 @@ def main() -> None:
     generated = json.loads(args.result.read_text(encoding="utf-8"))
     if generated.get("status") == "completed" and generated.get("artifact_path"):
         artifact_path = Path(str(generated["artifact_path"]))
-        artifact = publish_artifact(artifact_path, args.request_id, args.repo, args.release_tag)
+        artifact = publish_artifact(
+            artifact_path,
+            args.request_id,
+            args.repo,
+            args.release_tag,
+            agent_key=agent_key,
+        )
         answer = (
             "ویدیوی واقعی با مدل Text-to-Video ساخته و فایل MP4 پیوست شد.\n"
             f"مدت: {generated.get('duration_sec')} ثانیه؛ "
@@ -117,7 +123,11 @@ def main() -> None:
                 "artifact": {
                     "name": safe_artifact.get("name"),
                     "transport": safe_artifact.get("transport"),
-                    "source_url": safe_artifact.get("source_url") if not str(safe_artifact.get("source_url", "")).startswith("data:") else "",
+                    "source_url": (
+                    safe_artifact.get("source_url")
+                    if not str(safe_artifact.get("source_url", "")).startswith(("data:", "github-blob://"))
+                    else ""
+                ),
                 },
             },
             ensure_ascii=False,
