@@ -1,5 +1,6 @@
 name: Simorgh Agent Connectivity Audit
 on:
+  workflow_dispatch:
   push:
     branches: ["arena/**"]
     paths:
