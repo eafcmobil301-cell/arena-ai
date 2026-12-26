@@ -105,6 +105,13 @@ jobs:
             --agent-id "${{ inputs.agent_id }}" \
             --result "/tmp/simorgh-film-${{ inputs.request_id }}.json"
 
+      - name: Publish prompt-free generation status
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/simorgh_film_status.py "/tmp/simorgh-film-${{ inputs.request_id }}.json"
+
       - name: Upload generated MP4 artifact
         if: always()
         uses: actions/upload-artifact@v4
