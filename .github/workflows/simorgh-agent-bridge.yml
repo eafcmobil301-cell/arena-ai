@@ -18,6 +18,7 @@ on:
       - "scripts/simorgh_agent_relay.py"
       - "scripts/simorgh_agent_monitor.py"
       - "scripts/simorgh_agent_reply.py"
+      - "scripts/simorgh_agent_meeting_relay.py"
   schedule:
     - cron: "*/5 * * * *"
 
@@ -58,3 +59,32 @@ jobs:
           SIMORGH_AGENT_MANAGER: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && inputs.slot != '01' && 'false' || 'true' }}
           SIMORGH_RELAY_POLL_SECONDS: "5"
         run: python3 scripts/simorgh_agent_relay.py
+
+  meeting-relay:
+    name: Transport real meeting commands to the same Agent
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && 60 || 350 }}
+    steps:
+      - name: Validate optional fleet slot
+        shell: bash
+        run: |
+          slot='${{ github.event_name == 'workflow_dispatch' && inputs.slot || '' }}'
+          if [ -n "$slot" ] && ! [[ "$slot" =~ ^(0[2-9]|[12][0-9]|3[01])$ ]]; then
+            echo "Invalid fleet Worker slot: $slot"
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run the encrypted meeting command relay
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIMORGH_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          SIMORGH_AGENT_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && format('arena-github-agent-{0}', inputs.slot) || 'arena-github-agent-01' }}
+          SIMORGH_AGENT_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && format('سیمرغ ایجنت GitHub {0}', inputs.slot) || 'سیمرغ ایجنت GitHub ابزارمند' }}
+          SIMORGH_AGENT_CAPACITY: "1"
+          SIMORGH_AGENT_MANAGER: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && inputs.slot != '01' && 'false' || 'true' }}
+          SIMORGH_MEETING_POLL_SECONDS: "5"
+        run: python3 scripts/simorgh_agent_meeting_relay.py
