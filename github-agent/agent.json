@@ -1,1 +1,16 @@
-{"base_url":"https://unlimited313.site/arta-studio","agent_id":"arena-github-agent-01","name":"ایجنت GitHub سیمرغ","capacity":1,"brain":"openai","brain_url":"https://models.github.ai/inference/chat/completions","brain_model":"openai/gpt-4o-mini"}
+{
+  "base_url": "https://unlimited313.site/arta-studio",
+  "agent_id": "arena-github-agent-01",
+  "name": "سیمرغ ایجنت GitHub ابزارمند",
+  "mode": "tool-executing-agent-bridge",
+  "relay_workflow": "simorgh-agent-bridge.yml",
+  "e2e_workflow": "simorgh-agent-tool-e2e.yml",
+  "monitor": "scripts/simorgh_agent_monitor.py",
+  "reply": "scripts/simorgh_agent_reply.py",
+  "artifact_release_tag": "simorgh-agent-artifacts",
+  "request_route": "assistant",
+  "text_worker_fallback": {
+    "connector": "arta_worker/connector.php",
+    "workflow": "simorgh-github-agent.yml"
+  }
+}

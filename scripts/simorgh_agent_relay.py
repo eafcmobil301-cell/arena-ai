@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""Simorgh Agent Bridge relay.
+
+The public application writes encrypted user commands to GitHub issues.  A
+connected tool-using Agent reads them with ``simorgh_agent_monitor.py`` and
+answers with ``simorgh_agent_reply.py``.  This relay performs the transport in
+both directions; it never invents an answer.
+
+Artifacts referenced by a response are downloaded from the Agent's GitHub
+release, uploaded to the protected Simorgh file store, and returned as normal
+private ``/api/files/...`` URLs in the originating conversation.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import mimetypes
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from agent_relay_crypto import decrypt_payload, encrypt_payload  # noqa: E402
+
+HOST = os.environ.get("ARTA_CPANEL_HOST", "765433128.cloudylink.com")
+CPANEL_USER = os.environ.get("ARTA_CPANEL_USER", "unsite")
+CPANEL_PASS = os.environ.get("ARTA_CPANEL_PASS", "")
+DATA_DIR = os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707a6")
+BASE = os.environ.get("ARTA_PUBLIC_BASE", "https://unlimited313.site/arta-studio").rstrip("/")
+REPO = os.environ.get("GITHUB_REPOSITORY", "eafcmobil301-cell/arena-ai")
+STATE_PATH = Path("/tmp/simorgh_agent_relay_state.json")
+ARTIFACT_DIR = Path("/tmp/simorgh-agent-artifacts")
+ISSUE_PREFIX = "SIMORGH-REQ-"
+
+
+def log(message: str) -> None:
+    print(f"[simorgh-bridge] {message}", flush=True)
+
+
+def cpanel_agent_key() -> str:
+    query = urllib.parse.urlencode({"dir": DATA_DIR, "file": "agent-key"})
+    request = urllib.request.Request(
+        f"https://{HOST}:2083/execute/Fileman/get_file_content?{query}",
+        headers={"Authorization": "Basic " + base64.b64encode(f"{CPANEL_USER}:{CPANEL_PASS}".encode()).decode()},
+    )
+    with urllib.request.urlopen(request, timeout=45) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    key = str((data.get("data") or {}).get("content") or "").strip()
+    if data.get("status") != 1 or len(key) < 32:
+        raise RuntimeError("Could not retrieve the Simorgh Agent key from protected hosting storage")
+    return key
+
+
+def bridge(path: str, key: str, *, method: str = "GET", payload: dict | None = None) -> dict:
+    body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(
+        BASE + path,
+        data=body,
+        method=method,
+        headers={
+            "X-ARTA-Agent-Key": key,
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def gh_api(path: str, *, method: str = "GET", fields: dict | None = None) -> dict | list:
+    command = ["gh", "api", path]
+    if method != "GET":
+        command += ["-X", method]
+    for key, value in (fields or {}).items():
+        command += ["-f", f"{key}={value}"]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "GitHub API request failed")
+    return json.loads(result.stdout or "{}")
+
+
+def load_state() -> dict:
+    try:
+        value = json.loads(STATE_PATH.read_text())
+        return value if isinstance(value, dict) else {}
+    except Exception:
+        return {"issues": {}, "answered": []}
+
+
+def save_state(state: dict) -> None:
+    STATE_PATH.write_text(json.dumps(state))
+
+
+def download_artifact(source_url: str, request_id: str, name: str) -> Path:
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    target_dir = ARTIFACT_DIR / request_id
+    target_dir.mkdir(parents=True, exist_ok=True)
+    safe_name = Path(name).name or ("artifact-" + uuid.uuid4().hex[:8])
+    target = target_dir / safe_name
+    request = urllib.request.Request(source_url, headers={"User-Agent": "Simorgh-Agent-Bridge/2"})
+    with urllib.request.urlopen(request, timeout=240) as response, target.open("wb") as output:
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            output.write(chunk)
+    if target.stat().st_size <= 0:
+        raise RuntimeError("Downloaded artifact is empty")
+    return target
+
+
+def upload_artifact(path: Path, name: str, kind: str, request_id: str, key: str, media: dict) -> dict:
+    boundary = "----SimorghAgent" + uuid.uuid4().hex
+    fields = {
+        "request_id": request_id,
+        "name": name,
+        "kind": kind,
+        "media": json.dumps(media or {}, ensure_ascii=False),
+    }
+    chunks: list[bytes] = []
+    for key_name, value in fields.items():
+        chunks.append(
+            (
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key_name}\"\r\n\r\n"
+                f"{value}\r\n"
+            ).encode("utf-8")
+        )
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    chunks.append(
+        (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
+            f"filename=\"{path.name}\"\r\nContent-Type: {mime}\r\n\r\n"
+        ).encode("utf-8")
+    )
+    chunks.append(path.read_bytes())
+    chunks.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(chunks)
+    request = urllib.request.Request(
+        BASE + "/api/agent-bridge/artifacts",
+        data=body,
+        method="POST",
+        headers={
+            "X-ARTA-Agent-Key": key,
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Content-Length": str(len(body)),
+            "Cache-Control": "no-store",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=300) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    record = payload.get("file") if isinstance(payload, dict) else None
+    if not isinstance(record, dict) or not record.get("url"):
+        raise RuntimeError("Simorgh did not return an artifact URL")
+    return record
+
+
+def materialize_result(result: dict, request_id: str, key: str) -> dict:
+    """Replace Agent-hosted artifact references with private Simorgh URLs."""
+    cache: dict[str, dict] = {}
+
+    def materialize(item):
+        if not isinstance(item, dict):
+            return item
+        source_url = str(item.get("source_url") or item.get("github_url") or "")
+        if source_url == "":
+            return item
+        if source_url in cache:
+            stored = cache[source_url]
+        else:
+            name = str(item.get("name") or Path(urllib.parse.urlparse(source_url).path).name or "artifact.bin")
+            kind = str(item.get("kind") or "other")
+            media = item.get("media") if isinstance(item.get("media"), dict) else {}
+            local = download_artifact(source_url, request_id, name)
+            stored = upload_artifact(local, name, kind, request_id, key, media)
+            cache[source_url] = stored
+            log(f"artifact stored for {request_id}: {stored.get('name')} -> {stored.get('url')}")
+        merged = {key_name: value for key_name, value in item.items() if key_name not in {"source_url", "github_url"}}
+        merged.update(stored)
+        if isinstance(item.get("media"), dict) and not merged.get("media"):
+            merged["media"] = item["media"]
+        return merged
+
+    result = dict(result)
+    if isinstance(result.get("primary"), dict):
+        result["primary"] = materialize(result["primary"])
+    artifacts = result.get("artifacts")
+    if isinstance(artifacts, list):
+        result["artifacts"] = [materialize(item) for item in artifacts]
+    sections = result.get("sections")
+    if isinstance(sections, list):
+        updated_sections = []
+        for section in sections:
+            if not isinstance(section, dict):
+                continue
+            section = dict(section)
+            if isinstance(section.get("primary"), dict):
+                section["primary"] = materialize(section["primary"])
+            if isinstance(section.get("artifacts"), list):
+                section["artifacts"] = [materialize(item) for item in section["artifacts"]]
+            updated_sections.append(section)
+        result["sections"] = updated_sections
+    return result
+
+
+def main() -> None:
+    if not CPANEL_PASS:
+        raise SystemExit("ARTA_CPANEL_PASS is not configured")
+    agent_key = cpanel_agent_key()
+    state = load_state()
+    state.setdefault("issues", {})
+    state.setdefault("answered", [])
+    log("connected to protected Simorgh storage; waiting for tool-execution requests")
+
+    while True:
+        try:
+            bridge("/api/agent-bridge/heartbeat", agent_key, method="POST", payload={})
+            inbox = bridge("/api/agent-bridge/inbox", agent_key)
+
+            # Recover issue numbers before publishing any pending request.
+            # A restarted runner must reuse an open issue, not create a
+            # duplicate command for the same Simorgh Job.
+            if not state["issues"]:
+                open_issues = gh_api(f"repos/{REPO}/issues?state=open&per_page=100")
+                for issue in open_issues if isinstance(open_issues, list) else []:
+                    title = str(issue.get("title") or "")
+                    number = int(issue.get("number") or 0)
+                    if title.startswith(ISSUE_PREFIX):
+                        state["issues"][title.removeprefix(ISSUE_PREFIX)] = number
+                save_state(state)
+
+            pending = inbox.get("requests") or []
+            for item in pending:
+                request_id = str(item.get("id") or "")
+                if not request_id or request_id in state["issues"]:
+                    continue
+                encrypted = encrypt_payload({
+                    "request_id": request_id,
+                    "message": str(item.get("message") or ""),
+                    "created_at": str(item.get("created_at") or ""),
+                    "file_id": item.get("file_id"),
+                    "subtitle_file_id": item.get("subtitle_file_id"),
+                    "conversation_id": item.get("conversation_id"),
+                    "job_id": item.get("job_id"),
+                    "model": item.get("model"),
+                    "route": "assistant",
+                }, agent_key)
+                issue = gh_api(f"repos/{REPO}/issues", method="POST", fields={
+                    "title": f"{ISSUE_PREFIX}{request_id}",
+                    "body": encrypted,
+                })
+                state["issues"][request_id] = int(issue["number"])
+                save_state(state)
+                log(f"published encrypted request {request_id} as issue #{issue['number']}")
+
+            for request_id, issue_number in list(state["issues"].items()):
+                if request_id in state["answered"]:
+                    continue
+                comments = gh_api(f"repos/{REPO}/issues/{issue_number}/comments?per_page=100")
+                answer_payload = None
+                for comment in comments if isinstance(comments, list) else []:
+                    body = str(comment.get("body") or "").strip()
+                    if not (body.startswith("SIMORGH_RELAY_V1 ") or body.startswith("ARTA_RELAY_V1 ")):
+                        continue
+                    try:
+                        candidate = decrypt_payload(body, agent_key)
+                    except Exception:
+                        continue
+                    if str(candidate.get("request_id") or "") == request_id and candidate.get("answer"):
+                        answer_payload = candidate
+                if not answer_payload:
+                    continue
+                answer = str(answer_payload.get("answer") or "").strip()
+                raw_result = answer_payload.get("result") if isinstance(answer_payload.get("result"), dict) else {}
+                result = materialize_result(raw_result, request_id, agent_key)
+                bridge(f"/api/agent-bridge/requests/{request_id}/claim", agent_key, method="POST", payload={})
+                response = bridge(
+                    f"/api/agent-bridge/requests/{request_id}/respond",
+                    agent_key,
+                    method="POST",
+                    payload={"answer": answer, "result": result},
+                )
+                request = response.get("request") or {}
+                if request.get("status") != "completed":
+                    raise RuntimeError("Simorgh did not mark the request completed")
+                state["answered"].append(request_id)
+                save_state(state)
+                gh_api(f"repos/{REPO}/issues/{issue_number}/comments", method="POST", fields={
+                    "body": "SIMORGH_RELAY_V1 delivery-confirmed",
+                })
+                gh_api(f"repos/{REPO}/issues/{issue_number}", method="PATCH", fields={"state": "closed"})
+                log(f"delivered answer for {request_id} and closed issue #{issue_number}")
+                if answer_payload.get("stop") is True:
+                    log("stop signal received; relay exiting")
+                    return
+        except urllib.error.HTTPError as exc:
+            log(f"HTTP {exc.code} while polling: {exc.read().decode('utf-8', errors='replace')[:300]}")
+        except Exception as exc:
+            log(f"{type(exc).__name__}: {exc}")
+        # Stay comfortably below GitHub API rate limits while keeping the
+        # command-to-artifact roundtrip interactive.
+        time.sleep(20)
+
+
+if __name__ == "__main__":
+    main()

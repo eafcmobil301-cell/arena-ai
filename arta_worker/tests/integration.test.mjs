@@ -316,3 +316,118 @@ echo is_file($path) ? file_get_contents($path) : '';
   assert.equal(response.status, 200, response.text);
   assert.equal(response.data.settings.worker_brain.api_key_configured, false);
 });
+test('tool-using Agent Bridge routes a real command and returns a private artifact', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'simorgh-tool-bridge-test-'));
+  const appRoot = path.join(work, 'app');
+  copyTree(PUBLIC, appRoot);
+  fs.writeFileSync(path.join(appRoot, 'write-key.php'), `<?php
+require_once '/app/bootstrap.php';
+file_put_contents(arta_data_dir() . '/agent-key', 'integration-global-key');
+echo 'KEY_WRITTEN';
+`);
+  const port = await freePort();
+  const brainPort = await freePort();
+  const server = spawn(process.execPath, [
+    path.join(HERE, 'server.mjs'),
+    '--root', appRoot,
+    '--port', String(port),
+    '--brain-port', String(brainPort),
+    '--process-id', String(500 + (process.pid % 1000)),
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let serverLog = '';
+  server.stdout.on('data', (chunk) => { serverLog += chunk; });
+  server.stderr.on('data', (chunk) => { serverLog += chunk; });
+  t.after(() => {
+    server.kill('SIGTERM');
+    fs.rmSync(work, { recursive: true, force: true });
+  });
+  const origin = `http://127.0.0.1:${port}`;
+  const base = `${origin}/arta-studio`;
+  await waitFor(`${base}/api/health`);
+  assert.equal(await (await fetch(`${origin}/write-key.php`)).text(), 'KEY_WRITTEN');
+  const agentHeaders = { 'X-ARTA-Agent-Key': 'integration-global-key' };
+
+  let response = await request(base, '/api/agent-bridge/heartbeat', {
+    method: 'POST', body: {}, headers: agentHeaders,
+  });
+  assert.equal(response.status, 200, response.text);
+
+  response = await request(base, '/api/auth/register', {
+    method: 'POST',
+    body: { name: 'کاربر پل ابزارمند', email: 'tool-bridge@example.com', password: 'StrongPass123!' },
+  });
+  assert.equal(response.status, 201, response.text);
+  const auth = response.data;
+  const session = (response.headers.get('set-cookie').match(/simorgh_session=([a-f0-9]{64})/) || [])[1];
+  const cookie = `simorgh_session=${session}`;
+  const csrf = auth.csrf;
+  response = await request(base, '/api/conversations', {
+    method: 'POST', body: { model: 'simorgh-1' }, cookie,
+    headers: { 'X-CSRF-Token': csrf },
+  });
+  assert.equal(response.status, 201, response.text);
+  const conversation = response.data.conversation;
+
+  response = await request(base, `/api/conversations/${conversation.id}/messages`, {
+    method: 'POST',
+    body: { content: 'یک تصویر واقعی بساز و در همین گفتگو بفرست', file_ids: [] },
+    cookie,
+    headers: { 'X-CSRF-Token': csrf },
+  });
+  assert.equal(response.status, 201, response.text);
+  assert.equal(response.data.route, 'assistant', response.text);
+  const requestId = response.data.request_id;
+  const jobId = response.data.job.id;
+
+  response = await request(base, '/api/agent-bridge/inbox', { headers: agentHeaders });
+  assert.equal(response.status, 200, response.text);
+  assert.ok(response.data.requests.some((item) => item.id === requestId && item.job_id === jobId));
+
+  response = await request(base, `/api/agent-bridge/requests/${requestId}/claim`, {
+    method: 'POST', body: {}, headers: agentHeaders,
+  });
+  assert.equal(response.status, 200, response.text);
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const form = new FormData();
+  form.append('request_id', requestId);
+  form.append('name', 'tool-result.png');
+  form.append('kind', 'image');
+  form.append('media', JSON.stringify({ width: 1, height: 1, is_image: true }));
+  form.append('file', new Blob([png], { type: 'image/png' }), 'tool-result.png');
+  const upload = await fetch(`${base}/api/agent-bridge/artifacts`, {
+    method: 'POST', headers: agentHeaders, body: form,
+  });
+  const uploadText = await upload.text();
+  assert.equal(upload.status, 201, uploadText);
+  const file = JSON.parse(uploadText).file;
+  assert.ok(file.url.endsWith(`/api/files/${file.id}`));
+
+  response = await request(base, `/api/agent-bridge/requests/${requestId}/respond`, {
+    method: 'POST',
+    body: {
+      answer: 'تصویر واقعی ساخته شد و در همین گفت‌وگو پیوست شد.',
+      result: { summary: 'یک تصویر PNG واقعی', primary: file, artifacts: [file] },
+    },
+    headers: agentHeaders,
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.request.status, 'completed');
+
+  response = await request(base, `/api/jobs/${jobId}`, { cookie });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.job.status, 'completed', response.text);
+  assert.equal(response.data.job.result.bridge.route, 'assistant');
+  assert.equal(response.data.job.result.primary.id, file.id);
+
+  response = await request(base, `/api/conversations/${conversation.id}`, { cookie });
+  const messages = response.data.messages;
+  assert.equal(messages.length, 2, JSON.stringify(messages));
+  assert.equal(messages[1].role, 'assistant');
+  assert.equal(messages[1].result.primary.id, file.id);
+
+  const download = await fetch(`${origin}${file.url}`, { headers: { Cookie: cookie } });
+  const bytes = Buffer.from(await download.arrayBuffer());
+  assert.equal(download.status, 200, serverLog);
+  assert.deepEqual(bytes, png);
+});

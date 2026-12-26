@@ -782,7 +782,7 @@ function simorgh_kick_worker(): void
     });
 }
 
-function simorgh_send_user_message(array $user, string $conversationId, string $content, array $fileIds = [], string $route = 'worker'): array
+function simorgh_send_user_message(array $user, string $conversationId, string $content, array $fileIds = [], string $route = 'auto'): array
 {
     $conversation = simorgh_conversation_for_user($conversationId, (string) $user['id']);
     if (!$conversation) {
@@ -795,6 +795,14 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
         arta_error('پیام خالی است.');
     }
     $content = function_exists('mb_substr') ? mb_substr($content, 0, 8000) : substr($content, 0, 8000);
+    $requestedRoute = in_array($route, ['auto', 'assistant', 'worker'], true) ? $route : 'auto';
+    if ($requestedRoute === 'auto') {
+        // Restore the historical ARTA execution path in its Simorgh form:
+        // while a tool-using Agent Bridge is online, the command goes to that
+        // agent.  Otherwise the authenticated Worker pool remains the fallback.
+        $requestedRoute = arta_online(arta_read_state(), 120) ? 'assistant' : 'worker';
+    }
+    $route = $requestedRoute;
     $usage = simorgh_consume_usage((string) $user['id'], $modelId);
     if (empty($usage['allowed'])) {
         arta_json([
@@ -846,10 +854,11 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
             'user_id' => $user['id'],
             'conversation_id' => $conversation['id'],
             'message_id' => $message['id'],
+            'job_id' => $jobId,
             'model' => $modelId,
             'assigned_agent_id' => $assignedAgentId,
             'claimed_by' => '',
-            'route' => $route === 'assistant' ? 'assistant' : 'worker',
+            'route' => $route,
             'attempts' => 0,
             'lease_expires_at' => null,
         ];
@@ -861,11 +870,11 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
             'title' => $model['name'],
             'status' => 'running',
             'progress' => 0.08,
-            'message' => 'پیام برای سیمرغ ارسال شد…',
+            'message' => $route === 'assistant' ? 'دستور برای Agent ابزارمند سیمرغ ارسال شد…' : 'پیام برای سیمرغ ارسال شد…',
             'created_at' => $now,
             'updated_at' => $now,
             'logs' => [
-                ['at' => $now, 'message' => 'پیام کاربر در سیمرغ ثبت شد'],
+                ['at' => $now, 'message' => $route === 'assistant' ? 'مسیر اجرایی: Agent Bridge؛ ساخت خروجی با ابزارهای واقعی' : 'پیام کاربر در سیمرغ ثبت شد'],
             ],
             'result' => null,
             'error' => null,
@@ -880,6 +889,7 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
         'message' => simorgh_public_message($message),
         'job' => arta_public_job($job),
         'request_id' => $requestId,
+        'route' => $route,
         'usage' => $usage,
         'model' => $model,
     ];

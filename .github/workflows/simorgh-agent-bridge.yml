@@ -1,0 +1,39 @@
+name: Simorgh Agent Bridge
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - ".github/workflows/simorgh-agent-bridge.yml"
+      - "scripts/agent_relay_crypto.py"
+      - "scripts/simorgh_agent_relay.py"
+      - "scripts/simorgh_agent_monitor.py"
+      - "scripts/simorgh_agent_reply.py"
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: simorgh-agent-bridge-relay
+  cancel-in-progress: true
+
+jobs:
+  relay:
+    name: Transport real commands between Simorgh and the tool-using Agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run the encrypted Agent Bridge relay
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+        run: python3 scripts/simorgh_agent_relay.py

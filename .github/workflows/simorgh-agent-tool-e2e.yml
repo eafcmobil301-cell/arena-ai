@@ -1,0 +1,56 @@
+name: Simorgh Agent Tool E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: Real user command for the connected tool-using Agent
+        type: string
+        default: "ابهت تخت جمشید را با حال‌وهوای آهنگ «من زادگاه کورش» به یک ویدیوی سینمایی کوتاه تبدیل کن و خروجی را همین‌جا بفرست."
+      expected_kind:
+        description: Expected delivered artifact kind
+        type: choice
+        options: [video, image, audio, archive, document]
+        default: video
+      timeout_seconds:
+        description: Maximum wait for the Agent
+        type: string
+        default: "900"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  tool-agent-roundtrip:
+    name: Real user command to tool-built artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send app command and await the real Agent artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIMORGH_TOOL_MESSAGE: ${{ inputs.message }}
+          SIMORGH_TOOL_KIND: ${{ inputs.expected_kind }}
+          SIMORGH_TOOL_TIMEOUT: ${{ inputs.timeout_seconds }}
+        run: |
+          set +e
+          python3 scripts/simorgh_agent_tool_e2e.py > /tmp/simorgh-tool-e2e.log 2>&1
+          rc=$?
+          echo "$rc" > /tmp/simorgh-tool-e2e.exit
+          cat /tmp/simorgh-tool-e2e.log
+          exit "$rc"
+      - name: Upload real roundtrip evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simorgh-agent-tool-e2e
+          path: |
+            /tmp/simorgh-tool-e2e-report.json
+            /tmp/simorgh-tool-e2e-start.json
+            /tmp/simorgh-tool-e2e.log
+            /tmp/simorgh-delivered/
+          retention-days: 14
+          if-no-files-found: warn

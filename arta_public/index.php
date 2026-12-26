@@ -105,18 +105,7 @@ try {
         if ($action === 'inbox') {
             simorgh_dispatch_requests();
             $state = arta_read_state();
-            $pending = array_values(array_filter(
-                $state['requests'],
-                function ($item) {
-                    if (($item['status'] ?? '') !== 'pending') {
-                        return false;
-                    }
-                    if (($item['route'] ?? '') === 'worker' && !empty($item['assigned_agent_id'])) {
-                        return false;
-                    }
-                    return true;
-                }
-            ));
+            $pending = arta_bridge_assistant_requests($state['requests'], 'pending');
             usort($pending, fn($a, $b) => strcmp((string) $a['created_at'], (string) $b['created_at']));
             arta_json(['requests' => $pending]);
         }
@@ -141,6 +130,7 @@ try {
                     'claimed_at' => null,
                     'answered_at' => null,
                     'response' => null,
+                    'route' => 'assistant',
                 ];
                 $state['jobs'][$jobId] = [
                     'id' => $jobId,
@@ -172,10 +162,10 @@ try {
                 if (!$item) {
                     return null;
                 }
+                if (!arta_bridge_request_is_assistant($item)) {
+                    arta_error('این درخواست به Worker متصل تخصیص یافته است.', 409);
+                }
                 if (($item['status'] ?? '') === 'pending') {
-                    if (($item['route'] ?? '') === 'worker' && !empty($item['assigned_agent_id'])) {
-                        arta_error('این درخواست به Worker متصل تخصیص یافته است.', 409);
-                    }
                     $item['status'] = 'claimed';
                     $item['claimed_at'] = arta_now();
                     $state['requests'][$requestId] = $item;
@@ -204,6 +194,9 @@ try {
                 $item = $state['requests'][$requestId] ?? null;
                 if (!$item) {
                     return null;
+                }
+                if (!arta_bridge_request_is_assistant($item)) {
+                    arta_error('این درخواست متعلق به Agent Bridge نیست.', 409);
                 }
                 $item['status'] = 'completed';
                 $item['answered_at'] = arta_now();
@@ -298,10 +291,7 @@ try {
     if ($method === 'GET' && $path === '/api/agent-bridge/inbox') {
         arta_require_agent();
         $state = arta_read_state();
-        $pending = array_values(array_filter(
-            $state['requests'],
-            fn($item) => ($item['status'] ?? '') === 'pending'
-        ));
+        $pending = arta_bridge_assistant_requests($state['requests'], 'pending');
         usort($pending, fn($a, $b) => strcmp((string) $a['created_at'], (string) $b['created_at']));
         arta_json(['requests' => $pending]);
     }
@@ -327,6 +317,9 @@ try {
             $item = $state['requests'][$requestId] ?? null;
             if (!$item) {
                 return null;
+            }
+            if (!arta_bridge_request_is_assistant($item)) {
+                arta_error('این درخواست به Worker متصل تخصیص یافته است.', 409);
             }
             if (($item['status'] ?? '') === 'pending') {
                 $item['status'] = 'claimed';
@@ -358,6 +351,9 @@ try {
             if (!$item) {
                 return null;
             }
+            if (!arta_bridge_request_is_assistant($item)) {
+                arta_error('این درخواست متعلق به Agent Bridge نیست.', 409);
+            }
             $item['status'] = 'completed';
             $item['answered_at'] = arta_now();
             $item['response'] = [
@@ -372,6 +368,78 @@ try {
         }
         simorgh_append_assistant_message($requestId, $answer, $result);
         arta_json(['request' => $request]);
+    }
+
+    if ($method === 'POST' && $path === '/api/agent-bridge/artifacts') {
+        arta_require_agent();
+        $requestId = (string) ($_POST['request_id'] ?? '');
+        if (!preg_match('/^[a-f0-9]{8,32}$/', $requestId)) {
+            arta_error('شناسهٔ درخواست برای فایل معتبر نیست.');
+        }
+        $state = arta_read_state();
+        $request = $state['requests'][$requestId] ?? null;
+        if (!$request) {
+            arta_error('درخواست فایل پیدا نشد.', 404);
+        }
+        if (!arta_bridge_request_is_assistant($request)) {
+            arta_error('این درخواست متعلق به Agent Bridge نیست.', 409);
+        }
+        if (!isset($_FILES['file']) || !is_array($_FILES['file'])) {
+            arta_error('فایل خروجی Agent ارسال نشد.');
+        }
+        $upload = $_FILES['file'];
+        if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            arta_error('آپلود فایل خروجی Agent کامل نشد.');
+        }
+        $size = (int) ($upload['size'] ?? 0);
+        if ($size <= 0 || $size > ARTA_MAX_UPLOAD_BYTES) {
+            arta_error('حجم فایل خروجی Agent مجاز نیست.', 413);
+        }
+        $requestedName = basename(trim((string) ($_POST['name'] ?? '')));
+        $original = $requestedName !== '' ? $requestedName : basename((string) ($upload['name'] ?? 'artifact.bin'));
+        $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+        $allowed = ['mp4','mov','mkv','webm','avi','m4v','mp3','wav','m4a','aac','ogg','jpg','jpeg','png','webp','gif','svg','zip','pdf','json','txt','md','srt'];
+        if (!in_array($extension, $allowed, true)) {
+            arta_error('پسوند فایل خروجی Agent پشتیبانی نمی‌شود.', 422);
+        }
+        $kind = trim((string) ($_POST['kind'] ?? ''));
+        if (!in_array($kind, ['video', 'audio', 'image', 'subtitle', 'archive', 'document', 'other'], true)) {
+            $kind = arta_file_kind($extension);
+        }
+        $media = [];
+        $mediaRaw = (string) ($_POST['media'] ?? '');
+        if ($mediaRaw !== '') {
+            $decodedMedia = json_decode($mediaRaw, true);
+            if (is_array($decodedMedia)) {
+                $media = $decodedMedia;
+            }
+        }
+        $id = arta_id();
+        $destination = arta_data_dir() . '/uploads/' . $id . '.' . $extension;
+        if (!@move_uploaded_file((string) $upload['tmp_name'], $destination)) {
+            arta_error('ذخیرهٔ فایل خروجی Agent ممکن نشد.', 500);
+        }
+        @chmod($destination, 0640);
+        $record = [
+            'id' => $id,
+            'name' => $original,
+            'kind' => $kind,
+            'source' => 'simorgh-agent-bridge',
+            'user_id' => (string) ($request['user_id'] ?? ''),
+            'visibility' => 'private',
+            'path' => $destination,
+            'created_at' => arta_now(),
+            'size_bytes' => $size,
+            'media' => $media,
+            'request_id' => $requestId,
+        ];
+        arta_mutate_state(function (array &$state) use ($record): void {
+            $state['files'][$record['id']] = $record;
+        });
+        arta_json([
+            'file' => arta_file_public($record),
+            'request_id' => $requestId,
+        ], 201);
     }
 
     if ($method === 'POST' && $path === '/api/agent/command') {
@@ -402,6 +470,7 @@ try {
                 'claimed_at' => null,
                 'answered_at' => null,
                 'response' => null,
+                'route' => 'assistant',
             ];
             $job = [
                 'id' => $jobId,
@@ -465,15 +534,20 @@ try {
                 $response = is_array($request['response'] ?? null) ? $request['response'] : [];
                 $extra = is_array($response['result'] ?? null) ? $response['result'] : [];
                 $answer = (string) ($response['answer'] ?? '');
+                $route = (string) ($request['route'] ?? 'assistant');
                 $result = array_merge($extra, [
                     'answer' => $answer,
                     'summary' => (string) ($extra['summary'] ?? ''),
                     'bridge' => [
                         'request_id' => $requestId,
-                        'agent' => 'سیمرغ',
+                        'agent' => $route === 'assistant' ? 'سیمرغ · Agent Bridge' : 'سیمرغ · Worker',
                         'status' => 'answered',
+                        'route' => $route,
                     ],
                 ]);
+                if ($route === 'assistant' && empty($result['worker_id'])) {
+                    $result['worker_id'] = 'arena-tool-agent';
+                }
                 $job['status'] = 'completed';
                 $job['progress'] = 1.0;
                 $job['message'] = 'انجام شد';

@@ -161,15 +161,36 @@ function arta_online(array $state, int $ttl = 30): bool
     return $time !== false && (time() - $time) <= $ttl;
 }
 
+function arta_bridge_request_is_assistant(array $request): bool
+{
+    // Legacy ARTA bridge requests had no route and always belonged to the
+    // connected assistant.  Worker requests are explicitly marked "worker".
+    return (string) ($request['route'] ?? 'assistant') === 'assistant';
+}
+
+function arta_bridge_assistant_requests(array $requests, string $status = ''): array
+{
+    return array_values(array_filter($requests, function ($item) use ($status): bool {
+        if (!is_array($item) || !arta_bridge_request_is_assistant($item)) {
+            return false;
+        }
+        return $status === '' || (string) ($item['status'] ?? '') === $status;
+    }));
+}
+
 function arta_bridge_status(array $state): array
 {
     $requests = array_values($state['requests']);
+    $assistantRequests = arta_bridge_assistant_requests($requests);
     return [
         'online' => arta_online($state),
         'last_heartbeat' => $state['last_heartbeat'] ?? null,
         'pending' => count(array_filter($requests, fn($item) => ($item['status'] ?? '') === 'pending')),
         'claimed' => count(array_filter($requests, fn($item) => ($item['status'] ?? '') === 'claimed')),
         'completed' => count(array_filter($requests, fn($item) => ($item['status'] ?? '') === 'completed')),
+        'assistant_pending' => count(array_filter($assistantRequests, fn($item) => ($item['status'] ?? '') === 'pending')),
+        'assistant_claimed' => count(array_filter($assistantRequests, fn($item) => ($item['status'] ?? '') === 'claimed')),
+        'mode' => 'tool-executing-agent',
     ];
 }
 

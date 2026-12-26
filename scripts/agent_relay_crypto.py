@@ -14,7 +14,8 @@ import json
 import secrets
 import subprocess
 
-VERSION = "ARTA_RELAY_V1"
+VERSION = "SIMORGH_RELAY_V1"
+LEGACY_VERSIONS = ("ARTA_RELAY_V1",)
 
 
 def b64url(value: bytes) -> str:
@@ -51,8 +52,9 @@ def encrypt_payload(payload: dict, agent_key: str) -> str:
 
 def decrypt_payload(encoded: str, agent_key: str) -> dict:
     text = encoded.strip()
-    prefix = VERSION + " "
-    if not text.startswith(prefix):
+    prefixes = [VERSION + " "] + [item + " " for item in LEGACY_VERSIONS]
+    prefix = next((candidate for candidate in prefixes if text.startswith(candidate)), "")
+    if prefix == "":
         raise ValueError("unsupported relay payload")
     packet = json.loads(from_b64url(text[len(prefix):]))
     key = relay_key(agent_key)

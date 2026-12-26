@@ -1,38 +1,51 @@
-# ایجنت GitHub سیمرغ
+# ایجنت GitHub سیمرغ — ابزارمند و اجرایی
 
-این پوشه برای گفتگویی است که دسترسی GitHub به مخزن `eafcmobil301-cell/arena-ai` را فعال کرده است. ایجنت با خواندن همین پوشه می‌تواند یک **Worker واقعی و احرازهویت‌شده** را روی GitHub Actions اجرا کند؛ پاسخ از یک LLM واقعی بیرونی می‌آید و در همان Job و Conversation سیمرغ ثبت می‌شود.
+این پوشه برای گفتگویی است که GitHub مخزن `eafcmobil301-cell/arena-ai` را در اختیار دارد. نسخهٔ قبلی این handoff فقط یک Connector با مغز متنی روشن می‌کرد. نسخهٔ تازه **ARTA Agent Bridge** را در قالب سیمرغ برمی‌گرداند: دستور واقعی کاربر به محیط ایجنت متصل می‌آید، ایجنت با ابزارهای خودش فایل می‌سازد و نتیجه به همان Job و Conversation برمی‌گردد.
 
-## اجرا در گفتگوی جدید
+## معماری
 
-1. دسترسی GitHub به همین مخزن را در گفتگو فعال کن.
-2. این دستور را بده:
+```text
+Simorgh Web / Android
+        │ route=assistant
+        ▼
+Agent Bridge روی HTTPS سیمرغ
+        │ Issue فقط حاوی ciphertext
+        ▼
+GitHub Actions Relay (transport, no brain)
+        │
+        ▼
+Agent متصل در همین محیط ── ابزارها: جست‌وجو، تصویر، ویدیو، کد، فایل
+        │
+        └── simorgh_agent_reply.py + --artifact
+                    │
+                    ▼
+         فایل خصوصی /api/files/... در همان Conversation
+```
 
-   > فایل `github-agent/AGENTS.md` را بخوان، ایجنت GitHub را اجرا کن و یک رفت‌وبرگشت واقعی را تا دریافت پاسخ در همان Conversation تأیید کن.
-
-3. ایجنت باید workflow **Simorgh GitHub Agent** را با `self_test=true` اجرا کند:
-
-   ```bash
-   gh workflow run simorgh-github-agent.yml \
-     --ref arena/3b4707a6-arena-ai \
-     -f self_test=true -f run_seconds=280
-   ```
-
-4. نتیجه باید شامل `agent_online=true`، `worker_id=arena-github-agent-01` و `same_conversation=true` باشد. صرف آنلاین‌شدن یا گرفتن Job کافی نیست.
-
-## اجراهای عادی
-
-Workflow زمان‌بندی‌شده هر پنج دقیقه یک Connector واقعی با `max_runtime=280` اجرا می‌کند. در اجرای دستی، `self_test=false` یعنی فقط Worker فعال می‌ماند و پیام آزمایشی ساخته نمی‌شود.
-
-## امنیت
-
-- توکن ایجنت در فضای محافظت‌شدهٔ cPanel خارج از `public_html` نگه داشته می‌شود و فقط هنگام اجرا به محیط موقت Workflow منتقل می‌شود؛ آن را در Git، issue، PR، log یا گفتگو قرار نده.
-- Workflow برای مغز از Pollinations استفاده می‌کند و هیچ کلید مدیریت یا Secret اضافه‌ای لازم ندارد.
-- هیچ پاسخ ساختگی تولید نمی‌شود. Connector بدون مغز واقعی Job نمی‌گیرد.
-- برای چرخش توکن، ایجنت `arena-github-agent-01` را در پنل مدیریت حذف/دوباره ثبت کن و Secret را به‌روزرسانی کن.
+Relay هیچ پاسخ یا نتیجه‌ای نمی‌سازد. Worker متنی فقط fallback وقتی Bridge آفلاین است.
 
 ## فایل‌ها
 
-- `AGENTS.md`: دستور اجرا و معیار پذیرش برای ایجنت جدید.
-- `self_test.py`: ثبت کاربر، ارسال پیام واقعی، انتظار Job و کنترل پاسخ در Conversation مبدأ.
-- `provision_agent.py`: ساخت/چرخش توکن با رمز مدیریت؛ فقط برای مالک و بدون ذخیرهٔ رمز.
-- Workflow: `../.github/workflows/simorgh-github-agent.yml`
+- `AGENTS.md`: دستور اجرایی کامل برای ایجنت تازه؛ این فایل نقطهٔ شروع است.
+- `agent.json`: شناسه‌ها و مسیرهای غیرمحرمانهٔ Bridge.
+- `../scripts/simorgh_agent_monitor.py`: دریافت رمزگشایی‌شدهٔ دستورهای واقعی.
+- `../scripts/simorgh_agent_reply.py`: ارسال پاسخ و پیوست‌کردن خروجی واقعی به GitHub Release.
+- `../scripts/simorgh_agent_relay.py`: انتقال دوطرفه و انتقال فایل به ذخیره‌ساز خصوصی سیمرغ.
+- `../.github/workflows/simorgh-agent-bridge.yml`: اجرای دائمی Relay.
+- `../.github/workflows/simorgh-agent-tool-e2e.yml`: آزمون واقعی command → artifact → conversation.
+
+## شروع در یک گفتگوی تازه
+
+1. دسترسی GitHub مخزن را فعال کن.
+2. فایل `github-agent/AGENTS.md` را از همین شاخه بخوان.
+3. Relay را فعال و Monitor را در محیط خودت persistent اجرا کن.
+4. `self_test.py` قدیمی را به‌عنوان مدرک ساخت رسانه قبول نکن؛ آن فقط پاسخ متنی Connector را می‌سنجد.
+5. برای اثبات ابزار، `Simorgh Agent Tool E2E` را اجرا کن؛ سپس دستور Issue را با ابزارهای خودت انجام بده.
+
+## امنیت
+
+- هیچ Secret در مخزن، Issue، Release، log یا گزارش قرار نمی‌گیرد.
+- Issueهای Relay فقط ciphertext احرازهویت‌شده دارند.
+- فایل‌های نهایی با `user_id` صاحب گفت‌وگو ثبت و به‌صورت private از `/api/files/...` سرو می‌شوند.
+- توکن اختصاصی و کلید Agent در فضای محافظت‌شدهٔ cPanel باقی می‌ماند.
+- روی branch فعلی کار کن و آن را force-push نکن.
