@@ -1,0 +1,44 @@
+name: Simorgh Agent Connectivity Audit
+on:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/agent-connectivity-audit-temp.yml"
+      - "scripts/agent_connectivity_audit.py"
+permissions:
+  contents: read
+  checks: write
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: audit
+        continue-on-error: true
+        run: python3 scripts/agent_connectivity_audit.py > /tmp/agent-audit.log 2>&1
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path('/tmp/agent-connectivity-audit.json')
+          report=json.loads(p.read_text()) if p.exists() else {}
+          log=Path('/tmp/agent-audit.log').read_text(errors='replace')[-10000:] if Path('/tmp/agent-audit.log').exists() else ''
+          ok=bool(report.get('ok'))
+          summary=json.dumps({'report':report,'log_tail':log},ensure_ascii=False,indent=2)
+          payload={'name':'simorgh-agent-connectivity-audit','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if ok else 'failure','output':{'title':'Real Agent connectivity audit','summary':'```json\n'+summary[:60000]+'\n```'}}
+          Path('/tmp/agent-audit-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          print(summary[:15000])
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/agent-audit-check.json >/dev/null
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simorgh-agent-connectivity-audit
+          path: /tmp/agent-connectivity-audit.json
+          if-no-files-found: warn
