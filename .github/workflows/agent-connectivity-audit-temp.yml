@@ -5,7 +5,7 @@ on:
       mode:
         description: status only or real job test
         type: choice
-        options: [status, activity, test]
+        options: [status, activity, test, revoke-inspect, revoke]
         default: status
   push:
     branches: ["arena/**"]
@@ -17,6 +17,7 @@ permissions:
   checks: write
 jobs:
   audit:
+    if: ${{ !startsWith(inputs.mode, 'revoke') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -49,4 +50,24 @@ jobs:
         with:
           name: simorgh-agent-connectivity-audit
           path: /tmp/agent-connectivity-audit.json
+          if-no-files-found: warn
+
+  revoke-agents:
+    if: ${{ startsWith(inputs.mode, 'revoke') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      REVOKE_MODE: ${{ inputs.mode == 'revoke' && 'revoke' || 'inspect' }}
+      REVOKE_AGENT_IDS: arena-github-agent-03,arena-github-agent-04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect or permanently revoke Agents 03 and 04
+        run: python3 scripts/revoke_simorgh_agents.py
+      - name: Upload secret-free report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simorgh-agent-revoke-report
+          path: /tmp/simorgh-agent-revoke-report.json
           if-no-files-found: warn
