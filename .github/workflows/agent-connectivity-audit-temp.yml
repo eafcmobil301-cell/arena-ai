@@ -64,6 +64,29 @@ jobs:
       - uses: actions/checkout@v4
       - name: Inspect or permanently revoke Agents 03 and 04
         run: python3 scripts/revoke_simorgh_agents.py
+      - name: Publish secret-free report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY2'
+          import json, os
+          from pathlib import Path
+          path=Path('/tmp/simorgh-agent-revoke-report.json')
+          report=json.loads(path.read_text()) if path.exists() else {'ok': False, 'error': 'report missing'}
+          payload={
+              'name': 'simorgh-agent-revoke-report',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if report.get('verified', True) and not report.get('error') else 'failure',
+              'output': {
+                  'title': 'Agent revocation report',
+                  'summary': '```json\n'+json.dumps(report, ensure_ascii=False, indent=2)[:50000]+'\n```',
+              },
+          }
+          Path('/tmp/revoke-check.json').write_text(json.dumps(payload))
+          PY2
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/revoke-check.json >/dev/null
       - name: Upload secret-free report
         if: always()
         uses: actions/upload-artifact@v4
