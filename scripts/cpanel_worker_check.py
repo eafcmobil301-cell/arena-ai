@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 """Verify the permanent cPanel Worker answers an authenticated app Job."""
-import hashlib
-import hmac
 import http.cookiejar
 import json
 import os
@@ -12,7 +10,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from real_worker_e2e import agent_key, clear_test_backlog
+from real_worker_e2e import clear_test_backlog
 
 BASE = os.environ.get("SIMORGH_BASE", "https://unlimited313.site/arta-studio").rstrip("/")
 EXPECTED_WORKER = os.environ.get("EXPECTED_WORKER", "simorgh-worker-cpanel-01")
@@ -22,13 +20,6 @@ report = {"base": BASE, "expected_worker": EXPECTED_WORKER, "transport": "app AP
 
 def main() -> None:
     report["checks"]["stale_test_requests_cleared"] = clear_test_backlog()
-    key = agent_key()
-    token = hmac.new(key.encode(), str(int(time.time() // 30)).encode(), hashlib.sha256).hexdigest()
-    try:
-        with urllib.request.urlopen(BASE + "/worker-tick.php?token=" + token + "&probe=candidates", timeout=75) as response:
-            report["checks"]["cpanel_brain_candidates"] = json.loads(response.read().decode())
-    except Exception as exc:
-        report["checks"]["cpanel_brain_candidates"] = {"error": f"{type(exc).__name__}: {exc}"}
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     csrf = ""
