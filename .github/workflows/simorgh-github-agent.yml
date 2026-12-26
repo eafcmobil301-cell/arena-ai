@@ -94,15 +94,29 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: |
           python3 - <<'PY'
-          import json, os
+          import json, os, re
           from pathlib import Path
           self_test=os.environ.get('SELF_TEST')=='true'
           report_path=Path('/tmp/github-agent-selftest.json')
           report=json.loads(report_path.read_text()) if report_path.exists() else {}
           agent_log=Path('/tmp/github-agent.log').read_text(errors='replace')[-7000:] if Path('/tmp/github-agent.log').exists() else ''
           stdout=Path('/tmp/github-agent-stdout.log').read_text(errors='replace')[-4000:] if Path('/tmp/github-agent-stdout.log').exists() else ''
+          self_test_log=Path('/tmp/github-agent-selftest.log').read_text(errors='replace')[-10000:] if Path('/tmp/github-agent-selftest.log').exists() else ''
+          protected=[os.environ.get(key,'') for key in ('SIMORGH_AGENT_TOKEN','ARTA_CPANEL_PASS','GITHUB_TOKEN','GH_TOKEN')]
+          def sanitize(value):
+              if isinstance(value,dict):
+                  return {key: '[REDACTED]' if key.lower() in {'password','csrf','agent_token','access_token','api_key','secret','token'} else sanitize(item) for key,item in value.items()}
+              if isinstance(value,list):
+                  return [sanitize(item) for item in value]
+              if isinstance(value,str):
+                  for secret in protected:
+                      if len(secret)>=8:
+                          value=value.replace(secret,'[REDACTED]')
+                  value=re.sub(r'(?i)([?&](?:signature|sig|token|access_token|api_key|key|password|secret)=)[^&\s\"\'<>]+',r'\1[REDACTED]',value)
+                  value=re.sub(r'(?i)(\"(?:password|csrf|agent_token|access_token|api_key|secret|token)\"\s*:\s*\")[^\"\n]*(\")',r'\1[REDACTED]\2',value)
+              return value
           ok=os.environ.get('JOB_STATUS')=='success' and (not self_test or bool(report.get('ok')))
-          summary=json.dumps({'self_test':self_test,'report':report,'agent_log_tail':agent_log,'stdout_tail':stdout},ensure_ascii=False,indent=2)
+          summary=json.dumps(sanitize({'self_test':self_test,'report':report,'agent_log_tail':agent_log,'stdout_tail':stdout,'self_test_log_tail':self_test_log}),ensure_ascii=False,indent=2)
           payload={'name':'simorgh-github-agent','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if ok else 'failure','output':{'title':'GitHub-hosted Simorgh Agent','summary':'```json\n'+summary[:60000]+'\n```'}}
           Path('/tmp/github-agent-check.json').write_text(json.dumps(payload,ensure_ascii=False))
           print(summary[:12000])
