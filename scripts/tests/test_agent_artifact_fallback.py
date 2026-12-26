@@ -163,3 +163,35 @@ def test_relay_materializes_encrypted_blob_once_and_verifies_original(tmp_path, 
     assert first["primary"]["size_bytes"] == len(payload)
     assert second["primary"]["id"] == "private-file-blob"
     assert uploads == [payload]
+
+
+
+def test_relay_reads_legacy_encrypted_payload_blob(tmp_path, monkeypatch):
+    payload = b"full-quality-video" * 500
+    digest = hashlib.sha256(payload).hexdigest()
+    key = "test-agent-key-" + "x" * 40
+    legacy_packet = crypto.encrypt_payload(
+        {
+            "format": "simorgh-legacy-blob-v1",
+            "data": base64.b64encode(payload).decode("ascii"),
+            "sha256": digest,
+        },
+        key,
+    )
+    encoded_blob = base64.b64encode(legacy_packet.encode("utf-8")).decode("ascii")
+    real_run = subprocess.run
+
+    def fake_run(command, **kwargs):
+        if command and command[0] == "openssl":
+            return real_run(command, **kwargs)
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=json.dumps({"content": encoded_blob, "encoding": "base64"}),
+            stderr="",
+        )
+
+    monkeypatch.setattr(relay.subprocess, "run", fake_run)
+    target = tmp_path / "legacy.mp4"
+    relay.download_github_blob("github-blob://" + "d" * 40, target, key)
+    assert target.read_bytes() == payload

@@ -233,7 +233,26 @@ def download_github_blob(source_url: str, target: Path, agent_key: str) -> Path:
     if not encoded or str(payload.get("encoding") or "") != "base64":
         raise RuntimeError("Encrypted GitHub Blob has no base64 content")
     packet = base64.b64decode(encoded)
-    target.write_bytes(decrypt_bytes(packet, agent_key))
+    try:
+        legacy_text = packet.decode("utf-8")
+    except UnicodeDecodeError:
+        legacy_text = ""
+    if legacy_text.startswith("SIMORGH_RELAY_V1 "):
+        # Backward-compatible path for a Worker whose read-only runtime only
+        # has encrypt_payload().  The plaintext media still never leaves the
+        # Worker; it is base64-encoded inside an authenticated Relay envelope.
+        payload = decrypt_payload(legacy_text, agent_key)
+        if str(payload.get("format") or "") != "simorgh-legacy-blob-v1":
+            raise RuntimeError("Unsupported legacy encrypted GitHub Blob payload")
+        encoded_media = str(payload.get("data") or "")
+        media = base64.b64decode(encoded_media, validate=True)
+        expected = str(payload.get("sha256") or "").strip().lower()
+        actual = hashlib.sha256(media).hexdigest()
+        if not expected or actual != expected:
+            raise RuntimeError("Legacy encrypted GitHub Blob checksum mismatch")
+        target.write_bytes(media)
+    else:
+        target.write_bytes(decrypt_bytes(packet, agent_key))
     return target
 
 
