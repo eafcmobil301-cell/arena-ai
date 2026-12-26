@@ -50,9 +50,13 @@ _, created, _ = client.call("/api/conversations", method="POST", expected=201, b
     "title": "آزمون ایجنت GitHub سیمرغ",
 })
 conversation_id = created["conversation"]["id"]
+# This workflow tests the local PHP Connector, not the external tool-using
+# Agent Bridge.  Pin the route so an online Bridge cannot capture the self-test
+# and leave this Connector waiting forever.
 _, sent, _ = client.call(f"/api/conversations/{conversation_id}/messages", method="POST", expected=201, body={
     "content": "در دو جملهٔ کوتاه فارسی بگو چرا استفاده از لامپ LED مصرف برق را کم می‌کند.",
     "file_ids": [],
+    "route": "worker",
 })
 request_id = str(sent.get("request_id") or "")
 job_id = str((sent.get("job") or {}).get("id") or "")
