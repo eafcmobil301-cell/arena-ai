@@ -11,6 +11,11 @@ on:
         description: Ephemeral RSA public key for encrypted retrieval
         required: true
         type: string
+      publish_gofile:
+        description: Also publish the retrieved media to a public GoFile link
+        required: false
+        default: false
+        type: boolean
   push:
     branches: ["arena/**"]
     paths:
@@ -226,3 +231,127 @@ jobs:
           PY
           gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/export-check.json >/dev/null
           [ -n "$blob_sha" ]
+
+      - name: Publish the retrieved media to GoFile
+        if: ${{ always() && inputs.publish_gofile == true }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          error=""
+          server=""
+          upload_http=""
+          page_http=""
+          download_page=""
+          content_id=""
+          if [ ! -s /tmp/retrieval-artifact.bin ]; then
+            error="retrieved artifact is missing"
+          else
+            servers_code=$(curl -sS -o /tmp/gofile-servers.json -w '%{http_code}'               --connect-timeout 20 --max-time 60 "https://api.gofile.io/servers" || true)
+            server=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/gofile-servers.json').read_text())
+              servers=(data.get('data') or {}).get('servers') or []
+              if servers:
+                  print(str(servers[0].get('name') or ''))
+          except Exception:
+              pass
+          PY
+          )
+            filename=$(python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          try:
+              name=json.loads(Path('/tmp/retrieval-meta.json').read_text()).get('name') or 'artifact.bin'
+          except Exception:
+              name='artifact.bin'
+          print(re.sub(r'[^A-Za-z0-9._-]+', '-', str(name)).strip('-') or 'artifact.bin')
+          PY
+          )
+            if [ -n "$server" ]; then
+              upload_http=$(curl -sS -o /tmp/gofile-upload.json -w '%{http_code}'                 --connect-timeout 20 --max-time 300                 -F "file=@/tmp/retrieval-artifact.bin;filename=${filename};type=video/mp4"                 "https://${server}.gofile.io/contents/uploadfile" || true)
+            else
+              upload_http=$(curl -sS -o /tmp/gofile-upload.json -w '%{http_code}'                 --connect-timeout 20 --max-time 300                 -F "file=@/tmp/retrieval-artifact.bin;filename=${filename};type=video/mp4"                 "https://upload.gofile.io/uploadfile" || true)
+            fi
+            eval "$(python3 - <<'PY'
+          import json, shlex
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/gofile-upload.json').read_text())
+          except Exception:
+              data={}
+          payload=data.get('data') if isinstance(data.get('data'), dict) else data
+          link=str(payload.get('downloadPage') or payload.get('downloadUrl') or payload.get('url') or payload.get('link') or '')
+          ok=data.get('status') in ('ok', 'success') and bool(link)
+          print('download_page=' + shlex.quote(link))
+          print('upload_ok=' + shlex.quote('1' if ok else '0'))
+          PY
+          )"
+            if [ "${upload_ok:-0}" != "1" ]; then
+              error="GoFile upload failed"
+            else
+              page_http=$(curl -L -sS -o /tmp/gofile-page.html -w '%{http_code}'                 --connect-timeout 20 --max-time 90 "$download_page" || true)
+              content_id=$(python3 - "$download_page" <<'PY'
+          import sys, urllib.parse
+          path=urllib.parse.urlparse(sys.argv[1]).path.rstrip('/').split('/')
+          print(path[-1] if path else '')
+          PY
+          )
+              python3 scripts/gofile_download.py "$content_id" /tmp/gofile-roundtrip.mp4                 --suffix .mp4 --report /tmp/gofile-roundtrip.json >/tmp/gofile-roundtrip.log 2>&1 || true
+            fi
+          fi
+          export ERROR="$error" UPLOAD_HTTP="$upload_http" PAGE_HTTP="$page_http" DOWNLOAD_PAGE="$download_page" CONTENT_ID="$content_id"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          original=Path('/tmp/retrieval-artifact.bin')
+          roundtrip=Path('/tmp/gofile-roundtrip.mp4')
+          expected_size=original.stat().st_size if original.is_file() else 0
+          expected_hash=hashlib.sha256(original.read_bytes()).hexdigest() if original.is_file() else ''
+          actual_size=roundtrip.stat().st_size if roundtrip.is_file() else 0
+          actual_hash=hashlib.sha256(roundtrip.read_bytes()).hexdigest() if roundtrip.is_file() else ''
+          download_report={}
+          if Path('/tmp/gofile-roundtrip.json').exists():
+              try:
+                  download_report=json.loads(Path('/tmp/gofile-roundtrip.json').read_text())
+              except Exception:
+                  pass
+          ok=(
+              not os.environ.get('ERROR')
+              and os.environ.get('PAGE_HTTP') == '200'
+              and actual_size == expected_size
+              and actual_hash == expected_hash
+              and bool(expected_hash)
+          )
+          report={
+              'ok': ok,
+              'url': os.environ.get('DOWNLOAD_PAGE', ''),
+              'content_id': os.environ.get('CONTENT_ID', ''),
+              'upload_http': os.environ.get('UPLOAD_HTTP', ''),
+              'page_http': os.environ.get('PAGE_HTTP', ''),
+              'filename': 'simorgh-agent04-gfunk-motion-teaser.mp4',
+              'original_bytes': expected_size,
+              'downloaded_bytes': actual_size,
+              'original_sha256': expected_hash,
+              'downloaded_sha256': actual_hash,
+              'download_report': download_report,
+              'error': os.environ.get('ERROR', ''),
+          }
+          payload={
+              'name': 'simorgh-gofile-publish',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if ok else 'failure',
+              'output': {
+                  'title': 'GoFile public media link',
+                  'summary': '```json\n' + json.dumps(report, ensure_ascii=False, indent=2) + '\n```',
+              },
+          }
+          Path('/tmp/gofile-check.json').write_text(json.dumps(payload, ensure_ascii=False))
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/gofile-check.json >/dev/null
+          [ "$(python3 -c "import json; print(json.load(open('/tmp/gofile-check.json'))['conclusion'])")" = success ]

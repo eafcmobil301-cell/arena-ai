@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download a public GoFile APK using the current website-token protocol."""
+"""Download a public GoFile file using the current website-token protocol."""
 from __future__ import annotations
 
 import argparse
@@ -63,6 +63,7 @@ def main() -> None:
     parser.add_argument("content_id")
     parser.add_argument("output", type=Path)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--suffix", default=".apk", help="File suffix to select; empty selects the first file")
     args = parser.parse_args()
     report = {"content_id": args.content_id, "downloaded": False, "attempts": []}
     account_status, account = request_json(
@@ -101,12 +102,16 @@ def main() -> None:
     data = content.get("data") or {}
     children = data.get("children") or {}
     rows = list(children.values()) if isinstance(children, dict) else children
-    apk = next((row for row in rows if str(row.get("name", "")).lower().endswith(".apk")), None)
-    if not apk:
-        report["error"] = "No APK in GoFile folder"
+    suffix = args.suffix.lower()
+    selected = next((
+        row for row in rows
+        if not suffix or str(row.get("name", "")).lower().endswith(suffix)
+    ), None)
+    if not selected:
+        report["error"] = f"No file ending in {args.suffix or '(any)'} in GoFile folder"
         args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2))
         raise SystemExit(3)
-    url = str(apk.get("link") or apk.get("directLink") or "")
+    url = str(selected.get("link") or selected.get("directLink") or "")
     if not url:
         report["error"] = "GoFile did not return a download URL"
         args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2))
@@ -117,7 +122,7 @@ def main() -> None:
     args.output.write_bytes(content_bytes)
     report.update({
         "downloaded": True,
-        "file_name": str(apk.get("name") or ""),
+        "file_name": str(selected.get("name") or ""),
         "bytes": len(content_bytes),
         "sha256": hashlib.sha256(content_bytes).hexdigest(),
     })
