@@ -17,6 +17,13 @@ on:
         type: string
         default: "900"
 
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - ".github/workflows/simorgh-agent-tool-e2e.yml"
+      - "scripts/simorgh_agent_tool_e2e.py"
+
 permissions:
   contents: read
   checks: write
@@ -24,6 +31,9 @@ permissions:
 jobs:
   tool-agent-roundtrip:
     name: Real user command to tool-built artifact
+    # A push only registers this on-demand workflow; the production command
+    # test is always an explicit workflow_dispatch with caller-provided input.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
