@@ -67,9 +67,21 @@ def main() -> None:
         raise SystemExit("REVOKE_AGENT_IDS is empty")
 
     store = cpanel_read("simorgh-agents.json")
-    agents = store.setdefault("agents", {})
-    commands = store.setdefault("commands", {})
-    revoked = store.setdefault("revoked_agents", {})
+    agents = store.get("agents")
+    if not isinstance(agents, dict):
+        agents = {}
+    commands = store.get("commands")
+    if isinstance(commands, list):
+        commands = {
+            str((command or {}).get("id") or index): command
+            for index, command in enumerate(commands)
+            if isinstance(command, dict)
+        }
+    if not isinstance(commands, dict):
+        commands = {}
+    revoked = store.get("revoked_agents")
+    if not isinstance(revoked, dict):
+        revoked = {}
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     report = {
