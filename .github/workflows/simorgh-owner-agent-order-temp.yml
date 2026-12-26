@@ -16,6 +16,11 @@ on:
         description: Direct owner message
         required: true
         type: string
+      conversation_id:
+        description: Optional existing user-owned conversation ID
+        required: false
+        default: ""
+        type: string
   push:
     branches: ["arena/**"]
     paths:
@@ -40,6 +45,7 @@ jobs:
       TARGET_USER_ID: ${{ inputs.user_id }}
       TARGET_AGENT_ID: ${{ inputs.agent_id }}
       ORDER_MESSAGE: ${{ inputs.message }}
+      CONVERSATION_ID: ${{ inputs.conversation_id }}
     steps:
       - uses: actions/checkout@v4
       - name: Post the direct owner request through the application
@@ -58,6 +64,7 @@ jobs:
           source = source.replace('%%USER_ID%%', os.environ['TARGET_USER_ID'])
           source = source.replace('%%AGENT_ID%%', os.environ['TARGET_AGENT_ID'])
           source = source.replace('%%MESSAGE_B64%%', base64.b64encode(os.environ['ORDER_MESSAGE'].encode()).decode())
+          source = source.replace('%%CONVERSATION_ID%%', os.environ.get('CONVERSATION_ID', ''))
           Path('/tmp/owner-order.php').write_text(source)
           PY
           api="https://${HOST}:2083"

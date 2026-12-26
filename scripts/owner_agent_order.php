@@ -7,6 +7,7 @@ if (!hash_equals('%%TOKEN%%', (string) ($_GET['token'] ?? ''))) {
 }
 $userId = '%%USER_ID%%';
 $agentId = '%%AGENT_ID%%';
+$conversationId = '%%CONVERSATION_ID%%';
 $message = '%%MESSAGE_B64%%';
 $message = base64_decode($message, true);
 if (!is_string($message) || trim($message) === '') {
@@ -20,6 +21,30 @@ if (!$user || !empty($user['blocked_at'])) {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['ok' => false, 'error' => 'target user unavailable']);
     @unlink(__FILE__);
+    exit;
+}
+if ($conversationId !== '') {
+    $conversation = simorgh_conversation_for_user($conversationId, $userId);
+    if (!$conversation) {
+        http_response_code(404);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => 'conversation not found for user']);
+        @unlink(__FILE__);
+        exit;
+    }
+    $sent = simorgh_send_user_message($user, $conversationId, trim($message), [], 'assistant', $agentId);
+    $result = [
+        'ok' => true,
+        'user_id' => $userId,
+        'agent_id' => $agentId,
+        'conversation_id' => $conversationId,
+        'request_id' => $sent['request_id'] ?? null,
+        'job_id' => ($sent['job']['id'] ?? null),
+        'secret_exposed' => false,
+    ];
+    @unlink(__FILE__);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 $store = simorgh_store_read('agents');
