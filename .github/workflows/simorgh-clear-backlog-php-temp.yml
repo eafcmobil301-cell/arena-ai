@@ -43,7 +43,7 @@ jobs:
           set -u
           token=$(openssl rand -hex 24)
           name="backlog-cleanup-$(openssl rand -hex 8).php"
-          export TOKEN TARGETS KEEP
+          export TOKEN="$token" TARGETS KEEP
           python3 - <<'PY'
           import json, os
           from pathlib import Path
