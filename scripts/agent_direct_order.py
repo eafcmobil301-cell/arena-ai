@@ -37,11 +37,27 @@ def main() -> None:
         )
         meeting = payload.get("meeting") if isinstance(payload.get("meeting"), dict) else {}
         message = payload.get("message") if isinstance(payload.get("message"), dict) else {}
+        request_id = str(message.get("request_id") or "")
+        conversation_id = str(meeting.get("agent_conversation_id") or "")
+        job = {}
+        if request_id and conversation_id:
+            _, conversation_payload, _ = client.call(f"/api/conversations/{conversation_id}")
+            messages = conversation_payload.get("messages") if isinstance(conversation_payload.get("messages"), list) else []
+            user_message = next((item for item in messages if str(item.get("request_id") or "") == request_id), {})
+            job_id = str(user_message.get("job_id") or "")
+            if job_id:
+                _, job_payload, _ = client.call(f"/api/jobs/{job_id}")
+                job = job_payload.get("job") if isinstance(job_payload.get("job"), dict) else {}
         orders.append({
             "agent_id": agent_id,
             "meeting_id": meeting.get("id"),
-            "request_id": message.get("request_id"),
+            "request_id": request_id,
             "message_id": message.get("id"),
+            "job_id": job.get("id"),
+            "job_status": job.get("status"),
+            "job_progress": job.get("progress"),
+            "job_message": job.get("message"),
+            "job_error": job.get("error"),
         })
     _, agents_payload, _ = client.call("/api/agents/available")
     agents = agents_payload.get("agents") if isinstance(agents_payload.get("agents"), list) else []
