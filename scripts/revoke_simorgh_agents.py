@@ -168,4 +168,16 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        failure = {
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "secret_exposed": False,
+        }
+        Path("/tmp/simorgh-agent-revoke-report.json").write_text(
+            json.dumps(failure, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        print(json.dumps(failure, ensure_ascii=False, indent=2))
+        raise
