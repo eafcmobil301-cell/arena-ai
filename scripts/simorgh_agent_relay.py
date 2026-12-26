@@ -150,6 +150,67 @@ def request_belongs_to_this_relay(state: dict, request_id: str) -> bool:
     return owner == AGENT_ID
 
 
+def http_error_detail(exc: urllib.error.HTTPError) -> str:
+    """Read a short API error body for logs without exposing credentials."""
+    try:
+        body = exc.read().decode("utf-8", errors="replace").strip()
+    except Exception:
+        body = ""
+    return body[:400]
+
+
+def close_issue(issue_number: int, reason: str) -> None:
+    """Close a transport Issue after its request was completed elsewhere."""
+    try:
+        gh_api(f"repos/{REPO}/issues/{issue_number}/comments", method="POST", fields={
+            "body": f"SIMORGH_RELAY_V1 {reason}",
+        })
+    except Exception:
+        pass
+    gh_api(f"repos/{REPO}/issues/{issue_number}", method="PATCH", fields={"state": "closed"})
+
+
+def find_open_request_issue(request_id: str, agent_key: str) -> tuple[int, str] | None:
+    """Find an already-open transport Issue before creating a duplicate.
+
+    Several Relays poll the same Bridge.  If a request moves while it is still
+    pending, the new owner must reuse or retire the old transport Issue instead
+    of publishing a second copy of the same command.
+    """
+    expected_title = f"{ISSUE_PREFIX}{request_id}"
+    try:
+        issues = gh_api(f"repos/{REPO}/issues?state=open&per_page=100")
+    except Exception as exc:
+        log(f"open Issue lookup for {request_id} failed: {type(exc).__name__}: {exc}")
+        return None
+    for issue in issues if isinstance(issues, list) else []:
+        if str(issue.get("title") or "") != expected_title:
+            continue
+        try:
+            payload = decrypt_payload(str(issue.get("body") or ""), agent_key)
+        except Exception:
+            continue
+        return int(issue.get("number") or 0), str(payload.get("assigned_agent_id") or "")
+    return None
+
+
+def retire_unusable_request_issue(request_id: str, issue_number: int, agent_key: str) -> bool:
+    """Close an Issue whose request is completed or owned by another Agent."""
+    try:
+        current = bridge(f"/api/agent-bridge/requests/{request_id}", agent_key)
+        request = current.get("request") if isinstance(current.get("request"), dict) else {}
+    except Exception as exc:
+        log(f"request status lookup for {request_id} failed: {type(exc).__name__}: {exc}")
+        return False
+    status = str(request.get("status") or "")
+    assigned = str(request.get("assigned_agent_id") or "")
+    if status == "completed" or (assigned and assigned != AGENT_ID) or status not in {"pending", "claimed"}:
+        close_issue(issue_number, f"request no longer deliverable (status={status or 'unknown'}, assigned={assigned or 'none'})")
+        log(f"closed stale issue #{issue_number} for {request_id} status={status or 'unknown'} assigned={assigned or 'none'}")
+        return True
+    return False
+
+
 def download_artifact(source_url: str, request_id: str, name: str) -> Path:
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     target_dir = ARTIFACT_DIR / request_id
@@ -349,6 +410,18 @@ def main() -> None:
                 assigned = str(item.get("assigned_agent_id") or "")
                 if assigned and assigned != AGENT_ID:
                     continue
+                existing = find_open_request_issue(request_id, agent_key)
+                if existing is not None:
+                    existing_number, existing_owner = existing
+                    if existing_number and existing_owner in {"", AGENT_ID}:
+                        state["issues"][request_id] = existing_number
+                        state["issue_agents"][request_id] = AGENT_ID
+                        save_state(state)
+                        log(f"reusing existing issue #{existing_number} for {request_id}")
+                        continue
+                    if existing_number:
+                        close_issue(existing_number, f"superseded by reassignment to {AGENT_ID}")
+                        log(f"closed superseded issue #{existing_number} for {request_id} (was {existing_owner or 'unassigned'})")
                 history = item.get("history") if isinstance(item.get("history"), list) else []
                 messages = item.get("messages") if isinstance(item.get("messages"), list) else []
                 encrypted = encrypt_payload({
@@ -526,7 +599,12 @@ def main() -> None:
                         log("stop signal received; relay exiting")
                         return
                 except urllib.error.HTTPError as exc:
-                    log(f"request {request_id} relay HTTP {exc.code}: {exc}")
+                    detail = http_error_detail(exc)
+                    log(f"request {request_id} relay HTTP {exc.code}: {detail or exc}")
+                    if exc.code == 409 and retire_unusable_request_issue(request_id, issue_number, agent_key):
+                        if request_id not in state["answered"]:
+                            state["answered"].append(request_id)
+                        save_state(state)
                     continue
                 except Exception as exc:
                     log(f"request {request_id} relay failed: {type(exc).__name__}: {exc}")
