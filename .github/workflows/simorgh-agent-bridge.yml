@@ -36,4 +36,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIMORGH_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          SIMORGH_AGENT_ID: arena-github-agent-01
+          SIMORGH_AGENT_NAME: سیمرغ ایجنت GitHub ابزارمند
+          SIMORGH_AGENT_CAPACITY: "1"
+          SIMORGH_AGENT_MANAGER: "true"
         run: python3 scripts/simorgh_agent_relay.py

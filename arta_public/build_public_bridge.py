@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +28,15 @@ def main() -> None:
         apk = STATIC / "downloads" / apk_name
         if apk.is_file():
             shutil.copy2(apk, DIST / "static" / "downloads" / apk.name)
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "github-agent" / "build_agent_package.py"),
+            "--output-dir",
+            str(DIST / "static" / "downloads"),
+        ],
+        check=True,
+    )
     print(f"PUBLIC_BRIDGE_READY {DIST}")
 
 

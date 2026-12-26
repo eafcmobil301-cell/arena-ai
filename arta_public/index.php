@@ -6,7 +6,7 @@ require_once __DIR__ . '/bootstrap.php';
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 if ($method === 'OPTIONS') {
     header('Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS');
-    header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, X-ARTA-Agent-Key, Range');
+    header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, X-ARTA-Agent-Key, X-Simorgh-Agent-Key, X-Simorgh-Agent-Id, X-Simorgh-Agent-Token, Range');
     header('Access-Control-Max-Age: 600');
     http_response_code(204);
     exit;
@@ -243,11 +243,8 @@ try {
             $state['last_heartbeat'] = $at;
         });
         $body = arta_body();
-        $agent = null;
-        if (!empty($body['agent_id'])) {
-            $agent = simorgh_agent_register($body);
-        }
-        arta_json(['online' => true, 'at' => $at, 'agent' => $agent]);
+        $agent = arta_bridge_touch_agent($body);
+        arta_json(['online' => true, 'at' => $at, 'agent' => $agent, 'agent_id' => $agent['id']]);
     }
 
     if ($method === 'POST' && $path === '/api/agent-bridge/agents/register') {
@@ -256,6 +253,7 @@ try {
         if (empty($body['agent_id'])) {
             arta_error('شناسهٔ ایجنت لازم است.');
         }
+        $body['bridge_enabled'] = true;
         $agent = simorgh_agent_register($body);
         arta_json(['agent' => $agent], 201);
     }
@@ -290,10 +288,21 @@ try {
 
     if ($method === 'GET' && $path === '/api/agent-bridge/inbox') {
         arta_require_agent();
+        $agentId = arta_bridge_agent_id();
+        $dispatch = simorgh_bridge_dispatch_requests();
         $state = arta_read_state();
-        $pending = arta_bridge_assistant_requests($state['requests'], 'pending');
+        $pending = array_values(array_filter(
+            arta_bridge_assistant_requests($state['requests'], 'pending'),
+            fn($request) => (string) ($request['assigned_agent_id'] ?? '') === $agentId
+        ));
         usort($pending, fn($a, $b) => strcmp((string) $a['created_at'], (string) $b['created_at']));
-        arta_json(['requests' => $pending]);
+        $pending = array_map(function ($request) {
+            $conversationId = (string) ($request['conversation_id'] ?? '');
+            $request['messages'] = $conversationId !== '' ? simorgh_conversation_messages($conversationId) : [];
+            $request['history'] = is_array($request['context'] ?? null) ? $request['context'] : [];
+            return $request;
+        }, $pending);
+        arta_json(['requests' => $pending, 'agent_id' => $agentId, 'dispatch' => $dispatch]);
     }
 
     if (preg_match('#^/api/agent-bridge/requests/([a-f0-9]{8,32})$#', $path, $matches)) {
@@ -305,6 +314,9 @@ try {
             arta_error('درخواست پیدا نشد.', 404);
         }
         if ($method === 'GET') {
+            $conversationId = (string) ($request['conversation_id'] ?? '');
+            $request['messages'] = $conversationId !== '' ? simorgh_conversation_messages($conversationId) : [];
+            $request['history'] = is_array($request['context'] ?? null) ? $request['context'] : [];
             arta_json(['request' => $request]);
         }
         arta_error('روش درخواست پشتیبانی نمی‌شود.', 405);
@@ -313,7 +325,10 @@ try {
     if ($method === 'POST' && preg_match('#^/api/agent-bridge/requests/([a-f0-9]{8,32})/claim$#', $path, $matches)) {
         arta_require_agent();
         $requestId = $matches[1];
-        $request = arta_mutate_state(function (array &$state) use ($requestId) {
+        $body = arta_body();
+        $agentId = arta_bridge_agent_id($body);
+        simorgh_bridge_dispatch_requests();
+        $request = arta_mutate_state(function (array &$state) use ($requestId, $agentId) {
             $item = $state['requests'][$requestId] ?? null;
             if (!$item) {
                 return null;
@@ -321,16 +336,31 @@ try {
             if (!arta_bridge_request_is_assistant($item)) {
                 arta_error('این درخواست به Worker متصل تخصیص یافته است.', 409);
             }
-            if (($item['status'] ?? '') === 'pending') {
-                $item['status'] = 'claimed';
-                $item['claimed_at'] = arta_now();
-                $state['requests'][$requestId] = $item;
+            $assigned = (string) ($item['assigned_agent_id'] ?? '');
+            if ($assigned !== '' && $assigned !== $agentId) {
+                arta_error('Agent manager این درخواست را به ایجنت دیگری اختصاص داده است.', 409);
             }
+            if (($item['status'] ?? '') === 'claimed' && (string) ($item['claimed_by'] ?? '') !== $agentId) {
+                arta_error('این درخواست توسط ایجنت دیگری گرفته شده است.', 409);
+            }
+            if (!in_array(($item['status'] ?? ''), ['pending', 'claimed'], true)) {
+                arta_error('این درخواست دیگر در صف اجرا نیست.', 409);
+            }
+            $item['status'] = 'claimed';
+            $item['assigned_agent_id'] = $agentId;
+            $item['claimed_by'] = $agentId;
+            $item['claimed_at'] = arta_now();
+            $item['lease_expires_at'] = gmdate('Y-m-d\TH:i:s\Z', time() + SIMORGH_REQUEST_LEASE_SECONDS);
+            $state['requests'][$requestId] = $item;
             return $item;
         });
         if (!$request) {
             arta_error('درخواست پیدا نشد.', 404);
         }
+        $conversationId = (string) ($request['conversation_id'] ?? '');
+        $request['messages'] = $conversationId !== '' ? simorgh_conversation_messages($conversationId) : [];
+        $request['history'] = is_array($request['context'] ?? null) ? $request['context'] : [];
+        simorgh_admin_audit('agent_bridge_request_claim', ['agent_id' => $agentId, 'request_id' => $requestId]);
         arta_json(['request' => $request]);
     }
 
@@ -338,6 +368,7 @@ try {
         arta_require_agent();
         $requestId = $matches[1];
         $body = arta_body();
+        $agentId = arta_bridge_agent_id($body);
         $answer = trim((string) ($body['answer'] ?? ''));
         $result = $body['result'] ?? [];
         if ($answer === '') {
@@ -346,7 +377,7 @@ try {
         if (!is_array($result)) {
             $result = [];
         }
-        $request = arta_mutate_state(function (array &$state) use ($requestId, $answer, $result) {
+        $request = arta_mutate_state(function (array &$state) use ($requestId, $agentId, $answer, $result) {
             $item = $state['requests'][$requestId] ?? null;
             if (!$item) {
                 return null;
@@ -354,7 +385,16 @@ try {
             if (!arta_bridge_request_is_assistant($item)) {
                 arta_error('این درخواست متعلق به Agent Bridge نیست.', 409);
             }
+            $assigned = (string) ($item['assigned_agent_id'] ?? '');
+            if ($assigned !== '' && $assigned !== $agentId) {
+                arta_error('این درخواست توسط Agent manager به ایجنت دیگری داده شده است.', 409);
+            }
+            if (($item['status'] ?? '') === 'claimed' && (string) ($item['claimed_by'] ?? '') !== $agentId) {
+                arta_error('این درخواست در اختیار ایجنت دیگری است.', 409);
+            }
             $item['status'] = 'completed';
+            $item['assigned_agent_id'] = $agentId;
+            $item['claimed_by'] = $agentId;
             $item['answered_at'] = arta_now();
             $item['response'] = [
                 'answer' => function_exists('mb_substr') ? mb_substr($answer, 0, 30000) : substr($answer, 0, 30000),
@@ -366,8 +406,38 @@ try {
         if (!$request) {
             arta_error('درخواست پیدا نشد.', 404);
         }
+        if (empty($result['stages']) && !empty($request['stages']) && is_array($request['stages'])) {
+            $result['stages'] = $request['stages'];
+        }
+        if (empty($result['preview']) && !empty($request['preview_result']) && is_array($request['preview_result'])) {
+            $result['preview'] = $request['preview_result'];
+        }
+        $storedResponse = is_array($request['response'] ?? null) ? $request['response'] : [];
+        $storedResponse['result'] = $result;
+        arta_mutate_state(function (array &$state) use ($requestId, $storedResponse): void {
+            if (!empty($state['requests'][$requestId])) {
+                $state['requests'][$requestId]['response'] = $storedResponse;
+            }
+        });
         simorgh_append_assistant_message($requestId, $answer, $result);
         arta_json(['request' => $request]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/agent-bridge/requests/([a-f0-9]{8,32})/progress$#', $path, $matches)) {
+        arta_require_agent();
+        $body = arta_body();
+        $agentId = arta_bridge_agent_id($body);
+        $state = arta_read_state();
+        $request = $state['requests'][$matches[1]] ?? null;
+        if (!$request || !arta_bridge_request_is_assistant($request)) {
+            arta_error('درخواست Agent Bridge پیدا نشد.', 404);
+        }
+        $assigned = (string) ($request['assigned_agent_id'] ?? '');
+        if ($assigned !== '' && $assigned !== $agentId) {
+            arta_error('این درخواست به ایجنت دیگری اختصاص دارد.', 403);
+        }
+        $updated = simorgh_record_request_progress($matches[1], $body, $agentId, 'assistant');
+        arta_json(['request' => $updated]);
     }
 
     if ($method === 'POST' && $path === '/api/agent-bridge/artifacts') {
@@ -535,38 +605,67 @@ try {
                 $extra = is_array($response['result'] ?? null) ? $response['result'] : [];
                 $answer = (string) ($response['answer'] ?? '');
                 $route = (string) ($request['route'] ?? 'assistant');
+                $agentId = (string) ($request['claimed_by'] ?? $request['assigned_agent_id'] ?? '');
+                $stages = is_array($request['stages'] ?? null) ? $request['stages'] : [];
+                if (empty($extra['stages']) && $stages) {
+                    $extra['stages'] = $stages;
+                }
+                if (empty($extra['preview']) && !empty($request['preview_result']) && is_array($request['preview_result'])) {
+                    $extra['preview'] = $request['preview_result'];
+                }
                 $result = array_merge($extra, [
                     'answer' => $answer,
                     'summary' => (string) ($extra['summary'] ?? ''),
                     'bridge' => [
                         'request_id' => $requestId,
                         'agent' => $route === 'assistant' ? 'سیمرغ · Agent Bridge' : 'سیمرغ · Worker',
+                        'agent_id' => $agentId,
                         'status' => 'answered',
                         'route' => $route,
                     ],
                 ]);
                 if ($route === 'assistant' && empty($result['worker_id'])) {
-                    $result['worker_id'] = 'simorgh-tool-agent';
+                    $result['worker_id'] = $agentId !== '' ? $agentId : 'simorgh-tool-agent';
                 }
                 $job['status'] = 'completed';
                 $job['progress'] = 1.0;
                 $job['message'] = 'انجام شد';
+                $job['stage'] = 'completed';
+                $job['stages'] = $stages;
+                if (!empty($request['preview_result'])) {
+                    $job['preview'] = $request['preview_result'];
+                }
                 $job['result'] = $result;
                 $job['updated_at'] = arta_now();
                 $logs = $job['logs'] ?? [];
-                $logs[] = ['at' => arta_now(), 'message' => 'پاسخ Agent دریافت شد و به همان گفت‌وگو برگشت'];
+                $last = $logs ? $logs[count($logs) - 1] : null;
+                if (!$last || ($last['message'] ?? '') !== 'پاسخ در همان گفت‌وگو ثبت شد') {
+                    $logs[] = ['at' => arta_now(), 'message' => 'پاسخ در همان گفت‌وگو ثبت شد', 'stage' => 'completed'];
+                }
                 $job['logs'] = array_slice($logs, -80);
                 $state['jobs'][$jobId] = $job;
-            } elseif ($request && ($request['status'] ?? '') === 'claimed') {
+            } elseif ($request) {
                 $job['status'] = 'running';
-                $job['progress'] = 0.35;
-                $job['message'] = 'Agent درخواست را خوانده و در حال آماده‌کردن پاسخ است…';
+                $job['stages'] = is_array($request['stages'] ?? null) ? $request['stages'] : ($job['stages'] ?? []);
+                if (!empty($request['preview_result']) && is_array($request['preview_result'])) {
+                    $job['preview'] = $request['preview_result'];
+                }
+                if (($request['status'] ?? '') === 'claimed') {
+                    $job['progress'] = max(0.18, (float) ($request['progress'] ?? 0.18));
+                    $agentName = (string) ($request['claimed_by'] ?? $request['assigned_agent_id'] ?? 'Agent');
+                    $job['message'] = (string) ($request['progress_message'] ?? ('درخواست در اختیار ' . $agentName . ' است؛ در حال انجام…'));
+                } else {
+                    $job['progress'] = max(0.08, (float) ($request['progress'] ?? 0.08));
+                    $job['message'] = (string) ($request['progress_message'] ?? 'در حال انتخاب خلوت‌ترین Agent برای انجام دستور…');
+                }
+                $job['stage'] = (string) ($request['progress_stage'] ?? ((($request['status'] ?? '') === 'claimed') ? 'reading' : 'assigned'));
+                $job['assigned_agent_id'] = (string) ($request['assigned_agent_id'] ?? '');
                 $job['updated_at'] = arta_now();
                 $state['jobs'][$jobId] = $job;
             } elseif (($job['status'] ?? '') !== 'completed') {
                 $job['status'] = 'running';
-                $job['progress'] = 0.08;
-                $job['message'] = 'درخواست برای Agent ارسال شد؛ در حال خواندن و پاسخ…';
+                $job['progress'] = max(0.08, (float) ($job['progress'] ?? 0.08));
+                $job['message'] = 'درخواست ثبت شد؛ در حال بررسی گفت‌وگو…';
                 $state['jobs'][$jobId] = $job;
             }
             return $job;
@@ -591,7 +690,8 @@ try {
     if ($method === 'POST' && $path === '/api/upload') {
         $adminContext = simorgh_admin_context();
         $uploadAsAdmin = $adminContext !== null
-            && hash_equals((string) ($adminContext['session']['csrf'] ?? ''), (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+            && (!empty($adminContext['via_agent_headers'])
+                || hash_equals((string) ($adminContext['session']['csrf'] ?? ''), (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')));
         if ($uploadAsAdmin) {
             simorgh_require_admin();
             $ownerId = 'admin';

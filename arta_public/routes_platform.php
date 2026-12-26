@@ -783,7 +783,28 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
         simorgh_agent_assign_conversation((string) ($request['conversation_id'] ?? ''), $agentId);
         $messages = !empty($request['conversation_id']) ? simorgh_conversation_messages((string) $request['conversation_id']) : [];
         simorgh_admin_audit('agent_request_claim', ['agent_id' => $agentId, 'request_id' => $requestId]);
-        arta_json(['request' => $request, 'messages' => $messages]);
+        arta_json([
+            'request' => $request,
+            'messages' => $messages,
+            'history' => is_array($request['context'] ?? null) ? $request['context'] : [],
+        ]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/agent/requests/([a-f0-9]{8,32})/progress$#', $path, $matches)) {
+        $body = arta_body();
+        $agent = simorgh_require_agent_api($body);
+        $agentId = (string) $agent['id'];
+        $state = arta_read_state();
+        $request = $state['requests'][$matches[1]] ?? null;
+        if (!$request) {
+            arta_error('درخواست پیدا نشد.', 404);
+        }
+        $owner = (string) ($request['claimed_by'] ?? $request['assigned_agent_id'] ?? '');
+        if ($owner !== $agentId) {
+            arta_error('این درخواست در اختیار ایجنت دیگری است.', 403);
+        }
+        $updated = simorgh_record_request_progress($matches[1], $body, $agentId, 'worker');
+        arta_json(['request' => $updated]);
     }
 
     if ($method === 'GET' && preg_match('#^/api/agent/requests/([a-f0-9]{8,32})$#', $path, $matches)) {
@@ -798,7 +819,11 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
             arta_error('این درخواست متعلق به ایجنت دیگری است.', 403);
         }
         $messages = !empty($request['conversation_id']) ? simorgh_conversation_messages((string) $request['conversation_id']) : [];
-        arta_json(['request' => $request, 'messages' => $messages]);
+        arta_json([
+            'request' => $request,
+            'messages' => $messages,
+            'history' => is_array($request['context'] ?? null) ? $request['context'] : [],
+        ]);
     }
 
     if ($method === 'POST' && preg_match('#^/api/agent/requests/([a-f0-9]{8,32})/respond$#', $path, $matches)) {
@@ -838,6 +863,19 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
         if (!$completion) {
             arta_error('درخواست پیدا نشد.', 404);
         }
+        if (empty($result['stages']) && !empty($completion['stages']) && is_array($completion['stages'])) {
+            $result['stages'] = $completion['stages'];
+        }
+        if (empty($result['preview']) && !empty($completion['preview_result']) && is_array($completion['preview_result'])) {
+            $result['preview'] = $completion['preview_result'];
+        }
+        $storedResponse = is_array($completion['response'] ?? null) ? $completion['response'] : [];
+        $storedResponse['result'] = $result;
+        arta_mutate_state(function (array &$state) use ($requestId, $storedResponse): void {
+            if (!empty($state['requests'][$requestId])) {
+                $state['requests'][$requestId]['response'] = $storedResponse;
+            }
+        });
         simorgh_append_assistant_message($requestId, $answer, $result);
         $claimedAt = strtotime((string) ($completion['claimed_at'] ?? '')) ?: 0;
         $duration = $claimedAt > 0 ? max(0, time() - $claimedAt) : null;
@@ -937,6 +975,22 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
         arta_json(['authenticated' => true, 'username' => $username, 'csrf' => $login['csrf']]);
     }
 
+    if ($method === 'POST' && $path === '/api/admin/agent-login') {
+        $body = arta_body();
+        $agentId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($body['agent_id'] ?? ''));
+        $token = trim((string) ($body['agent_token'] ?? $body['token'] ?? ''));
+        simorgh_check_login_rate('admin-agent|' . $agentId);
+        $login = simorgh_agent_login_admin($agentId, $token);
+        simorgh_clear_login_rate('admin-agent|' . $agentId);
+        arta_json([
+            'authenticated' => true,
+            'username' => $login['username'],
+            'agent_id' => $login['agent_id'],
+            'role' => 'agent_manager',
+            'csrf' => $login['csrf'],
+        ]);
+    }
+
     if ($method === 'POST' && $path === '/api/admin/logout') {
         simorgh_require_admin_csrf();
         simorgh_admin_logout();
@@ -948,7 +1002,14 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
         if (!$context) {
             arta_json(['authenticated' => false]);
         }
-        arta_json(['authenticated' => true, 'username' => $context['session']['username'], 'csrf' => $context['session']['csrf']]);
+        arta_json([
+            'authenticated' => true,
+            'username' => $context['session']['username'],
+            'csrf' => $context['session']['csrf'],
+            'role' => ($context['auth_type'] ?? '') === 'agent' ? 'agent_manager' : 'admin',
+            'agent_id' => $context['session']['agent_id'] ?? null,
+            'auth_type' => $context['auth_type'] ?? 'password',
+        ]);
     }
 
     if (!str_starts_with($path, '/api/admin/')) {
@@ -1163,9 +1224,11 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
             'name' => $body['name'] ?? '',
             'capacity' => $body['capacity'] ?? 2,
             'version' => $body['version'] ?? 'manual',
+            'is_manager' => !empty($body['is_manager']) || !empty($body['manager']),
+            'bridge_enabled' => !empty($body['bridge_enabled']),
         ]);
         $token = simorgh_agent_issue_token((string) $agent['id']);
-        simorgh_admin_audit('agent_create', ['agent_id' => $agent['id']]);
+        simorgh_admin_audit('agent_create', ['agent_id' => $agent['id'], 'manager' => simorgh_agent_is_manager($agent)]);
         arta_json(['agent' => $agent, 'agent_token' => $token, 'message' => 'توکن ایجنت فقط یک بار نمایش داده می‌شود.'], 201);
     }
 
@@ -1185,6 +1248,35 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
         }
         simorgh_admin_audit('agent_remove', ['agent_id' => $agentId]);
         arta_json(['ok' => true]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/admin/agents/([a-zA-Z0-9_-]{1,80})/access$#', $path, $matches)) {
+        simorgh_require_admin_csrf();
+        $body = arta_body();
+        $manager = !empty($body['manager']);
+        $agent = simorgh_agent_set_manager($matches[1], $manager);
+        if (!$agent) {
+            arta_error('ایجنت پیدا نشد.', 404);
+        }
+        if (array_key_exists('bridge_enabled', $body)) {
+            $agentId = $matches[1];
+            $bridgeEnabled = !empty($body['bridge_enabled']);
+            simorgh_store_mutate('agents', function (array &$store) use ($agentId, $bridgeEnabled) {
+                if (!empty($store['agents'][$agentId])) {
+                    $store['agents'][$agentId]['bridge_enabled'] = $bridgeEnabled;
+                }
+            });
+            $agent['bridge_enabled'] = $bridgeEnabled;
+        }
+        simorgh_admin_audit('agent_admin_access', ['agent_id' => $matches[1], 'manager' => $manager]);
+        arta_json(['agent' => $agent]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/admin/agents/([a-zA-Z0-9_-]{1,80})/token$#', $path, $matches)) {
+        simorgh_require_admin_csrf();
+        $token = simorgh_agent_issue_token($matches[1]);
+        simorgh_admin_audit('agent_token_rotate', ['agent_id' => $matches[1]]);
+        arta_json(['agent_id' => $matches[1], 'agent_token' => $token, 'message' => 'توکن تازه فقط یک بار نمایش داده می‌شود.']);
     }
 
     if ($method === 'POST' && preg_match('#^/api/admin/agents/([a-zA-Z0-9_-]{1,80})/commands$#', $path, $matches)) {

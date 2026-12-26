@@ -25,10 +25,19 @@ try {
 } catch {
   // Fresh runtime: nothing to reset.
 }
+// PHPRequestHandler otherwise keeps one cookie jar for the whole Node test
+// process, leaking a logged-in identity into later requests. Use the actual
+// Cookie header of each request so tests have browser-equivalent isolation.
+const requestCookieStore = {
+  current: '',
+  rememberCookiesFromResponseHeaders() {},
+  getCookieRequestHeader() { return this.current; },
+};
 const handler = new PHPRequestHandler({
   php,
   documentRoot: '/app',
   absoluteUrl: `http://127.0.0.1:${port}/arta-studio`,
+  cookieStore: requestCookieStore,
   getFileNotFoundAction: () => ({ type: 'internal-redirect', uri: '/index.php' }),
 });
 
@@ -40,6 +49,7 @@ const app = http.createServer(async (req, res) => {
     for (const [key, value] of Object.entries(req.headers)) {
       if (value) headers[key] = Array.isArray(value) ? value.join(', ') : value;
     }
+    requestCookieStore.current = headers.cookie || '';
     const response = await handler.request({
       url: `http://127.0.0.1:${port}${req.url}`,
       method: req.method,

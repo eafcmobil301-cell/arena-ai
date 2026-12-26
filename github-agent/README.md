@@ -27,12 +27,17 @@ Relay هیچ پاسخ یا نتیجه‌ای نمی‌سازد. Worker متنی 
 ## فایل‌ها
 
 - `AGENTS.md`: دستور اجرایی کامل برای ایجنت تازه؛ این فایل نقطهٔ شروع است.
-- `agent.json`: شناسه‌ها و مسیرهای غیرمحرمانهٔ Bridge.
-- `../scripts/simorgh_agent_monitor.py`: دریافت رمزگشایی‌شدهٔ دستورهای واقعی.
+- `agent.json`: شناسه‌ها و مسیرهای غیرمحرمانهٔ Bridge و شناسهٔ `arena-github-agent-01`.
+- `start_monitor.sh`: اجرای پایش با همان Agent ID رله؛ `report_progress.sh`: گزارش مرحله و پیش‌نمایش؛ `reply.sh`: تحویل پاسخ.
+- `build_agent_package.py`: ساخت پوشهٔ واقعی و خودکفای `Simorgh-Agent/` و فایل ZIP بدون هیچ Secret.
+- `../scripts/simorgh_agent_monitor.py`: دریافت رمزگشایی‌شدهٔ دستورهای واقعیِ تخصیص‌یافته به همین ایجنت.
+- `../scripts/simorgh_agent_progress.py`: ثبت مرحله‌های واقعی و بارگذاری پیش‌نمایش تصویر/ویدیو.
 - `../scripts/simorgh_agent_reply.py`: ارسال پاسخ و پیوست‌کردن خروجی واقعی به GitHub Release.
-- `../scripts/simorgh_agent_relay.py`: انتقال دوطرفه و انتقال فایل به ذخیره‌ساز خصوصی سیمرغ.
-- `../.github/workflows/simorgh-agent-bridge.yml`: اجرای دائمی Relay.
+- `../scripts/simorgh_agent_relay.py`: انتقال دوطرفه، heartbeat ظرفیت و انتقال فایل به ذخیره‌ساز خصوصی سیمرغ.
+- `../.github/workflows/simorgh-agent-bridge.yml`: اجرای دائمی Relay و نقش مدیر ایجنت.
 - `../.github/workflows/simorgh-agent-tool-e2e.yml`: آزمون واقعی command → artifact → conversation.
+
+پس از هر build، نسخهٔ واقعی و بدون کلید/رمز در `arta_public/dist/static/downloads/Simorgh-Agent/` و `Simorgh-Agent.zip` ساخته می‌شود؛ روی هاست مسیر `static/downloads/Simorgh-Agent.zip` قابل دانلود است.
 
 ## شروع در یک گفتگوی تازه
 
@@ -46,6 +51,7 @@ Relay هیچ پاسخ یا نتیجه‌ای نمی‌سازد. Worker متنی 
 
 - برنامه: https://unlimited313.site/arta-studio/
 - مدیریت: https://unlimited313.site/arta-studio/admin.html
+- پوشه/بستهٔ Agent: https://unlimited313.site/arta-studio/static/downloads/Simorgh-Agent.zip
 - APK (GoFile): https://gofile.io/d/dLY1K6Be
 - دانلود مستقیم APK: https://unlimited313.site/arta-studio/static/downloads/Simorgh-Studio.apk
 - مخزن و PR: https://github.com/eafcmobil301-cell/arena-ai/pull/31

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -22,6 +23,7 @@ from agent_relay_crypto import decrypt_payload  # noqa: E402
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default="eafcmobil301-cell/arena-ai")
+    parser.add_argument("--agent-id", default=os.environ.get("SIMORGH_AGENT_ID", "simorgh-tool-agent"))
     parser.add_argument("--interval", type=float, default=6.0)
     parser.add_argument(
         "--agent-key-file",
@@ -52,6 +54,17 @@ def main() -> None:
                     payload = decrypt_payload(str(issue.get("body") or ""), agent_key)
                     payload["issue_number"] = number
                     seen.add(number)
+                    assigned = str(payload.get("assigned_agent_id") or "")
+                    if assigned and assigned != args.agent_id:
+                        # The Agent manager assigned this Job elsewhere.  Never
+                        # let every connected Agent rush to execute it.
+                        print(
+                            "SIMORGH_SKIP_ASSIGNED "
+                            + json.dumps({"request_id": payload.get("request_id"), "assigned_agent_id": assigned}, ensure_ascii=False),
+                            flush=True,
+                        )
+                        continue
+                    payload["agent_id"] = args.agent_id
                     print("SIMORGH_REQUEST " + json.dumps(payload, ensure_ascii=False), flush=True)
         except Exception as exc:
             print(f"SIMORGH_MONITOR_ERROR {type(exc).__name__}: {exc}", flush=True)

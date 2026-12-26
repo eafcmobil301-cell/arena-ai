@@ -152,6 +152,25 @@ function arta_require_agent(): void
     }
 }
 
+function arta_bridge_agent_id(array $payload = []): string
+{
+    $candidate = (string) ($payload['agent_id'] ?? ($_SERVER['HTTP_X_SIMORGH_AGENT_ID'] ?? ($_GET['agent_id'] ?? '')));
+    $agentId = preg_replace('/[^a-zA-Z0-9_-]/', '', $candidate);
+    return $agentId !== '' ? $agentId : 'simorgh-tool-agent';
+}
+
+function arta_bridge_touch_agent(array $payload = []): array
+{
+    $agentId = arta_bridge_agent_id($payload);
+    $body = $payload;
+    $body['agent_id'] = $agentId;
+    $body['bridge_enabled'] = true;
+    if (!isset($body['name']) || trim((string) $body['name']) === '') {
+        $body['name'] = $agentId;
+    }
+    return simorgh_agent_register($body);
+}
+
 function arta_online(array $state, int $ttl = 30): bool
 {
     $stamp = $state['last_heartbeat'] ?? null;

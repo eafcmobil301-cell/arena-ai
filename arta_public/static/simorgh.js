@@ -34,7 +34,8 @@ const state = {
   settings: {},
   busy: false,
   attached: [],
-  polling: null
+  polling: null,
+  typingSignature: ""
 };
 let toastTimer = null;
 function escapeHtml(value) {
@@ -275,6 +276,48 @@ function removeEmptyState() {
   var _a;
   (_a = $("empty-state")) == null ? void 0 : _a.remove();
 }
+function progressStageLabel(stage) {
+  const labels = {
+    received: "درخواست ثبت شد",
+    assigned: "در حال انتخاب Agent",
+    reading: "در حال خواندن گفت‌وگو",
+    planning: "در حال برنامه‌ریزی",
+    searching: "در حال جست‌وجو",
+    image: "در حال ساخت تصویر",
+    video: "در حال ساخت ویدیو",
+    audio: "در حال پردازش صدا",
+    coding: "در حال اجرا و ساخت",
+    writing: "در حال نوشتن پاسخ",
+    uploading: "در حال بارگذاری خروجی",
+    finalizing: "در حال جمع‌بندی",
+    delivering: "در حال تحویل به گفت‌وگو",
+    completed: "انجام شد"
+  };
+  return labels[stage] || "در حال انجام دستور";
+}
+function progressStages(value) {
+  if (!value) return [];
+  const list = Array.isArray(value) ? value : [];
+  return list.filter((item) => item && (item.message || item.stage));
+}
+function progressPreview(job) {
+  let preview = job.preview || (job.result && job.result.preview) || null;
+  if (!preview && job.status === "completed" && job.result) {
+    preview = { primary: job.result.primary, artifacts: job.result.artifacts };
+  }
+  if (!preview) return [];
+  const items = [];
+  if (preview.primary) items.push(preview.primary);
+  if (Array.isArray(preview.artifacts)) items.push(...preview.artifacts);
+  const seen = /* @__PURE__ */ new Set();
+  return items.filter((item) => {
+    if (!item || !item.url) return false;
+    const key = item.id || item.url;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 function messageNode(message) {
   var _a, _b;
   const isUser = message.role === "user";
@@ -308,6 +351,21 @@ function messageNode(message) {
       music.style.cssText = "font-size:10px;margin-top:10px";
       music.textContent = `\u0645\u0648\u0633\u06CC\u0642\u06CC: ${result.music.source === "user-provided" ? "\u0641\u0627\u06CC\u0644 \u0627\u0646\u062A\u062E\u0627\u0628\u06CC" : "\u0642\u0637\u0639\u0647\u0654 \u0627\u0648\u0631\u062C\u06CC\u0646\u0627\u0644 \u0633\u06CC\u0645\u0631\u063A"}`;
       bubble.appendChild(music);
+    }
+    const stages = progressStages(result.stages);
+    if (stages.length) {
+      const details = document.createElement("details");
+      details.className = "progress-history";
+      const summary = document.createElement("summary");
+      summary.textContent = `\u0645\u0631\u0627\u062D\u0644 \u0627\u0646\u062C\u0627\u0645 (${stages.length})`;
+      const list = document.createElement("ol");
+      stages.slice(-12).forEach((stage) => {
+        const item = document.createElement("li");
+        item.textContent = stage.message || progressStageLabel(stage.stage);
+        list.appendChild(item);
+      });
+      details.append(summary, list);
+      bubble.appendChild(details);
     }
   }
   article.append(isUser ? body : avatar, isUser ? avatar : body);
@@ -370,17 +428,65 @@ function scrollToEnd(force = false) {
     node.scrollTop = node.scrollHeight;
   });
 }
-function addTyping() {
+function addTyping(job = {}) {
   removeEmptyState();
+  removeTyping();
+  state.typingSignature = "";
   const article = document.createElement("article");
   article.className = "message assistant";
   article.id = "typing-message";
-  article.innerHTML = '<div class="message-avatar"><img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A"></div><div class="message-body"><div class="message-meta"><b>\u0633\u06CC\u0645\u0631\u063A</b><span>\u062F\u0631 \u062D\u0627\u0644 \u067E\u0627\u0633\u062E</span></div><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div></div>';
+  article.innerHTML = `<div class="message-avatar"><img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A"></div><div class="message-body"><div class="message-meta"><b>\u0633\u06CC\u0645\u0631\u063A</b><span id="progress-meta">\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062C\u0627\u0645 \u062F\u0633\u062A\u0648\u0631</span></div><div class="bubble progress-bubble"><div class="progress-layout"><div class="build-scene" aria-hidden="true"><span>🏗</span><i></i><i></i><i></i><b></b></div><div class="progress-copy"><div class="progress-head"><b id="progress-title">\u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0631\u0633\u06CC \u062F\u0633\u062A\u0648\u0631</b><span id="progress-percent">۰٪</span></div><div class="progress-stage" id="progress-stage">\u062F\u0631 \u062D\u0627\u0644 \u062E\u0648\u0627\u0646\u062F\u0646 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0627\u06CC\u0646 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648…</div><div class="progress-track"><i id="progress-fill"></i></div><ol class="progress-steps" id="progress-steps"></ol></div></div><div class="progress-preview" id="progress-preview" hidden></div></div></div>`;
   $("messages").appendChild(article);
+  updateTyping(job, true);
   scrollToEnd(true);
+}
+function updateTyping(job = {}, force = false) {
+  let article = $("typing-message");
+  if (!article) {
+    addTyping(job);
+    return;
+  }
+  const stage = job.stage || job.progress_stage || (job.status === "completed" ? "completed" : "reading");
+  const fallback = progressStageLabel(stage);
+  const message = (job.message || fallback).trim();
+  const progress = Math.max(0, Math.min(1, Number(job.progress) || 0.06));
+  const stages = progressStages(job.stages).slice(-6);
+  const preview = progressPreview(job);
+  const signature = JSON.stringify([stage, message, Math.round(progress * 100), stages.map((item) => item.message), preview.map((item) => item.id || item.url)]);
+  if (!force && signature === state.typingSignature) return;
+  state.typingSignature = signature;
+  const title = $("progress-title");
+  const percent = $("progress-percent");
+  const stageNode = $("progress-stage");
+  const fill = $("progress-fill");
+  const stepsNode = $("progress-steps");
+  const previewNode = $("progress-preview");
+  if (!title || !stageNode || !fill || !stepsNode || !previewNode) return;
+  title.textContent = fallback;
+  stageNode.textContent = message;
+  if (percent) percent.textContent = `${faNumber.format(Math.round(progress * 100))}٪`;
+  fill.style.width = `${Math.round(progress * 100)}%`;
+  stepsNode.innerHTML = "";
+  stages.forEach((item, index) => {
+    const row = document.createElement("li");
+    row.className = index === stages.length - 1 && job.status !== "completed" ? "active" : "done";
+    row.textContent = item.message || progressStageLabel(item.stage);
+    stepsNode.appendChild(row);
+  });
+  const meta = $("progress-meta");
+  if (meta) meta.textContent = job.status === "completed" ? "\u0627\u0646\u062C\u0627\u0645 \u0634\u062F" : "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062C\u0627\u0645 \u062F\u0633\u062A\u0648\u0631";
+  previewNode.innerHTML = "";
+  if (preview.length) {
+    previewNode.hidden = false;
+    previewNode.appendChild(filesNode(preview));
+  } else {
+    previewNode.hidden = true;
+  }
+  scrollToEnd();
 }
 function removeTyping() {
   var _a;
+  state.typingSignature = "";
   (_a = $("typing-message")) == null ? void 0 : _a.remove();
 }
 async function ensureConversation() {
@@ -414,7 +520,11 @@ async function sendMessage() {
     $("messages").appendChild(messageNode(temp));
     input.value = "";
     input.style.height = "42px";
-    addTyping();
+    addTyping({
+      stage: "reading",
+      message: "\u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u062F\u0633\u062A\u0648\u0631 \u0648 \u062E\u0648\u0627\u0646\u062F\u0646 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC \u0627\u06CC\u0646 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648\u2026",
+      progress: 0.05
+    });
     const payload = await request(`/api/conversations/${conversation.id}/messages`, {
       method: "POST",
       json: { content, file_ids: state.attached.map((item) => item.id) }
@@ -424,6 +534,7 @@ async function sendMessage() {
     const index = state.models.findIndex((model) => model.id === payload.model.id);
     if (index >= 0) state.models[index].usage = payload.usage;
     updateUsageLine();
+    updateTyping(payload.job);
     await waitForAnswer(payload.request_id, payload.job.id);
   } catch (error) {
     removeTyping();
@@ -449,10 +560,16 @@ async function waitForAnswer(requestId, jobId) {
     try {
       const jobPayload = await request(`/api/jobs/${jobId}`);
       const job = jobPayload.job;
+      updateTyping(job);
       if (job.status === "completed") {
         const data = await request(`/api/conversations/${state.current.id}`);
         state.current = data.conversation;
         state.messages = data.messages || [];
+        const preview = progressPreview(job);
+        if (preview.length) {
+          updateTyping(job, true);
+          await new Promise((resolve) => setTimeout(resolve, 900));
+        }
         removeTyping();
         renderMessages();
         const latest = [...state.conversations.filter((item) => item.id !== state.current.id), state.current];

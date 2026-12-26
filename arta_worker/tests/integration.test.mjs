@@ -431,3 +431,236 @@ echo 'KEY_WRITTEN';
   assert.equal(download.status, 200, serverLog);
   assert.deepEqual(bytes, png);
 });
+
+test('Agent manager assigns least-busy Agents, preserves context and reports staged artifacts', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'simorgh-manager-progress-test-'));
+  const appRoot = path.join(work, 'app');
+  copyTree(PUBLIC, appRoot);
+  fs.writeFileSync(path.join(appRoot, 'write-key.php'), `<?php
+require_once '/app/bootstrap.php';
+file_put_contents(arta_data_dir() . '/agent-key', 'integration-global-key-0123456789abcdef');
+echo 'KEY_WRITTEN';
+`);
+  fs.writeFileSync(path.join(appRoot, 'admin-code.php'), `<?php
+require_once '/app/bootstrap.php';
+$path = arta_data_dir() . '/admin-setup-code.txt';
+echo is_file($path) ? file_get_contents($path) : '';
+`);
+  const port = await freePort();
+  const brainPort = await freePort();
+  const server = spawn(process.execPath, [
+    path.join(HERE, 'server.mjs'),
+    '--root', appRoot,
+    '--port', String(port),
+    '--brain-port', String(brainPort),
+    '--process-id', String(700 + (process.pid % 1000)),
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let serverLog = '';
+  server.stdout.on('data', (chunk) => { serverLog += chunk; });
+  server.stderr.on('data', (chunk) => { serverLog += chunk; });
+  t.after(() => {
+    server.kill('SIGTERM');
+    fs.rmSync(work, { recursive: true, force: true });
+  });
+  const origin = `http://127.0.0.1:${port}`;
+  const base = `${origin}/arta-studio`;
+  await waitFor(`${base}/api/health`);
+  assert.equal(await (await fetch(`${origin}/write-key.php`)).text(), 'KEY_WRITTEN');
+  const agentHeaders = { 'X-Simorgh-Agent-Key': 'integration-global-key-0123456789abcdef' };
+
+  await request(base, '/api/admin/setup-state');
+  const setupCode = (await (await fetch(`${base}/admin-code.php`)).text()).trim();
+  let response = await request(base, '/api/admin/setup', {
+    method: 'POST',
+    body: { username: 'simorgh-manager-admin', password: 'Admin-Test-Pass123!', setup_code: setupCode },
+  });
+  assert.equal(response.status, 201, response.text);
+  const adminCookie = `simorgh_admin=${(response.headers.get('set-cookie').match(/simorgh_admin=([a-f0-9]{64})/) || [])[1]}`;
+  const adminHeaders = { 'X-CSRF-Token': response.data.csrf };
+
+  async function createAgent(id, name, capacity, manager, bridge) {
+    const created = await request(base, '/api/admin/agents', {
+      method: 'POST', cookie: adminCookie, headers: adminHeaders,
+      body: { id, name, capacity, is_manager: manager, bridge_enabled: bridge },
+    });
+    assert.equal(created.status, 201, created.text);
+    assert.ok(created.data.agent_token);
+    return { agent: created.data.agent, token: created.data.agent_token };
+  }
+
+  const manager = await createAgent('manager-agent', 'سیمرغ ایجنت مدیر', 2, true, true);
+  const busyWorker = await createAgent('busy-worker', 'ایجنت مشغول', 1, false, true);
+  const freeWorker = await createAgent('free-worker', 'ایجنت آزاد', 1, false, true);
+  assert.equal(manager.agent.is_manager, true);
+  assert.equal(manager.agent.bridge_enabled, true);
+  assert.equal(busyWorker.agent.is_manager, false);
+
+  const managerApiHeaders = {
+    'X-Simorgh-Agent-Id': 'manager-agent',
+    'X-Simorgh-Agent-Token': manager.token,
+  };
+  response = await request(base, '/api/admin/agents', { headers: managerApiHeaders });
+  assert.equal(response.status, 200, response.text);
+  assert.ok(response.data.agents.some((agent) => agent.id === 'free-worker'));
+
+  response = await request(base, '/api/admin/agent-login', {
+    method: 'POST', body: { agent_id: 'manager-agent', agent_token: manager.token },
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.role, 'agent_manager');
+  assert.ok(response.data.csrf);
+  const managerCookie = `simorgh_admin=${(response.headers.get('set-cookie').match(/simorgh_admin=([a-f0-9]{64})/) || [])[1]}`;
+  response = await request(base, '/api/admin/me', { cookie: managerCookie });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.authenticated, true);
+  assert.equal(response.data.auth_type, 'agent');
+  assert.equal(response.data.agent_id, 'manager-agent');
+
+  response = await request(base, '/api/admin/agents', {
+    headers: { 'X-Simorgh-Agent-Id': 'busy-worker', 'X-Simorgh-Agent-Token': busyWorker.token },
+  });
+  assert.equal(response.status, 403, response.text);
+
+  async function heartbeat(id, capacity, activeJobs) {
+    const beat = await request(base, '/api/agent-bridge/heartbeat', {
+      method: 'POST', headers: agentHeaders,
+      body: { agent_id: id, name: id, capacity, active_jobs: activeJobs, bridge_enabled: true },
+    });
+    assert.equal(beat.status, 200, beat.text);
+  }
+  await heartbeat('manager-agent', 2, 0);
+  await heartbeat('busy-worker', 1, 1);
+  await heartbeat('free-worker', 1, 0);
+
+  response = await request(base, '/api/auth/register', {
+    method: 'POST',
+    body: { name: 'کاربر مدیر ایجنت', email: 'manager-progress@example.com', password: 'StrongPass123!' },
+  });
+  assert.equal(response.status, 201, response.text);
+  const auth = response.data;
+  const session = (response.headers.get('set-cookie').match(/simorgh_session=([a-f0-9]{64})/) || [])[1];
+  const cookie = `simorgh_session=${session}`;
+  const csrf = auth.csrf;
+  response = await request(base, '/api/conversations', {
+    method: 'POST', body: { model: 'simorgh-1' }, cookie, headers: { 'X-CSRF-Token': csrf },
+  });
+  assert.equal(response.status, 201, response.text);
+  const conversation = response.data.conversation;
+
+  async function send(content) {
+    const sent = await request(base, `/api/conversations/${conversation.id}/messages`, {
+      method: 'POST', body: { content, file_ids: [] }, cookie, headers: { 'X-CSRF-Token': csrf },
+    });
+    assert.equal(sent.status, 201, sent.text);
+    assert.equal(sent.data.route, 'assistant', sent.text);
+    return sent.data;
+  }
+  async function inbox(agentId) {
+    const result = await request(base, `/api/agent-bridge/inbox?agent_id=${encodeURIComponent(agentId)}`, {
+      headers: { ...agentHeaders, 'X-Simorgh-Agent-Id': agentId },
+    });
+    assert.equal(result.status, 200, result.text);
+    return result.data.requests || [];
+  }
+
+  const first = await send('عدد مورد علاقهٔ من ۴۲ است؛ آن را به خاطر بسپار.');
+  const second = await send('یک تصویر یک پیکسلی واقعی بساز.');
+  const assigned = [...await inbox('manager-agent'), ...await inbox('free-worker')];
+  const busyInbox = await inbox('busy-worker');
+  assert.equal(busyInbox.length, 0, 'an Agent at capacity must not receive a Job');
+  assert.deepEqual(
+    assigned.map((item) => item.id).sort(),
+    [first.request_id, second.request_id].sort(),
+    'each command must go to exactly one available Agent'
+  );
+  assert.notEqual(assigned[0].id, assigned[1].id);
+  assert.equal(new Set(assigned.map((item) => item.assigned_agent_id)).size, 2, 'load must be spread across least-busy Agents');
+
+  const targetRequest = assigned.find((item) => item.id === second.request_id);
+  assert.ok(targetRequest, JSON.stringify(assigned));
+  const owner = targetRequest.assigned_agent_id;
+  const ownerHeaders = { ...agentHeaders, 'X-Simorgh-Agent-Id': owner };
+  response = await request(base, `/api/agent-bridge/requests/${second.request_id}/claim`, {
+    method: 'POST', body: {}, headers: ownerHeaders,
+  });
+  assert.equal(response.status, 200, response.text);
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const pngPath = path.join(work, 'staged-result.png');
+  fs.writeFileSync(pngPath, png);
+  const keyPath = path.join(work, 'agent-key');
+  fs.writeFileSync(keyPath, 'integration-global-key-0123456789abcdef\n');
+  const progressRun = await new Promise((resolve) => {
+    const child = spawn('python3', [
+      path.join(ROOT, 'scripts', 'simorgh_agent_progress.py'),
+      '--request-id', second.request_id,
+      '--agent-id', owner,
+      '--base-url', base,
+      '--agent-key-file', keyPath,
+      '--stage', 'image',
+      '--message', 'در حال ساخت تصویر واقعی با ابزار Agent…',
+      '--progress', '0.58',
+      '--artifact', pngPath,
+    ], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('exit', (code) => resolve({ code, stdout, stderr }));
+  });
+  assert.equal(progressRun.code, 0, `${progressRun.stdout}\n${progressRun.stderr}\n${serverLog}`);
+  const progressPayload = JSON.parse(progressRun.stdout);
+  assert.equal(progressPayload.stage, 'image');
+  assert.ok(progressPayload.preview_files[0].url);
+
+  response = await request(base, `/api/jobs/${second.job.id}`, { cookie });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.job.status, 'running');
+  assert.equal(response.data.job.stage, 'image');
+  assert.match(response.data.job.message, /ساخت تصویر واقعی/);
+  assert.ok(response.data.job.progress >= 0.58);
+  assert.ok(response.data.job.stages.some((stage) => stage.stage === 'image'));
+  assert.equal(response.data.job.preview.primary.id, progressPayload.preview_files[0].id);
+
+  const artifact = {
+    id: progressPayload.preview_files[0].id,
+    name: 'staged-result.png',
+    kind: 'image',
+    url: progressPayload.preview_files[0].url,
+    size_bytes: png.length,
+  };
+  response = await request(base, `/api/agent-bridge/requests/${second.request_id}/respond`, {
+    method: 'POST', headers: ownerHeaders,
+    body: {
+      agent_id: owner,
+      answer: 'تصویر ساخته شد؛ عدد مورد علاقه‌ات هم ۴۲ است.',
+      result: { summary: 'تصویر واقعی و پاسخ در همان گفت‌وگو', primary: artifact, artifacts: [artifact] },
+    },
+  });
+  assert.equal(response.status, 200, response.text);
+
+  response = await request(base, `/api/conversations/${conversation.id}`, { cookie });
+  assert.equal(response.status, 200, response.text);
+  const messages = response.data.messages;
+  assert.equal(messages.at(-1).role, 'assistant');
+  assert.equal(messages.at(-1).result.primary.id, artifact.id);
+  assert.ok(messages.at(-1).result.stages.some((stage) => stage.stage === 'image'));
+
+  const followUp = await send('عدد مورد علاقهٔ من چند بود؟');
+  let followUpRequest = null;
+  for (const agentId of ['manager-agent', 'free-worker']) {
+    const items = await inbox(agentId);
+    const found = items.find((item) => item.id === followUp.request_id);
+    if (found) followUpRequest = found;
+  }
+  assert.ok(followUpRequest, 'follow-up Job must be assigned to an available Agent');
+  assert.equal(followUpRequest.conversation_id, conversation.id);
+  assert.ok(followUpRequest.messages.length >= 3, JSON.stringify(followUpRequest.messages));
+  assert.ok(followUpRequest.history.some((item) => item.role === 'user' && item.content.includes('۴۲')));
+  assert.ok(followUpRequest.history.some((item) => item.role === 'assistant' && item.content.includes('۴۲')));
+  assert.equal(followUpRequest.messages.at(-1).content, 'عدد مورد علاقهٔ من چند بود؟');
+
+  const download = await fetch(`${origin}${artifact.url}`, { headers: { Cookie: cookie } });
+  assert.equal(download.status, 200, serverLog);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), png);
+});

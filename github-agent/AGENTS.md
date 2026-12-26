@@ -13,6 +13,9 @@ Connector و Pollinations فقط مسیر پشتیبان برای پاسخ مت�
 
 - برای تصویر، ویدیو، صدا، اپ، کد و پژوهش واقعاً از ابزار خودت استفاده کن.
 - خروجی را در فایل واقعی ذخیره کن؛ سپس با `--artifact` تحویل بده.
+- پیش از هر دستور، `history` و `messages` همان `conversation_id` را بخوان. پیام آخر کاربر دستور تازه است و پیام‌های قبلی سیاق لازم برای پیگیری‌اند.
+- Agent manager سمت سرور ظرفیت و بار heartbeat ایجنت‌ها را می‌سنجد و Job را فقط به خلوت‌ترین/در دسترس‌ترین ایجنت می‌دهد. `SIMORGH_SKIP_ASSIGNED` را اجرا نکن و Job دیگران را نگیر.
+- مرحلهٔ واقعی کار را با `simorgh_agent_progress.py` گزارش کن؛ هیچ‌وقت همهٔ مراحل را «در حال فکر کردن» نشان نده. تصویر ساخته‌شده را در همان progress با `--artifact` بفرست.
 - هیچ Job ID، پاسخ، لینک یا فایل جعلی تولید نکن.
 - تا دستور تازه نیامده متوقف نشو؛ پایش Bridge را به‌صورت فرایند دائمی/پس‌زمینه نگه دار.
 - پاسخ PDF/Word/Excel/PowerPoint را در این مرحله آزمایش نکن.
@@ -43,10 +46,12 @@ gh workflow run simorgh-agent-bridge.yml \
 این Workflow فقط حمل‌ونقل رمزنگاری‌شده را انجام می‌دهد؛ مغز و ابزار اجرا نیست. سپس پایش را در محیط خودت اجرا کن (با ابزار فرایند پس‌زمینه، نه یک فرمان مسدودکننده):
 
 ```bash
-python3 scripts/simorgh_agent_monitor.py --interval 5
+SIMORGH_AGENT_ID=arena-github-agent-01 python3 scripts/simorgh_agent_monitor.py --interval 5
+# یا از پوشهٔ handoff:
+./github-agent/start_monitor.sh
 ```
 
-خروجی آماده‌بودن باید `SIMORGH_MONITOR_READY` باشد. برای هر دستور واقعی یک خط `SIMORGH_REQUEST ` با JSON دریافت می‌کنی.
+خروجی آماده‌بودن باید `SIMORGH_MONITOR_READY` باشد. برای هر دستور واقعی که مدیر به همین ایجنت داده، یک خط `SIMORGH_REQUEST ` با JSON دریافت می‌کنی. شناسهٔ `--agent-id` باید دقیقاً با `SIMORGH_AGENT_ID` رله یکی باشد؛ در غیر این صورت Job دیگران را اجرا نکن.
 
 ## ۲) اجرای هر دستور
 
@@ -57,9 +62,21 @@ JSON را بخوان. فیلدهای مهم:
 - `job_id`: شناسهٔ Job اصلی
 - `conversation_id`: گفت‌وگوی مبدأ
 - `message`: متن واقعی کاربر
+- `history` و `messages`: پیام‌های قبلی و جاریِ همین Conversation؛ پیش از پاسخ حتماً بخوان
+- `assigned_agent_id`: ایجنتی که مدیر Job را به آن داده است
 - `file_id` و `subtitle_file_id`: ورودی کاربر، اگر وجود داشته باشد
 
-دستور را در همین محیط اجرا کن. فایل نتیجه را با نام معنادار ذخیره کن. برای پاسخ، خلاصه‌ای فارسی و صادقانه بنویس؛ ادعا نکن کاری انجام شده که خروجی آن را نساخته‌ای.
+دستور را در همین محیط اجرا کن. مرحله‌ها را همان‌طور که واقعاً پیش می‌روند گزارش کن:
+
+```bash
+python3 scripts/simorgh_agent_progress.py   --request-id REQUEST_ID --agent-id arena-github-agent-01   --stage searching --message "در حال جست‌وجو و بررسی منابع…" --progress 0.30
+
+python3 scripts/simorgh_agent_progress.py   --request-id REQUEST_ID --agent-id arena-github-agent-01   --stage image --message "تصویر ساخته شد؛ در حال نمایش پیش‌نمایش…"   --progress 0.72 --artifact /absolute/path/result.png
+```
+
+مرحله‌های مجاز شامل `reading`، `planning`، `searching`، `image`، `video`، `audio`، `coding`، `writing`، `uploading`، `finalizing` و `delivering` است. فقط مرحله‌ای را بفرست که واقعاً در حال انجامش هستی؛ `--artifact` را فقط برای فایل واقعی بده.
+
+فایل نتیجه را با نام معنادار ذخیره کن. برای پاسخ، خلاصه‌ای فارسی و صادقانه بنویس؛ ادعا نکن کاری انجام شده که خروجی آن را نساخته‌ای.
 
 ```bash
 python3 scripts/simorgh_agent_reply.py \
@@ -67,6 +84,9 @@ python3 scripts/simorgh_agent_reply.py \
   --request-id REQUEST_ID \
   --answer-file /tmp/simorgh-answer.txt \
   --artifact /absolute/path/result.mp4
+# یا:
+./github-agent/reply.sh --issue ISSUE_NUMBER --request-id REQUEST_ID \
+  --answer-file /tmp/simorgh-answer.txt --artifact /absolute/path/result.mp4
 ```
 
 برای چند فایل، `--artifact` را تکرار کن. برای خروجی بدون فایل، `--artifact` نده؛ اما درخواست رسانه را با متن خالی تحویل نده. در صورت نیاز می‌توانی با `--result-json` فرادادهٔ معتبر مثل `media` یا `summary` اضافه کنی.
@@ -75,8 +95,8 @@ python3 scripts/simorgh_agent_reply.py \
 
 1. Issue مربوط با پیام `SIMORGH_RELAY_V1 delivery-confirmed` بسته شود.
 2. Job اصلی `completed` شود و `bridge.route=assistant` و `bridge.status=answered` داشته باشد.
-3. فایل در `result.primary` یا `result.artifacts` باشد و از `/api/files/...` سیمرغ دانلود شود.
-4. پاسخ دقیقاً یک بار در همان `conversation_id` و با همان `request_id` ثبت شود.
+3. فایل در `result.primary` یا `result.artifacts` باشد و از `/api/files/...` سیمرغ دانلود شود؛ مرحلهٔ ساخت فایل با تصویر/پیش‌نمایش در رابط دیده شود.
+4. پاسخ دقیقاً یک بار در همان `conversation_id` و با همان `request_id` ثبت شود و Job بعد از دستورهای بعدی همان Conversation را به‌هم نریزد.
 5. نوع و بایت‌های فایل واقعی باشد؛ برای ویدیو `video`، صدا/تصویر جداگانه در صورت سفارش کاربر.
 6. پایش پس از پاسخ فعال بماند و دستور بعدی را بگیرد.
 

@@ -19,5 +19,9 @@
   "text_worker_fallback": {
     "connector": "arta_worker/connector.php",
     "workflow": "simorgh-github-agent.yml"
-  }
+  },
+  "manager": true,
+  "progress": "scripts/simorgh_agent_progress.py",
+  "monitor_command": "SIMORGH_AGENT_ID=arena-github-agent-01 python3 scripts/simorgh_agent_monitor.py --interval 5",
+  "package": "github-agent/build_agent_package.py"
 }

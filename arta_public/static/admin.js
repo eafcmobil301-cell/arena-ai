@@ -22,6 +22,7 @@ const admin = {
   csrf: "",
   username: "",
   setupRequired: false,
+  authMode: "password",
   section: "dashboard",
   dashboard: null,
   agents: [],
@@ -75,20 +76,36 @@ async function adminRequest(path, options = {}) {
   }
   return payload;
 }
+function applyAdminAuthMode() {
+  const agentMode = admin.authMode === "agent";
+  const setup = admin.setupRequired && !agentMode;
+  $("admin-password-tab").classList.toggle("active", !agentMode);
+  $("admin-agent-tab").classList.toggle("active", agentMode);
+  $("admin-user-label").hidden = agentMode;
+  $("admin-pass-label").hidden = agentMode;
+  $("admin-agent-id-label").hidden = !agentMode;
+  $("admin-agent-token-label").hidden = !agentMode;
+  $("admin-agent-hint").hidden = !agentMode;
+  $("admin-confirm-wrap").hidden = !setup;
+  $("admin-code-wrap").hidden = !setup;
+  $("admin-setup-hint").hidden = !setup;
+  const form = $("admin-login-form");
+  form.elements.username.required = !agentMode;
+  form.elements.password.required = !agentMode;
+  form.elements.agent_id.required = agentMode;
+  form.elements.agent_token.required = agentMode;
+  form.elements.confirm_password.required = setup;
+  form.elements.setup_code.required = setup;
+  form.elements.password.autocomplete = setup ? "new-password" : "current-password";
+  $("admin-auth-title").textContent = agentMode ? "\u0648\u0631\u0648\u062F \u0627\u06CC\u062C\u0646\u062A \u0645\u062F\u06CC\u0631" : setup ? "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0633\u06CC\u0645\u0631\u063A" : "\u0648\u0631\u0648\u062F \u0627\u0645\u0646 \u0645\u062F\u06CC\u0631\u06CC\u062A";
+  $("admin-auth-subtitle").textContent = agentMode ? "\u0645\u062F\u06CC\u0631 \u0627\u06CC\u062C\u0646\u062A\u200C\u0647\u0627 \u0628\u0627 \u062A\u0648\u06A9\u0646 \u0627\u062E\u062A\u0635\u0627\u0635\u06CC \u062E\u0648\u062F \u0648\u0627\u0631\u062F \u0645\u06CC\u200C\u0634\u0648\u062F." : setup ? "\u06CC\u06A9 \u0628\u0627\u0631 \u0646\u0627\u0645 \u06A9\u0627\u0631\u0628\u0631\u06CC \u0648 \u0631\u0645\u0632 \u0642\u0648\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0631\u0627 \u0628\u0633\u0627\u0632." : "\u0627\u06CC\u0646 \u0628\u062E\u0634 \u0641\u0642\u0637 \u0628\u0631\u0627\u06CC \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0645\u0631\u063A \u0627\u0633\u062A.";
+  form.querySelector("button[type=submit]").textContent = agentMode ? "\u0648\u0631\u0648\u062F \u0627\u06CC\u062C\u0646\u062A \u0645\u062F\u06CC\u0631" : setup ? "\u0633\u0627\u062E\u062A \u062D\u0633\u0627\u0628 \u0645\u062F\u06CC\u0631\u06CC\u062A" : "\u0648\u0631\u0648\u062F \u0628\u0647 \u067E\u0646\u0644";
+}
 function showLogin() {
   $("admin-shell").hidden = true;
   $("admin-login").hidden = false;
   clearInterval(admin.poll);
-  const setup = admin.setupRequired;
-  $("admin-auth-title").textContent = setup ? "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0633\u06CC\u0645\u0631\u063A" : "\u0648\u0631\u0648\u062F \u0627\u0645\u0646 \u0645\u062F\u06CC\u0631\u06CC\u062A";
-  $("admin-auth-subtitle").textContent = setup ? "\u06CC\u06A9 \u0628\u0627\u0631 \u0646\u0627\u0645 \u06A9\u0627\u0631\u0628\u0631\u06CC \u0648 \u0631\u0645\u0632 \u0642\u0648\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0631\u0627 \u0628\u0633\u0627\u0632." : "\u0627\u06CC\u0646 \u0628\u062E\u0634 \u0641\u0642\u0637 \u0628\u0631\u0627\u06CC \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0645\u0631\u063A \u0627\u0633\u062A.";
-  $("admin-confirm-wrap").hidden = !setup;
-  $("admin-code-wrap").hidden = !setup;
-  $("admin-setup-hint").hidden = !setup;
-  $("admin-login-form").elements.confirm_password.required = setup;
-  $("admin-login-form").elements.setup_code.required = setup;
-  $("admin-login-form").elements.password.autocomplete = setup ? "new-password" : "current-password";
-  $("admin-login-form").querySelector("button[type=submit]").textContent = setup ? "\u0633\u0627\u062E\u062A \u062D\u0633\u0627\u0628 \u0645\u062F\u06CC\u0631\u06CC\u062A" : "\u0648\u0631\u0648\u062F \u0628\u0647 \u067E\u0646\u0644";
+  applyAdminAuthMode();
 }
 async function loadAdminSetupState() {
   try {
@@ -171,7 +188,8 @@ async function loadDashboard() {
 function agentHtml(agent) {
   const status = agent.online ? agent.active_jobs > 0 ? "busy" : "online" : "offline";
   const label = status === "online" ? "\u0622\u0646\u0644\u0627\u06CC\u0646" : status === "busy" ? "\u0645\u0634\u063A\u0648\u0644" : "\u0622\u0641\u0644\u0627\u06CC\u0646";
-  return `<div class="agent-row"><span class="agent-avatar">${escapeHtml((agent.name || agent.id).charAt(0))}</span><span class="agent-info"><b>${escapeHtml(agent.name || agent.id)}</b><small>${escapeHtml(agent.id)} \xB7 \u0638\u0631\u0641\u06CC\u062A ${faNumber.format(agent.capacity || 1)} \xB7 ${faNumber.format(agent.pending_commands || 0)} \u0641\u0631\u0645\u0627\u0646</small></span><span class="agent-status ${status}"><i></i>${label}</span><span class="agent-actions"><button data-agent-chat="${escapeHtml(agent.id)}" data-agent-name="${escapeHtml(agent.name || agent.id)}">\u06AF\u0641\u062A\u200C\u0648\u06AF\u0648</button><button data-agent-meeting="${escapeHtml(agent.id)}">\u062C\u0644\u0633\u0647</button><button class="danger" data-agent-remove="${escapeHtml(agent.id)}">\u062D\u0630\u0641</button></span></div>`;
+  const manager = agent.is_manager || agent.role === "manager";
+  return `<div class="agent-row"><span class="agent-avatar">${escapeHtml((agent.name || agent.id).charAt(0))}</span><span class="agent-info"><b>${escapeHtml(agent.name || agent.id)}${manager ? ' <em class="manager-badge">\u0645\u062F\u06CC\u0631 \u0627\u06CC\u062C\u0646\u062A\u200C\u0647\u0627</em>' : ""}</b><small>${escapeHtml(agent.id)} \xB7 \u0638\u0631\u0641\u06CC\u062A ${faNumber.format(agent.capacity || 1)} \xB7 ${faNumber.format(agent.pending_commands || 0)} \u0641\u0631\u0645\u0627\u0646${agent.bridge_enabled ? " \xB7 Agent Bridge" : ""}</small></span><span class="agent-status ${status}"><i></i>${label}</span><span class="agent-actions"><button data-agent-chat="${escapeHtml(agent.id)}" data-agent-name="${escapeHtml(agent.name || agent.id)}">\u06AF\u0641\u062A\u200C\u0648\u06AF\u0648</button><button data-agent-meeting="${escapeHtml(agent.id)}">\u062C\u0644\u0633\u0647</button><button data-agent-manager="${escapeHtml(agent.id)}" data-manager="${manager ? "1" : "0"}">${manager ? "\u0628\u0631\u062F\u0627\u0634\u062A\u0646 \u0645\u062F\u06CC\u0631\u06CC\u062A" : "\u062F\u0627\u062F\u0646 \u0645\u062F\u06CC\u0631\u06CC\u062A"}</button><button data-agent-token="${escapeHtml(agent.id)}">\u062A\u0648\u06A9\u0646 \u062A\u0627\u0632\u0647</button><button class="danger" data-agent-remove="${escapeHtml(agent.id)}">\u062D\u0630\u0641</button></span></div>`;
 }
 async function loadAgents() {
   const [data, dispatcherData] = await Promise.all([
@@ -429,20 +447,32 @@ $("admin-logout").addEventListener("click", async () => {
   }
   location.reload();
 });
+$("admin-password-tab").addEventListener("click", () => {
+  admin.authMode = "password";
+  applyAdminAuthMode();
+});
+$("admin-agent-tab").addEventListener("click", () => {
+  admin.authMode = "agent";
+  applyAdminAuthMode();
+});
 $("admin-login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(event.target);
   const button = event.target.querySelector("button[type=submit]");
-  if (admin.setupRequired && form.get("password") !== form.get("confirm_password")) {
+  const agentMode = admin.authMode === "agent";
+  if (!agentMode && admin.setupRequired && form.get("password") !== form.get("confirm_password")) {
     toast("\u062A\u06A9\u0631\u0627\u0631 \u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u06CC\u06A9\u0633\u0627\u0646 \u0646\u06CC\u0633\u062A.");
     return;
   }
   button.disabled = true;
   try {
-    const setup = admin.setupRequired;
-    const payload = await adminRequest(setup ? "/api/admin/setup" : "/api/admin/login", {
+    const setup = admin.setupRequired && !agentMode;
+    const payload = await adminRequest(agentMode ? "/api/admin/agent-login" : setup ? "/api/admin/setup" : "/api/admin/login", {
       method: "POST",
-      json: __spreadValues({
+      json: agentMode ? {
+        agent_id: form.get("agent_id"),
+        agent_token: form.get("agent_token")
+      } : __spreadValues({
         username: form.get("username"),
         password: form.get("password")
       }, setup ? { setup_code: form.get("setup_code") } : {})
@@ -483,7 +513,13 @@ $("agent-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(event.target);
   try {
-    const payload = await adminRequest("/api/admin/agents", { method: "POST", json: { id: form.get("id"), name: form.get("name"), capacity: Number(form.get("capacity")) } });
+    const payload = await adminRequest("/api/admin/agents", { method: "POST", json: {
+      id: form.get("id"),
+      name: form.get("name"),
+      capacity: Number(form.get("capacity")),
+      is_manager: form.get("is_manager") === "on",
+      bridge_enabled: form.get("bridge_enabled") === "on"
+    } });
     closeAdminModal("agent-modal");
     if (payload.agent_token) {
       $("agent-token-value").value = payload.agent_token;
@@ -498,8 +534,32 @@ $("agent-form").addEventListener("submit", async (event) => {
 $("agents-list").addEventListener("click", async (event) => {
   const chat = event.target.closest("[data-agent-chat]");
   const meeting = event.target.closest("[data-agent-meeting]");
+  const manager = event.target.closest("[data-agent-manager]");
+  const token = event.target.closest("[data-agent-token]");
   const remove = event.target.closest("[data-agent-remove]");
   if (chat) openCommandModal(chat.dataset.agentChat, chat.dataset.agentName);
+  if (manager) {
+    const enable = manager.dataset.manager !== "1";
+    try {
+      await adminRequest(`/api/admin/agents/${encodeURIComponent(manager.dataset.agentManager)}/access`, {
+        method: "POST",
+        json: { manager: enable }
+      });
+      toast(enable ? "\u062F\u0633\u062A\u0631\u0633\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0628\u0647 \u0627\u06CC\u062C\u0646\u062A \u062F\u0627\u062F\u0647 \u0634\u062F." : "\u062F\u0633\u062A\u0631\u0633\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0627\u06CC\u062C\u0646\u062A \u0628\u0631\u062F\u0627\u0634\u062A\u0647 \u0634\u062F.");
+      await loadAgents();
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+  if (token) {
+    try {
+      const payload = await adminRequest(`/api/admin/agents/${encodeURIComponent(token.dataset.agentToken)}/token`, { method: "POST", json: {} });
+      $("agent-token-value").value = payload.agent_token;
+      openAdminModal("agent-token-modal");
+    } catch (error) {
+      toast(error.message);
+    }
+  }
   if (meeting) {
     const payload = await adminRequest("/api/admin/meetings", { method: "POST", json: { title: `\u062C\u0644\u0633\u0647 \u0628\u0627 ${meeting.dataset.agentMeeting}`, type: "single", agent_ids: [meeting.dataset.agentMeeting], message: "\u062C\u0644\u0633\u0647\u0654 \u062A\u06A9\u200C\u0628\u0647\u200C\u062A\u06A9 \u0628\u0627 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0622\u063A\u0627\u0632 \u0634\u062F." } });
     switchSection("meetings");

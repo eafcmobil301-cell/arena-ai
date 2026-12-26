@@ -17,8 +17,15 @@
       <p class="eyebrow">SIMORGH CONTROL</p>
       <h1 id="admin-auth-title">ورود امن مدیریت</h1>
       <p class="muted" id="admin-auth-subtitle">این بخش فقط برای مدیر سیمرغ است.</p>
-      <label>نام کاربری<input name="username" autocomplete="username" required dir="ltr" /></label>
-      <label>رمز عبور<input name="password" type="password" autocomplete="current-password" required dir="ltr" /></label>
+      <div class="auth-tabs" id="admin-auth-tabs">
+        <button class="active" type="button" id="admin-password-tab">مدیر</button>
+        <button type="button" id="admin-agent-tab">ایجنت مدیر</button>
+      </div>
+      <label id="admin-user-label">نام کاربری<input name="username" autocomplete="username" required dir="ltr" /></label>
+      <label id="admin-pass-label">رمز عبور<input name="password" type="password" autocomplete="current-password" required dir="ltr" /></label>
+      <label id="admin-agent-id-label" hidden>شناسهٔ ایجنت<input name="agent_id" autocomplete="username" dir="ltr" placeholder="simorgh-agent-manager" /></label>
+      <label id="admin-agent-token-label" hidden>توکن ایجنت<input name="agent_token" type="password" autocomplete="current-password" dir="ltr" /></label>
+      <p class="muted" id="admin-agent-hint" hidden>ایجنتی که نقش «مدیر ایجنت‌ها» دارد می‌تواند با شناسه و توکن اختصاصی خود وارد شود یا API مدیریت را مستقیم صدا بزند.</p>
       <label id="admin-confirm-wrap" hidden>تکرار رمز عبور<input name="confirm_password" type="password" autocomplete="new-password" dir="ltr" /></label>
       <label id="admin-code-wrap" hidden>کد راه‌اندازی<input name="setup_code" dir="ltr" autocomplete="off" placeholder="کد ۲۴ نویسه‌ای" /></label>
       <p class="muted" id="admin-setup-hint" hidden>برای جلوگیری از تصاحب پنل، کد داخل فایل admin-setup-code.txt در پوشهٔ داده‌های پل را وارد کن.</p>
@@ -113,7 +120,7 @@
     </main>
   </div>
 
-  <div class="modal" id="agent-modal" hidden><div class="modal-card small-modal"><button class="modal-close" data-admin-close>×</button><p class="eyebrow">ثبت دستی</p><h2>ایجنت تازه</h2><form id="agent-form" class="stack-form"><label>شناسهٔ یکتا<input name="id" required pattern="[a-zA-Z0-9_-]+" dir="ltr" placeholder="simorgh-worker-01" /></label><label>نام نمایشی<input name="name" required placeholder="سیمرغ Worker ۱" /></label><label>ظرفیت<input name="capacity" type="number" min="1" max="20" value="2" /></label><button class="primary-button" type="submit">ثبت ایجنت</button></form></div></div>
+  <div class="modal" id="agent-modal" hidden><div class="modal-card small-modal"><button class="modal-close" data-admin-close>×</button><p class="eyebrow">ثبت دستی</p><h2>ایجنت تازه</h2><form id="agent-form" class="stack-form"><label>شناسهٔ یکتا<input name="id" required pattern="[a-zA-Z0-9_-]+" dir="ltr" placeholder="simorgh-worker-01" /></label><label>نام نمایشی<input name="name" required placeholder="سیمرغ Worker ۱" /></label><label>ظرفیت<input name="capacity" type="number" min="1" max="20" value="2" /></label><label class="check-label"><input name="is_manager" type="checkbox" /> مدیر ایجنت‌ها و دسترسی به پنل مدیریت</label><label class="check-label"><input name="bridge_enabled" type="checkbox" /> دریافت Job از مسیر Agent Bridge ابزارمند</label><button class="primary-button" type="submit">ثبت ایجنت</button></form></div></div>
 
   <div class="modal" id="command-modal" hidden><div class="modal-card"><button class="modal-close" data-admin-close>×</button><p class="eyebrow">ارتباط مستقیم</p><h2 id="command-agent-name">گفت‌وگو با ایجنت</h2><div id="agent-command-history" class="command-history"></div><form id="command-form" class="admin-form"><input type="hidden" name="agent_id" /><label>نوع<select name="type"><option value="message">گفت‌وگو</option><option value="directive">دستور مدیریت</option><option value="activity">گزارش فعالیت</option></select></label><label>متن<textarea name="content" rows="4" required placeholder="پیام یا دستور…"></textarea></label><button class="primary-button" type="submit">ارسال به ایجنت</button></form></div></div>
 

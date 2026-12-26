@@ -283,12 +283,9 @@ function simorgh_create_session(string $userId): array
 
 function simorgh_auth_context(): ?array
 {
-    static $cached = null;
-    static $loaded = false;
-    if ($loaded) {
-        return $cached;
-    }
-    $loaded = true;
+    // Do not keep credential state in function-static variables. Production PHP
+    // normally resets them per request, but long-running development runtimes
+    // may not; re-evaluating also keeps logout/blocking changes immediate.
     $token = (string) ($_COOKIE[SIMORGH_SESSION_COOKIE] ?? '');
     if ($token === '' || strlen($token) > 200) {
         return null;
@@ -311,8 +308,7 @@ function simorgh_auth_context(): ?array
         $store['users'][$user['id']] = $user;
         return ['user' => $user, 'session' => $session, 'session_key' => $key];
     });
-    $cached = $context;
-    return $cached;
+    return $context;
 }
 
 function simorgh_current_user(): ?array
@@ -469,38 +465,74 @@ function simorgh_admin_login(string $username, string $password): array|false
 
 function simorgh_admin_context(): ?array
 {
-    static $cached = null;
-    static $loaded = false;
-    if ($loaded) {
-        return $cached;
-    }
-    $loaded = true;
+    // Never reuse an authenticated identity across requests in long-lived
+    // runtimes. The Agent-manager credential path must be checked every time.
     $token = (string) ($_COOKIE[SIMORGH_ADMIN_COOKIE] ?? '');
-    if ($token === '') {
+    if ($token !== '') {
+        $key = hash('sha256', $token);
+        $store = simorgh_store_read('admin');
+        $session = $store['sessions'][$key] ?? null;
+        if ($session && (int) ($session['expires_at'] ?? 0) >= time()) {
+            $cached = [
+                'session' => $session,
+                'session_key' => $key,
+                'auth_type' => (string) ($session['auth_type'] ?? 'password'),
+                'agent' => null,
+                'via_agent_headers' => false,
+            ];
+            return $cached;
+        }
+    }
+
+    // A manager Agent may use the administration API directly with its own
+    // Agent identity.  Browser sessions still use the HttpOnly cookie above.
+    $agentId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($_SERVER['HTTP_X_SIMORGH_AGENT_ID'] ?? ''));
+    $agentToken = simorgh_agent_token_from_request();
+    if ($agentId === '' || $agentToken === '' || !simorgh_agent_verify_token($agentId, $agentToken)) {
         return null;
     }
-    $key = hash('sha256', $token);
-    $store = simorgh_store_read('admin');
-    $session = $store['sessions'][$key] ?? null;
-    if (!$session || (int) ($session['expires_at'] ?? 0) < time()) {
+    $agentStore = simorgh_store_read('agents');
+    $agent = $agentStore['agents'][$agentId] ?? null;
+    if (!$agent || !simorgh_agent_has_admin_access($agent)) {
         return null;
     }
-    $cached = ['session' => $session, 'session_key' => $key];
+    $cached = [
+        'session' => [
+            'username' => 'agent:' . $agentId,
+            'csrf' => '',
+            'expires_at' => time() + 43200,
+            'agent_id' => $agentId,
+        ],
+        'session_key' => '',
+        'auth_type' => 'agent',
+        'agent' => simorgh_agent_public_record($agent),
+        'via_agent_headers' => true,
+    ];
     return $cached;
 }
 
 function simorgh_require_admin(): array
 {
     $context = simorgh_admin_context();
-    if (!$context) {
-        arta_error('ورود مدیریت لازم است.', 401);
+    if ($context) {
+        return $context;
     }
-    return $context;
+    $agentId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($_SERVER['HTTP_X_SIMORGH_AGENT_ID'] ?? ''));
+    if ($agentId !== '' && simorgh_agent_verify_token($agentId, simorgh_agent_token_from_request())) {
+        arta_error('این ایجنت اجازهٔ دسترسی به پنل مدیریت را ندارد.', 403);
+    }
+    arta_error('ورود مدیریت لازم است.', 401);
 }
 
 function simorgh_require_admin_csrf(): void
 {
     $context = simorgh_require_admin();
+    if (!empty($context['via_agent_headers'])) {
+        // Direct Agent API authentication uses two custom headers and is not
+        // reachable by a cross-site browser form. Browser sessions created by
+        // /api/admin/agent-login still use the CSRF token they were issued.
+        return;
+    }
     $token = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if ($token === '' || !hash_equals((string) $context['session']['csrf'], $token)) {
         arta_error('نشست امنیتی مدیریت منقضی شده است.', 403);
@@ -690,6 +722,150 @@ function simorgh_conversation_messages(string $conversationId): array
     return array_map('simorgh_public_message', $messages);
 }
 
+function simorgh_conversation_context(string $conversationId, int $limit = 40): array
+{
+    $messages = simorgh_conversation_messages($conversationId);
+    if ($limit > 0 && count($messages) > $limit) {
+        $messages = array_slice($messages, -$limit);
+    }
+    $context = [];
+    foreach ($messages as $message) {
+        $role = (string) ($message['role'] ?? '');
+        $content = trim((string) ($message['content'] ?? ''));
+        if (!in_array($role, ['user', 'assistant'], true) || $content === '') {
+            continue;
+        }
+        $context[] = [
+            'role' => $role,
+            'content' => function_exists('mb_substr') ? mb_substr($content, 0, 6000) : substr($content, 0, 6000),
+            'created_at' => (string) ($message['created_at'] ?? ''),
+        ];
+    }
+    return $context;
+}
+
+function simorgh_progress_stage_label(string $stage): string
+{
+    $labels = [
+        'received' => 'درخواست رسید و در صف اجرا قرار گرفت',
+        'assigned' => 'در حال انتخاب خلوت‌ترین ایجنت…',
+        'reading' => 'در حال خواندن دستور و پیام‌های قبلی این گفت‌وگو…',
+        'planning' => 'در حال برنامه‌ریزی مراحل انجام کار…',
+        'searching' => 'در حال جست‌وجو و بررسی منابع…',
+        'image' => 'در حال ساخت تصویر…',
+        'video' => 'در حال ساخت ویدیو…',
+        'audio' => 'در حال ساخت یا پردازش صدا…',
+        'coding' => 'در حال نوشتن و اجرای کد…',
+        'writing' => 'در حال آماده‌کردن متن پاسخ…',
+        'uploading' => 'در حال بارگذاری خروجی…',
+        'finalizing' => 'در حال جمع‌بندی و آماده‌سازی پاسخ…',
+        'delivering' => 'در حال بازگرداندن نتیجه به همین گفت‌وگو…',
+    ];
+    return $labels[$stage] ?? 'در حال انجام مرحلهٔ بعد…';
+}
+
+function simorgh_record_request_progress(string $requestId, array $input, string $agentId = '', string $route = ''): array
+{
+    $stage = preg_replace('/[^a-z0-9_-]/', '', strtolower((string) ($input['stage'] ?? 'working')));
+    if ($stage === '') {
+        $stage = 'working';
+    }
+    $message = trim((string) ($input['message'] ?? ''));
+    if ($message === '') {
+        $message = simorgh_progress_stage_label($stage);
+    }
+    $message = function_exists('mb_substr') ? mb_substr($message, 0, 500) : substr($message, 0, 500);
+    $requestedProgress = isset($input['progress']) && is_numeric($input['progress']) ? (float) $input['progress'] : null;
+    if ($requestedProgress !== null && $requestedProgress > 1) {
+        $requestedProgress /= 100;
+    }
+    $preview = null;
+    if (is_array($input['result'] ?? null)) {
+        $candidate = [];
+        if (is_array($input['result']['primary'] ?? null)) {
+            $candidate['primary'] = $input['result']['primary'];
+        }
+        if (is_array($input['result']['artifacts'] ?? null)) {
+            $candidate['artifacts'] = array_values(array_filter($input['result']['artifacts'], 'is_array'));
+            $candidate['artifacts'] = array_slice($candidate['artifacts'], 0, 12);
+        }
+        if ($candidate) {
+            $preview = $candidate;
+        }
+    }
+    $updated = arta_mutate_state(function (array &$state) use ($requestId, $stage, $message, $requestedProgress, $preview, $agentId, $route) {
+        $request = $state['requests'][$requestId] ?? null;
+        if (!$request) {
+            return null;
+        }
+        if (($request['status'] ?? '') === 'completed') {
+            return $request;
+        }
+        if ($route !== '' && (string) ($request['route'] ?? 'worker') !== $route) {
+            return null;
+        }
+        $currentProgress = isset($request['progress']) && is_numeric($request['progress']) ? (float) $request['progress'] : 0.08;
+        $progress = $requestedProgress === null ? min(0.95, $currentProgress + 0.08) : max($currentProgress, $requestedProgress);
+        $progress = max(0.02, min(0.99, $progress));
+        $entry = [
+            'at' => arta_now(),
+            'stage' => $stage,
+            'message' => $message,
+            'progress' => $progress,
+        ];
+        if ($agentId !== '') {
+            $entry['agent_id'] = $agentId;
+        }
+        $stages = is_array($request['stages'] ?? null) ? $request['stages'] : [];
+        $last = $stages ? $stages[count($stages) - 1] : null;
+        if (!$last || ($last['stage'] ?? '') !== $stage || ($last['message'] ?? '') !== $message) {
+            $stages[] = $entry;
+        } else {
+            $stages[count($stages) - 1] = array_merge($last, $entry);
+        }
+        $request['stages'] = array_slice($stages, -60);
+        $request['progress'] = $progress;
+        $request['progress_message'] = $message;
+        $request['progress_stage'] = $stage;
+        $request['progress_updated_at'] = arta_now();
+        if ($preview !== null) {
+            $request['preview_result'] = $preview;
+        }
+        if ($agentId !== '') {
+            $request['progress_agent_id'] = $agentId;
+        }
+        $state['requests'][$requestId] = $request;
+
+        foreach ($state['jobs'] as $jobId => $job) {
+            if (($job['request_id'] ?? '') !== $requestId) {
+                continue;
+            }
+            $job['status'] = 'running';
+            $job['progress'] = max((float) ($job['progress'] ?? 0), $progress);
+            $job['message'] = $message;
+            $job['stage'] = $stage;
+            $job['stages'] = $request['stages'];
+            if ($preview !== null) {
+                $job['preview'] = $preview;
+            }
+            $job['updated_at'] = arta_now();
+            $logs = is_array($job['logs'] ?? null) ? $job['logs'] : [];
+            $lastLog = $logs ? $logs[count($logs) - 1] : null;
+            if (!$lastLog || ($lastLog['message'] ?? '') !== $message) {
+                $logs[] = ['at' => arta_now(), 'message' => $message, 'stage' => $stage];
+            }
+            $job['logs'] = array_slice($logs, -80);
+            $state['jobs'][$jobId] = $job;
+            break;
+        }
+        return $request;
+    });
+    if (!$updated) {
+        arta_error('درخواست برای ثبت پیشرفت پیدا نشد.', 404);
+    }
+    return $updated;
+}
+
 function simorgh_append_assistant_message(string $requestId, string $answer, array $result): void
 {
     simorgh_store_mutate('chat', function (array &$store) use ($requestId, $answer, $result): void {
@@ -803,6 +979,10 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
         $requestedRoute = arta_online(arta_read_state(), 120) ? 'assistant' : 'worker';
     }
     $route = $requestedRoute;
+    // Read the conversation before handling the new command.  The snapshot is
+    // sent to whichever Agent receives the Job so follow-up messages keep the
+    // context of this exact conversation.
+    $context = simorgh_conversation_context($conversationId, 40);
     $usage = simorgh_consume_usage((string) $user['id'], $modelId);
     if (empty($usage['allowed'])) {
         arta_json([
@@ -840,7 +1020,7 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
     });
     $model = simorgh_model_catalog()[$modelId];
     $assignedAgentId = '';
-    $job = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $user, $conversation, $modelId, $model, $now, $assignedAgentId, $route) {
+    $job = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $user, $conversation, $modelId, $model, $now, $assignedAgentId, $route, $context) {
         $state['requests'][$requestId] = [
             'id' => $requestId,
             'message' => $message['content'],
@@ -861,7 +1041,12 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
             'route' => $route,
             'attempts' => 0,
             'lease_expires_at' => null,
+            'context' => $context,
+            'context_message_count' => count($context),
         ];
+        $initialMessage = $route === 'assistant'
+            ? 'در حال بررسی گفت‌وگو و انتخاب Agent مناسب برای انجام دستور…'
+            : 'در حال بررسی گفت‌وگو و انتخاب Worker مناسب…';
         $state['jobs'][$jobId] = [
             'id' => $jobId,
             'request_id' => $requestId,
@@ -870,11 +1055,15 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
             'title' => $model['name'],
             'status' => 'running',
             'progress' => 0.08,
-            'message' => $route === 'assistant' ? 'دستور برای Agent ابزارمند سیمرغ ارسال شد…' : 'پیام برای سیمرغ ارسال شد…',
+            'message' => $initialMessage,
+            'stage' => 'received',
+            'stages' => [
+                ['at' => $now, 'stage' => 'received', 'message' => $initialMessage, 'progress' => 0.08],
+            ],
             'created_at' => $now,
             'updated_at' => $now,
             'logs' => [
-                ['at' => $now, 'message' => $route === 'assistant' ? 'مسیر اجرایی: Agent Bridge؛ ساخت خروجی با ابزارهای واقعی' : 'پیام کاربر در سیمرغ ثبت شد'],
+                ['at' => $now, 'message' => $route === 'assistant' ? 'مسیر اجرایی: Agent Bridge؛ ساخت خروجی با ابزارهای واقعی' : 'پیام کاربر در سیمرغ ثبت شد', 'stage' => 'received'],
             ],
             'result' => null,
             'error' => null,
@@ -899,6 +1088,66 @@ function simorgh_agent_public_record(array $agent): array
 {
     unset($agent['api_token_hash'], $agent['metrics_events']);
     return $agent;
+}
+
+function simorgh_agent_is_manager(array $agent): bool
+{
+    if (!empty($agent['is_manager']) || !empty($agent['manager'])) {
+        return true;
+    }
+    return in_array((string) ($agent['role'] ?? ''), ['manager', 'agent_manager', 'agent-manager'], true);
+}
+
+function simorgh_agent_has_admin_access(array $agent): bool
+{
+    if (!simorgh_agent_is_manager($agent) || !empty($agent['removed_at'])) {
+        return false;
+    }
+    return !array_key_exists('admin_access', $agent) || !empty($agent['admin_access']);
+}
+
+function simorgh_agent_set_manager(string $agentId, bool $manager): ?array
+{
+    return simorgh_store_mutate('agents', function (array &$store) use ($agentId, $manager) {
+        if (empty($store['agents'][$agentId])) {
+            return null;
+        }
+        $agent = $store['agents'][$agentId];
+        $agent['is_manager'] = $manager;
+        $agent['role'] = $manager ? 'manager' : 'worker';
+        $agent['admin_access'] = $manager;
+        $store['agents'][$agentId] = $agent;
+        return simorgh_agent_public_record($agent);
+    });
+}
+
+function simorgh_agent_login_admin(string $agentId, string $token): array
+{
+    if (!simorgh_agent_verify_token($agentId, $token)) {
+        arta_error('شناسه یا توکن ایجنت معتبر نیست.', 401);
+    }
+    $store = simorgh_store_read('agents');
+    $agent = $store['agents'][$agentId] ?? null;
+    if (!$agent || !simorgh_agent_has_admin_access($agent)) {
+        arta_error('این ایجنت اجازهٔ دسترسی به پنل مدیریت را ندارد.', 403);
+    }
+    $sessionToken = bin2hex(random_bytes(32));
+    $csrf = bin2hex(random_bytes(24));
+    $now = time();
+    simorgh_store_mutate('admin', function (array &$store) use ($sessionToken, $csrf, $now, $agentId): void {
+        $store['sessions'][hash('sha256', $sessionToken)] = [
+            'username' => 'agent:' . $agentId,
+            'csrf' => $csrf,
+            'created_at' => $now,
+            'expires_at' => $now + 43200,
+            'auth_type' => 'agent',
+            'agent_id' => $agentId,
+        ];
+        $store['audit'][] = ['at' => arta_now(), 'action' => 'agent_admin_login', 'agent_id' => $agentId];
+        $store['audit'] = array_slice($store['audit'], -500);
+    });
+    simorgh_set_cookie(SIMORGH_ADMIN_COOKIE, $sessionToken, $now + 43200);
+    return ['csrf' => $csrf, 'agent_id' => $agentId, 'username' => 'agent:' . $agentId];
 }
 
 function simorgh_agent_register(array $payload): array
@@ -929,6 +1178,23 @@ function simorgh_agent_register(array $payload): array
             $agent['metadata'] = $payload['metadata'];
         } elseif (!isset($agent['metadata'])) {
             $agent['metadata'] = [];
+        }
+        if (array_key_exists('is_manager', $payload) || array_key_exists('manager', $payload)) {
+            $agent['is_manager'] = !empty($payload['is_manager']) || !empty($payload['manager']);
+            $agent['role'] = $agent['is_manager'] ? 'manager' : 'worker';
+            $agent['admin_access'] = $agent['is_manager'];
+        }
+        if (array_key_exists('admin_access', $payload)) {
+            $agent['admin_access'] = !empty($payload['admin_access']) && simorgh_agent_is_manager($agent);
+        }
+        if (array_key_exists('bridge_enabled', $payload)) {
+            $agent['bridge_enabled'] = !empty($payload['bridge_enabled']);
+        }
+        if (!isset($agent['is_manager'])) {
+            $agent['is_manager'] = false;
+        }
+        if (!isset($agent['bridge_enabled'])) {
+            $agent['bridge_enabled'] = false;
         }
         $agent['last_heartbeat'] = $now;
         $agent['removed_at'] = null;
@@ -1109,6 +1375,69 @@ function simorgh_agent_renew_leases(string $agentId, array $requestIds): array
     });
 }
 
+function simorgh_agent_workload(array $requests, bool $assistant): array
+{
+    $loads = [];
+    foreach ($requests as $request) {
+        $isAssistant = (string) ($request['route'] ?? 'worker') === 'assistant';
+        if ($isAssistant !== $assistant) {
+            continue;
+        }
+        $owner = '';
+        if (($request['status'] ?? '') === 'claimed') {
+            $owner = (string) ($request['claimed_by'] ?? $request['assigned_agent_id'] ?? '');
+        } elseif (($request['status'] ?? '') === 'pending') {
+            $owner = (string) ($request['assigned_agent_id'] ?? '');
+        }
+        if ($owner !== '') {
+            $loads[$owner] = ($loads[$owner] ?? 0) + 1;
+        }
+    }
+    return $loads;
+}
+
+function simorgh_pick_least_busy_agent(array $online, array &$loads, array $preferredIds = [], array $excluded = []): string
+{
+    $excluded = array_map('strval', $excluded);
+    $preference = [];
+    foreach (array_values($preferredIds) as $index => $agentId) {
+        $agentId = (string) $agentId;
+        if ($agentId !== '' && !array_key_exists($agentId, $preference)) {
+            $preference[$agentId] = $index;
+        }
+    }
+    $best = '';
+    $bestScore = null;
+    foreach ($online as $agentId => $agent) {
+        $agentId = (string) $agentId;
+        if (in_array($agentId, $excluded, true)) {
+            continue;
+        }
+        $capacity = max(1, (int) ($agent['capacity'] ?? 1));
+        $reserved = max(0, (int) ($loads[$agentId] ?? 0));
+        $reported = max(0, (int) ($agent['active_jobs'] ?? 0));
+        $effective = max($reserved, $reported);
+        if ($effective >= $capacity) {
+            continue;
+        }
+        $score = [
+            ($effective + 1) / $capacity,
+            $effective,
+            array_key_exists($agentId, $preference) ? $preference[$agentId] : 1000,
+            -$capacity,
+            $agentId,
+        ];
+        if ($bestScore === null || $score < $bestScore) {
+            $best = $agentId;
+            $bestScore = $score;
+        }
+    }
+    if ($best !== '') {
+        $loads[$best] = ($loads[$best] ?? 0) + 1;
+    }
+    return $best;
+}
+
 function simorgh_dispatch_requests(): array
 {
     $now = time();
@@ -1142,11 +1471,10 @@ function simorgh_dispatch_requests(): array
                 simorgh_request_fail($state, $id, 'پاسخ‌گویی Worker پس از چند تلاش کامل نشد؛ درخواست متوقف شد.');
                 $failed++;
                 continue;
-            } else {
-                $request['status'] = 'pending';
-                $request['dispatch_reason'] = 'lease_expired';
-                $expired++;
             }
+            $request['status'] = 'pending';
+            $request['dispatch_reason'] = 'lease_expired';
+            $expired++;
             $state['requests'][$id] = $request;
         }
 
@@ -1159,87 +1487,50 @@ function simorgh_dispatch_requests(): array
                 $online[(string) $agent['id']] = $agent;
             }
         }
-        $leases = [];
-        foreach ($state['requests'] as $request) {
-            if (($request['status'] ?? '') === 'claimed' && !empty($request['claimed_by'])) {
-                $leases[(string) $request['claimed_by']] = ($leases[(string) $request['claimed_by']] ?? 0) + 1;
+
+        // The Agent manager inspects real capacity.  Already claimed Jobs and
+        // pending reservations both count, so two commands arriving together
+        // are not handed to the same Agent while another Agent is idle.
+        $loads = simorgh_agent_workload($state['requests'], false);
+        $pendingIds = array_keys(array_filter($state['requests'], function ($request) {
+            return ($request['status'] ?? '') === 'pending' && ($request['route'] ?? 'worker') !== 'assistant';
+        }));
+        // Existing pending reservations are rebuilt below in creation order;
+        // remove them from the initial snapshot so they are not double-counted.
+        foreach ($pendingIds as $pendingId) {
+            $owner = (string) ($state['requests'][$pendingId]['assigned_agent_id'] ?? '');
+            if ($owner !== '' && isset($loads[$owner])) {
+                $loads[$owner] = max(0, $loads[$owner] - 1);
             }
         }
-        $available = [];
-        foreach ($online as $agentId => $agent) {
-            $capacity = max(1, (int) ($agent['capacity'] ?? 1));
-            $busy = max((int) ($leases[$agentId] ?? 0), (int) ($agent['active_jobs'] ?? 0));
-            $available[$agentId] = max(0, $capacity - $busy);
-        }
-
-        $pendingIds = array_keys(array_filter($state['requests'], fn($request) => ($request['status'] ?? '') === 'pending'));
         usort($pendingIds, function ($a, $b) use ($state) {
             return strcmp((string) ($state['requests'][$a]['created_at'] ?? ''), (string) ($state['requests'][$b]['created_at'] ?? ''));
         });
+
         $assigned = 0;
         foreach ($pendingIds as $requestId) {
             $request = $state['requests'][$requestId];
-            if (($request['route'] ?? 'worker') === 'assistant') {
-                continue;
-            }
-            $current = (string) ($request['assigned_agent_id'] ?? '');
-            if ($current !== '' && isset($online[$current])) {
-                continue;
-            }
-            if ($current !== '' && !isset($online[$current])) {
-                $request['assigned_agent_id'] = '';
-                $request['dispatch_reason'] = 'worker_offline';
-            }
+            $previous = (string) ($request['assigned_agent_id'] ?? '');
             $excluded = array_map('strval', is_array($request['excluded_agent_ids'] ?? null) ? $request['excluded_agent_ids'] : []);
             $conversation = $chatStore['conversations'][$request['conversation_id'] ?? ''] ?? null;
             $user = $identityStore['users'][$request['user_id'] ?? ''] ?? null;
-            $sticky = (string) ($user['assigned_agent_id'] ?? '');
-            if ($sticky === '' && $conversation) {
-                $sticky = (string) ($conversation['assigned_agent_id'] ?? '');
-            }
-            if ($sticky !== '' && in_array($sticky, $excluded, true)) {
-                $sticky = '';
-            }
-            $target = '';
-            $reason = '';
-            if ($sticky !== '' && isset($online[$sticky])) {
-                if (($available[$sticky] ?? 0) > 0) {
-                    $target = $sticky;
-                    $reason = 'sticky_user';
-                }
-            } else {
-                $candidates = array_values(array_filter(array_keys($online), function ($agentId) use ($available, $excluded) {
-                    return ($available[$agentId] ?? 0) > 0 && !in_array($agentId, $excluded, true);
-                }));
-                if (!$candidates && $excluded) {
-                    // Exclusion is a preference for failover, not a dead end:
-                    // when every eligible Worker has already tried, allow a
-                    // fresh attempt instead of leaving the Job queued forever.
-                    $excluded = [];
-                    $request['excluded_agent_ids'] = [];
-                    $candidates = array_values(array_filter(array_keys($online), function ($agentId) use ($available) {
-                        return ($available[$agentId] ?? 0) > 0;
-                    }));
-                    $reason = 'retry_all_workers';
-                }
-                if ($candidates) {
-                    usort($candidates, function ($a, $b) use ($available, $online) {
-                        $freeA = $available[$a] ?? 0;
-                        $freeB = $available[$b] ?? 0;
-                        $ratioA = $freeA / max(1, (int) ($online[$a]['capacity'] ?? 1));
-                        $ratioB = $freeB / max(1, (int) ($online[$b]['capacity'] ?? 1));
-                        if ($ratioA === $ratioB) {
-                            return $freeB <=> $freeA;
-                        }
-                        return $ratioB <=> $ratioA;
-                    });
-                    $target = $candidates[0];
-                    if ($reason === '') {
-                        $reason = $sticky !== '' ? 'sticky_failover' : 'least_loaded';
-                    }
-                }
+            $preferred = array_values(array_filter([
+                $previous,
+                (string) ($conversation['assigned_agent_id'] ?? ''),
+                (string) ($user['assigned_agent_id'] ?? ''),
+            ]));
+
+            $target = simorgh_pick_least_busy_agent($online, $loads, $preferred, $excluded);
+            $reason = 'least_busy';
+            if ($target === '' && $excluded) {
+                // Exclusion is failover history, not a reason to leave a Job
+                // queued forever when every eligible Worker has recovered.
+                $target = simorgh_pick_least_busy_agent($online, $loads, $preferred, []);
+                $reason = 'retry_all_workers';
             }
             if ($target === '') {
+                $request['assigned_agent_id'] = '';
+                $request['dispatch_reason'] = $online ? 'waiting_for_capacity' : 'waiting_for_worker';
                 $state['requests'][$requestId] = $request;
                 continue;
             }
@@ -1248,11 +1539,20 @@ function simorgh_dispatch_requests(): array
             $request['dispatch_reason'] = $reason;
             $request['excluded_agent_ids'] = $excluded;
             $state['requests'][$requestId] = $request;
-            $available[$target] = max(0, ($available[$target] ?? 0) - 1);
-            $assigned++;
+            if ($previous !== $target) {
+                $assigned++;
+            }
         }
+
         $queued = count(array_filter($state['requests'], fn($request) => ($request['status'] ?? '') === 'pending'));
         $activeLeases = count(array_filter($state['requests'], fn($request) => ($request['status'] ?? '') === 'claimed'));
+        $workerLoads = [];
+        foreach ($online as $agentId => $agent) {
+            $workerLoads[$agentId] = [
+                'load' => (int) ($loads[$agentId] ?? 0),
+                'capacity' => max(1, (int) ($agent['capacity'] ?? 1)),
+            ];
+        }
         return [
             'online_workers' => count($online),
             'queued' => $queued,
@@ -1260,6 +1560,66 @@ function simorgh_dispatch_requests(): array
             'assigned_now' => $assigned,
             'expired_leases' => $expired,
             'failed' => $failed,
+            'loads' => $workerLoads,
+        ];
+    });
+}
+
+function simorgh_bridge_dispatch_requests(): array
+{
+    return arta_mutate_state(function (array &$state): array {
+        $agentStore = simorgh_store_read('agents');
+        $online = [];
+        foreach ($agentStore['agents'] as $agent) {
+            if (!empty($agent['bridge_enabled']) && simorgh_agent_is_online($agent, SIMORGH_AGENT_HEARTBEAT_TTL)) {
+                $online[(string) $agent['id']] = $agent;
+            }
+        }
+        if (!$online) {
+            return ['online_agents' => 0, 'assigned_now' => 0, 'queued' => count(array_filter(
+                $state['requests'],
+                fn($request) => ($request['status'] ?? '') === 'pending' && ($request['route'] ?? 'worker') === 'assistant'
+            ))];
+        }
+        $loads = simorgh_agent_workload($state['requests'], true);
+        $pendingIds = array_keys(array_filter($state['requests'], function ($request) {
+            return ($request['status'] ?? '') === 'pending' && ($request['route'] ?? 'worker') === 'assistant';
+        }));
+        foreach ($pendingIds as $pendingId) {
+            $owner = (string) ($state['requests'][$pendingId]['assigned_agent_id'] ?? '');
+            if ($owner !== '' && isset($loads[$owner])) {
+                $loads[$owner] = max(0, $loads[$owner] - 1);
+            }
+        }
+        usort($pendingIds, function ($a, $b) use ($state) {
+            return strcmp((string) ($state['requests'][$a]['created_at'] ?? ''), (string) ($state['requests'][$b]['created_at'] ?? ''));
+        });
+        $assigned = 0;
+        foreach ($pendingIds as $requestId) {
+            $request = $state['requests'][$requestId];
+            $previous = (string) ($request['assigned_agent_id'] ?? '');
+            $preferred = array_values(array_filter([$previous]));
+            $target = simorgh_pick_least_busy_agent($online, $loads, $preferred);
+            if ($target === '') {
+                $state['requests'][$requestId] = $request;
+                continue;
+            }
+            $request['assigned_agent_id'] = $target;
+            $request['claimed_by'] = '';
+            $request['assigned_at'] = arta_now();
+            $request['dispatch_reason'] = 'agent_manager_least_busy';
+            $state['requests'][$requestId] = $request;
+            if ($previous !== $target) {
+                $assigned++;
+            }
+        }
+        return [
+            'online_agents' => count($online),
+            'assigned_now' => $assigned,
+            'queued' => count(array_filter(
+                $state['requests'],
+                fn($request) => ($request['status'] ?? '') === 'pending' && ($request['route'] ?? 'worker') === 'assistant'
+            )),
         ];
     });
 }

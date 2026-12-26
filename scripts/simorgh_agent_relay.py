@@ -38,6 +38,10 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "eafcmobil301-cell/arena-ai")
 STATE_PATH = Path("/tmp/simorgh_agent_relay_state.json")
 ARTIFACT_DIR = Path("/tmp/simorgh-agent-artifacts")
 ISSUE_PREFIX = "SIMORGH-REQ-"
+AGENT_ID = os.environ.get("SIMORGH_AGENT_ID", "simorgh-tool-agent").strip() or "simorgh-tool-agent"
+AGENT_NAME = os.environ.get("SIMORGH_AGENT_NAME", AGENT_ID).strip() or AGENT_ID
+AGENT_CAPACITY = max(1, int(os.environ.get("SIMORGH_AGENT_CAPACITY", "1") or "1"))
+AGENT_MANAGER = os.environ.get("SIMORGH_AGENT_MANAGER", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def log(message: str) -> None:
@@ -67,6 +71,7 @@ def bridge(path: str, key: str, *, method: str = "GET", payload: dict | None = N
         headers={
             "X-Simorgh-Agent-Key": key,
             "X-ARTA-Agent-Key": key,
+            "X-Simorgh-Agent-Id": AGENT_ID,
             "Content-Type": "application/json",
             "Cache-Control": "no-store",
         },
@@ -150,6 +155,7 @@ def upload_artifact(path: Path, name: str, kind: str, request_id: str, key: str,
         headers={
             "X-Simorgh-Agent-Key": key,
             "X-ARTA-Agent-Key": key,
+            "X-Simorgh-Agent-Id": AGENT_ID,
             "Content-Type": f"multipart/form-data; boundary={boundary}",
             "Content-Length": str(len(body)),
             "Cache-Control": "no-store",
@@ -222,8 +228,20 @@ def main() -> None:
 
     while True:
         try:
-            bridge("/api/agent-bridge/heartbeat", agent_key, method="POST", payload={})
-            inbox = bridge("/api/agent-bridge/inbox", agent_key)
+            unanswered = len([item for item in state["issues"] if item not in state["answered"]])
+            heartbeat = {
+                "agent_id": AGENT_ID,
+                "name": AGENT_NAME,
+                "capacity": AGENT_CAPACITY,
+                "active_jobs": min(unanswered, AGENT_CAPACITY),
+                "bridge_enabled": True,
+                "version": "simorgh-bridge-relay-2",
+                "metadata": {"transport": "github-issue-relay", "manager": AGENT_MANAGER},
+            }
+            if AGENT_MANAGER:
+                heartbeat["is_manager"] = True
+            bridge("/api/agent-bridge/heartbeat", agent_key, method="POST", payload=heartbeat)
+            inbox = bridge("/api/agent-bridge/inbox?agent_id=" + urllib.parse.quote(AGENT_ID), agent_key)
 
             # Recover issue numbers before publishing any pending request.
             # A restarted runner must reuse an open issue, not create a
@@ -242,6 +260,11 @@ def main() -> None:
                 request_id = str(item.get("id") or "")
                 if not request_id or request_id in state["issues"]:
                     continue
+                assigned = str(item.get("assigned_agent_id") or "")
+                if assigned and assigned != AGENT_ID:
+                    continue
+                history = item.get("history") if isinstance(item.get("history"), list) else []
+                messages = item.get("messages") if isinstance(item.get("messages"), list) else []
                 encrypted = encrypt_payload({
                     "request_id": request_id,
                     "message": str(item.get("message") or ""),
@@ -252,6 +275,9 @@ def main() -> None:
                     "job_id": item.get("job_id"),
                     "model": item.get("model"),
                     "route": "assistant",
+                    "assigned_agent_id": AGENT_ID,
+                    "history": history,
+                    "messages": messages,
                 }, agent_key)
                 issue = gh_api(f"repos/{REPO}/issues", method="POST", fields={
                     "title": f"{ISSUE_PREFIX}{request_id}",
@@ -259,7 +285,21 @@ def main() -> None:
                 })
                 state["issues"][request_id] = int(issue["number"])
                 save_state(state)
-                log(f"published encrypted request {request_id} as issue #{issue['number']}")
+                log(f"published encrypted request {request_id} as issue #{issue['number']} for {AGENT_ID}")
+                try:
+                    bridge(
+                        f"/api/agent-bridge/requests/{request_id}/progress",
+                        agent_key,
+                        method="POST",
+                        payload={
+                            "agent_id": AGENT_ID,
+                            "stage": "reading",
+                            "message": f"Agent دستور را گرفت؛ {len(history)} پیام قبلی این گفت‌وگو در حال بررسی است…",
+                            "progress": 0.16,
+                        },
+                    )
+                except Exception as exc:
+                    log(f"progress update for {request_id} failed: {type(exc).__name__}: {exc}")
 
             for request_id, issue_number in list(state["issues"].items()):
                 if request_id in state["answered"]:
@@ -281,12 +321,32 @@ def main() -> None:
                 answer = str(answer_payload.get("answer") or "").strip()
                 raw_result = answer_payload.get("result") if isinstance(answer_payload.get("result"), dict) else {}
                 result = materialize_result(raw_result, request_id, agent_key)
-                bridge(f"/api/agent-bridge/requests/{request_id}/claim", agent_key, method="POST", payload={})
+                bridge(
+                    f"/api/agent-bridge/requests/{request_id}/claim",
+                    agent_key,
+                    method="POST",
+                    payload={"agent_id": AGENT_ID},
+                )
+                try:
+                    bridge(
+                        f"/api/agent-bridge/requests/{request_id}/progress",
+                        agent_key,
+                        method="POST",
+                        payload={
+                            "agent_id": AGENT_ID,
+                            "stage": "delivering",
+                            "message": "خروجی آماده شد؛ در حال بازگرداندن نتیجه به همان گفت‌وگو…",
+                            "progress": 0.95,
+                            "result": result,
+                        },
+                    )
+                except Exception as exc:
+                    log(f"delivery progress for {request_id} failed: {type(exc).__name__}: {exc}")
                 response = bridge(
                     f"/api/agent-bridge/requests/{request_id}/respond",
                     agent_key,
                     method="POST",
-                    payload={"answer": answer, "result": result},
+                    payload={"answer": answer, "result": result, "agent_id": AGENT_ID},
                 )
                 request = response.get("request") or {}
                 if request.get("status") != "completed":

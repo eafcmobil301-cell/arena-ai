@@ -346,6 +346,22 @@ function worker_request_messages(array $request, array $messages, array $config)
     return $result;
 }
 
+function worker_report_progress(array $config, string $requestId, string $stage, string $message, float $progress, array $result = []): void
+{
+    try {
+        worker_api($config, 'POST', '/api/agent/requests/' . $requestId . '/progress', [
+            'agent_id' => $config['agent_id'],
+            'stage' => $stage,
+            'message' => $message,
+            'progress' => $progress,
+            'result' => $result,
+        ]);
+    } catch (Throwable $error) {
+        // Progress reporting must never abort the actual answer.
+        worker_log('ثبت مرحلهٔ ' . $stage . ' ناموفق بود: ' . substr($error->getMessage(), 0, 240), $config);
+    }
+}
+
 function worker_extract_answer(array $response): string
 {
     $candidates = [
@@ -372,17 +388,32 @@ function worker_brain_http(array $messages, array $payload, array $config, calla
         throw new RuntimeException('نشانی brain_url تنظیم نشده است.');
     }
     if ($brain === 'pollinations') {
-        $prompt = '';
-        foreach (array_reverse($messages) as $message) {
-            if (($message['role'] ?? '') === 'user' && trim((string) ($message['content'] ?? '')) !== '') {
-                $prompt = trim((string) $message['content']);
-                break;
+        $lines = [];
+        foreach ($messages as $message) {
+            $role = (string) ($message['role'] ?? '');
+            if (!in_array($role, ['user', 'assistant'], true)) {
+                continue;
             }
+            $content = trim((string) ($message['content'] ?? ''));
+            if ($content === '') {
+                continue;
+            }
+            $lines[] = ($role === 'assistant' ? 'Assistant' : 'User') . ': ' . $content;
         }
-        if ($prompt === '') {
+        if (!$lines) {
             throw new RuntimeException('پیام کاربر برای brain پیدا نشد.');
         }
-        $prompt = "Answer clearly in Persian unless the user asks otherwise. User request: " . $prompt;
+        $lines = array_slice($lines, -20);
+        while (count($lines) > 1 && strlen(implode("\n", $lines)) > 6500) {
+            array_shift($lines);
+        }
+        $transcript = implode("\n", $lines);
+        if (strlen($transcript) > 6500) {
+            $transcript = substr($transcript, -6500);
+        }
+        $prompt = "Answer clearly in Persian unless the user asks otherwise. "
+            . "Use the conversation history below; the final User line is the current command. "
+            . "Keep the context of this same conversation.\n\n" . $transcript;
         $model = trim((string) ($config['brain_model'] ?: 'openai')) ?: 'openai';
         $endpoint = rtrim($url, '/') . '/' . rawurlencode($prompt) . '?' . http_build_query([
             'model' => $model,
@@ -570,8 +601,20 @@ function worker_process_request(array $request, array $config, array &$state, ca
     $messages = is_array($claimed['messages'] ?? null) ? $claimed['messages'] : [];
     $model = (string) ($request['model'] ?? 'simorgh-1');
     $brainMessages = worker_request_messages($request, $messages, $config);
+    $historyCount = max(0, count($messages) - 1);
     worker_log('Job ' . $requestId . ' گرفته شد؛ مدل ' . $model . ' و ' . count($messages) . ' پیام.', $config);
+    worker_report_progress(
+        $config,
+        $requestId,
+        'reading',
+        $historyCount > 0
+            ? 'در حال خواندن دستور تازه و ' . $historyCount . ' پیام قبلی همین گفت‌وگو…'
+            : 'در حال خواندن دستور و بررسی گفت‌وگوی جاری…',
+        0.22
+    );
+    worker_report_progress($config, $requestId, 'writing', 'در حال تولید پاسخ با مدل ' . $model . '…', 0.5);
     $answer = worker_think($brainMessages, $request, $config, $progress);
+    worker_report_progress($config, $requestId, 'finalizing', 'پاسخ آماده شد؛ در حال ثبت در همان گفت‌وگو…', 0.92);
     worker_api($config, 'POST', '/api/agent/requests/' . $requestId . '/respond', [
         'agent_id' => $config['agent_id'],
         'answer' => $answer,
