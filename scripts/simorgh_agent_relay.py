@@ -296,7 +296,7 @@ def main() -> None:
                 "capacity": AGENT_CAPACITY,
                 "active_jobs": min(reported_active, AGENT_CAPACITY),
                 "bridge_enabled": True,
-                "version": "simorgh-bridge-relay-3",
+                "version": "simorgh-bridge-relay-4",
                 "metadata": {"transport": "github-issue-relay", "manager": AGENT_MANAGER},
             }
             if AGENT_MANAGER:
@@ -393,137 +393,144 @@ def main() -> None:
                     continue
                 if not request_belongs_to_this_relay(state, request_id):
                     continue
-                comments = gh_api(f"repos/{REPO}/issues/{issue_number}/comments?per_page=100")
-                answer_payload = None
-                for comment in comments if isinstance(comments, list) else []:
-                    body = str(comment.get("body") or "").strip()
-                    comment_id = int(comment.get("id") or 0)
-                    if body.startswith(PROGRESS_PREFIX):
-                        if comment_id in state["progress_comments"]:
-                            continue
-                        # Stage updates are optional.  A failure here must not
-                        # block the real final answer from being delivered.
-                        state["progress_comments"].append(comment_id)
-                        state["progress_comments"] = state["progress_comments"][-2000:]
-                        try:
-                            encoded = RELAY_PREFIX + body[len(PROGRESS_PREFIX):]
-                            candidate = decrypt_payload(encoded, agent_key)
-                            if str(candidate.get("request_id") or "") != request_id:
+                try:
+                    comments = gh_api(f"repos/{REPO}/issues/{issue_number}/comments?per_page=100")
+                    answer_payload = None
+                    for comment in comments if isinstance(comments, list) else []:
+                        body = str(comment.get("body") or "").strip()
+                        comment_id = int(comment.get("id") or 0)
+                        if body.startswith(PROGRESS_PREFIX):
+                            if comment_id in state["progress_comments"]:
                                 continue
-                            raw_stage_result = candidate.get("result") if isinstance(candidate.get("result"), dict) else {}
-                            request_cache = state["artifact_cache"].setdefault(request_id, {})
-                            stage_result = materialize_result(raw_stage_result, request_id, agent_key, request_cache)
-                            if stage_result:
-                                state["staged_previews"][request_id] = True
-                            stage = str(candidate.get("stage") or "working")
-                            stage_payload = {
-                                "agent_id": AGENT_ID,
-                                "stage": stage,
-                                "message": str(candidate.get("message") or ""),
-                                "progress": candidate.get("progress", 0.5),
-                                "result": stage_result,
-                            }
+                            # Stage updates are optional.  A failure here must not
+                            # block the real final answer from being delivered.
+                            state["progress_comments"].append(comment_id)
+                            state["progress_comments"] = state["progress_comments"][-2000:]
+                            try:
+                                encoded = RELAY_PREFIX + body[len(PROGRESS_PREFIX):]
+                                candidate = decrypt_payload(encoded, agent_key)
+                                if str(candidate.get("request_id") or "") != request_id:
+                                    continue
+                                raw_stage_result = candidate.get("result") if isinstance(candidate.get("result"), dict) else {}
+                                request_cache = state["artifact_cache"].setdefault(request_id, {})
+                                stage_result = materialize_result(raw_stage_result, request_id, agent_key, request_cache)
+                                if stage_result:
+                                    state["staged_previews"][request_id] = True
+                                stage = str(candidate.get("stage") or "working")
+                                stage_payload = {
+                                    "agent_id": AGENT_ID,
+                                    "stage": stage,
+                                    "message": str(candidate.get("message") or ""),
+                                    "progress": candidate.get("progress", 0.5),
+                                    "result": stage_result,
+                                }
+                                bridge(
+                                    f"/api/agent-bridge/requests/{request_id}/progress",
+                                    agent_key,
+                                    method="POST",
+                                    payload=stage_payload,
+                                )
+                                save_state(state)
+                                log(f"forwarded stage {stage} for {request_id}")
+                            except Exception as exc:
+                                save_state(state)
+                                log(f"stage relay for {request_id} failed: {type(exc).__name__}: {exc}")
+                            continue
+                        if not body.startswith(RELAY_PREFIX):
+                            continue
+                        try:
+                            candidate = decrypt_payload(body, agent_key)
+                        except Exception:
+                            continue
+                        if str(candidate.get("request_id") or "") == request_id and candidate.get("answer"):
+                            answer_payload = candidate
+                    if not answer_payload:
+                        continue
+                    answer = str(answer_payload.get("answer") or "").strip()
+                    raw_result = answer_payload.get("result") if isinstance(answer_payload.get("result"), dict) else {}
+                    request_cache = state["artifact_cache"].setdefault(request_id, {})
+                    result = materialize_result(raw_result, request_id, agent_key, request_cache)
+                    bridge(
+                        f"/api/agent-bridge/requests/{request_id}/claim",
+                        agent_key,
+                        method="POST",
+                        payload={"agent_id": AGENT_ID},
+                    )
+                    artifacts = []
+                    if isinstance(result.get("primary"), dict):
+                        artifacts.append(result["primary"])
+                    if isinstance(result.get("artifacts"), list):
+                        artifacts.extend(item for item in result["artifacts"] if isinstance(item, dict))
+                    kinds = {str(item.get("kind") or "") for item in artifacts}
+                    preview_stage = (
+                        "image" if "image" in kinds
+                        else "video" if "video" in kinds
+                        else "audio" if "audio" in kinds
+                        else "delivering"
+                    )
+                    try:
+                        # Put the real generated media in the live progress area
+                        # before completing the Job.  A short pause lets the app's
+                        # polling render the preview while it is still a stage,
+                        # rather than showing only a final text bubble.
+                        if artifacts and not state["staged_previews"].get(request_id):
+                            label = {
+                                "image": "تصویر",
+                                "video": "ویدیو",
+                                "audio": "صدا",
+                            }.get(preview_stage, "خروجی")
                             bridge(
                                 f"/api/agent-bridge/requests/{request_id}/progress",
                                 agent_key,
                                 method="POST",
-                                payload=stage_payload,
+                                payload={
+                                    "agent_id": AGENT_ID,
+                                    "stage": preview_stage,
+                                    "message": f"{label} ساخته شد؛ در حال نمایش پیش‌نمایش و بازگرداندن آن به همین گفت‌وگو…",
+                                    "progress": 0.9,
+                                    "result": result,
+                                },
                             )
-                            save_state(state)
-                            log(f"forwarded stage {stage} for {request_id}")
-                        except Exception as exc:
-                            save_state(state)
-                            log(f"stage relay for {request_id} failed: {type(exc).__name__}: {exc}")
-                        continue
-                    if not body.startswith(RELAY_PREFIX):
-                        continue
-                    try:
-                        candidate = decrypt_payload(body, agent_key)
-                    except Exception:
-                        continue
-                    if str(candidate.get("request_id") or "") == request_id and candidate.get("answer"):
-                        answer_payload = candidate
-                if not answer_payload:
-                    continue
-                answer = str(answer_payload.get("answer") or "").strip()
-                raw_result = answer_payload.get("result") if isinstance(answer_payload.get("result"), dict) else {}
-                request_cache = state["artifact_cache"].setdefault(request_id, {})
-                result = materialize_result(raw_result, request_id, agent_key, request_cache)
-                bridge(
-                    f"/api/agent-bridge/requests/{request_id}/claim",
-                    agent_key,
-                    method="POST",
-                    payload={"agent_id": AGENT_ID},
-                )
-                artifacts = []
-                if isinstance(result.get("primary"), dict):
-                    artifacts.append(result["primary"])
-                if isinstance(result.get("artifacts"), list):
-                    artifacts.extend(item for item in result["artifacts"] if isinstance(item, dict))
-                kinds = {str(item.get("kind") or "") for item in artifacts}
-                preview_stage = (
-                    "image" if "image" in kinds
-                    else "video" if "video" in kinds
-                    else "audio" if "audio" in kinds
-                    else "delivering"
-                )
-                try:
-                    # Put the real generated media in the live progress area
-                    # before completing the Job.  A short pause lets the app's
-                    # polling render the preview while it is still a stage,
-                    # rather than showing only a final text bubble.
-                    if artifacts and not state["staged_previews"].get(request_id):
-                        label = {
-                            "image": "تصویر",
-                            "video": "ویدیو",
-                            "audio": "صدا",
-                        }.get(preview_stage, "خروجی")
+                            time.sleep(4)
                         bridge(
                             f"/api/agent-bridge/requests/{request_id}/progress",
                             agent_key,
                             method="POST",
                             payload={
                                 "agent_id": AGENT_ID,
-                                "stage": preview_stage,
-                                "message": f"{label} ساخته شد؛ در حال نمایش پیش‌نمایش و بازگرداندن آن به همین گفت‌وگو…",
-                                "progress": 0.9,
+                                "stage": "delivering",
+                                "message": "خروجی آماده شد؛ در حال بازگرداندن نتیجه به همان گفت‌وگو…",
+                                "progress": 0.97,
                                 "result": result,
                             },
                         )
-                        time.sleep(4)
-                    bridge(
-                        f"/api/agent-bridge/requests/{request_id}/progress",
+                    except Exception as exc:
+                        log(f"delivery progress for {request_id} failed: {type(exc).__name__}: {exc}")
+                    response = bridge(
+                        f"/api/agent-bridge/requests/{request_id}/respond",
                         agent_key,
                         method="POST",
-                        payload={
-                            "agent_id": AGENT_ID,
-                            "stage": "delivering",
-                            "message": "خروجی آماده شد؛ در حال بازگرداندن نتیجه به همان گفت‌وگو…",
-                            "progress": 0.97,
-                            "result": result,
-                        },
+                        payload={"answer": answer, "result": result, "agent_id": AGENT_ID},
                     )
+                    request = response.get("request") or {}
+                    if request.get("status") != "completed":
+                        raise RuntimeError("Simorgh did not mark the request completed")
+                    state["answered"].append(request_id)
+                    save_state(state)
+                    gh_api(f"repos/{REPO}/issues/{issue_number}/comments", method="POST", fields={
+                        "body": "SIMORGH_RELAY_V1 delivery-confirmed",
+                    })
+                    gh_api(f"repos/{REPO}/issues/{issue_number}", method="PATCH", fields={"state": "closed"})
+                    log(f"delivered answer for {request_id} and closed issue #{issue_number}")
+                    if answer_payload.get("stop") is True:
+                        log("stop signal received; relay exiting")
+                        return
+                except urllib.error.HTTPError as exc:
+                    log(f"request {request_id} relay HTTP {exc.code}: {exc}")
+                    continue
                 except Exception as exc:
-                    log(f"delivery progress for {request_id} failed: {type(exc).__name__}: {exc}")
-                response = bridge(
-                    f"/api/agent-bridge/requests/{request_id}/respond",
-                    agent_key,
-                    method="POST",
-                    payload={"answer": answer, "result": result, "agent_id": AGENT_ID},
-                )
-                request = response.get("request") or {}
-                if request.get("status") != "completed":
-                    raise RuntimeError("Simorgh did not mark the request completed")
-                state["answered"].append(request_id)
-                save_state(state)
-                gh_api(f"repos/{REPO}/issues/{issue_number}/comments", method="POST", fields={
-                    "body": "SIMORGH_RELAY_V1 delivery-confirmed",
-                })
-                gh_api(f"repos/{REPO}/issues/{issue_number}", method="PATCH", fields={"state": "closed"})
-                log(f"delivered answer for {request_id} and closed issue #{issue_number}")
-                if answer_payload.get("stop") is True:
-                    log("stop signal received; relay exiting")
-                    return
+                    log(f"request {request_id} relay failed: {type(exc).__name__}: {exc}")
+                    continue
         except urllib.error.HTTPError as exc:
             log(f"HTTP {exc.code} while polling: {exc.read().decode('utf-8', errors='replace')[:300]}")
         except Exception as exc:
