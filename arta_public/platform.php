@@ -1632,6 +1632,14 @@ function simorgh_bridge_dispatch_requests(): array
                 $candidates = [$pinned => $online[$pinned]];
             }
             $preferred = array_values(array_filter([$previous, $pinned]));
+            // Keep a pending request on its assigned Agent while that Agent
+            // is online.  Reassigning on every inbox poll lets several Relays
+            // publish the same request before one of them claims it.
+            if ($pinned === '' && $previous !== '' && isset($online[$previous])) {
+                $request['dispatch_reason'] = 'sticky_agent_assignment';
+                $state['requests'][$requestId] = $request;
+                continue;
+            }
             $target = simorgh_pick_least_busy_agent($candidates, $loads, $preferred);
             if ($target === '') {
                 $state['requests'][$requestId] = $request;
