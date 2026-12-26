@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  models: read
   checks: write
 
 concurrency:
@@ -63,10 +62,10 @@ jobs:
               "poll_interval": 2,
               "heartbeat_interval": 10,
               "lease_renew_interval": 5,
-              "brain": "openai",
-              "brain_url": "https://models.github.ai/inference/chat/completions",
-              "brain_api_key": os.environ["GITHUB_TOKEN"],
-              "brain_model": os.environ.get("GITHUB_MODEL", "openai/gpt-4o-mini"),
+              "brain": "pollinations",
+              "brain_url": "https://text.pollinations.ai",
+              "brain_api_key": "",
+              "brain_model": "openai",
               "brain_timeout": 120,
               "state_file": "/tmp/github-agent-state.json",
               "log_file": "/tmp/github-agent.log",

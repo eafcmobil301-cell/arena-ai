@@ -1,6 +1,6 @@
 # ایجنت GitHub سیمرغ
 
-این پوشه برای گفتگویی است که دسترسی GitHub به مخزن `eafcmobil301-cell/arena-ai` را فعال کرده است. ایجنت با خواندن همین پوشه می‌تواند یک **Worker واقعی و احرازهویت‌شده** را روی GitHub Actions اجرا کند؛ پاسخ از GitHub Models می‌آید و در همان Job و Conversation سیمرغ ثبت می‌شود.
+این پوشه برای گفتگویی است که دسترسی GitHub به مخزن `eafcmobil301-cell/arena-ai` را فعال کرده است. ایجنت با خواندن همین پوشه می‌تواند یک **Worker واقعی و احرازهویت‌شده** را روی GitHub Actions اجرا کند؛ پاسخ از یک LLM واقعی بیرونی می‌آید و در همان Job و Conversation سیمرغ ثبت می‌شود.
 
 ## اجرا در گفتگوی جدید
 
@@ -26,7 +26,7 @@ Workflow زمان‌بندی‌شده هر پنج دقیقه یک Connector وا
 ## امنیت
 
 - `SIMORGH_AGENT_TOKEN` در GitHub Actions Secret نگه داشته می‌شود؛ آن را در Git، issue، PR، log یا گفتگو قرار نده.
-- Workflow از `GITHUB_TOKEN` کوتاه‌عمر با مجوز `models: read` برای مغز GitHub Models استفاده می‌کند.
+- Workflow برای مغز از Pollinations استفاده می‌کند و هیچ کلید مدیریت یا Secret اضافه‌ای لازم ندارد.
 - هیچ پاسخ ساختگی تولید نمی‌شود. Connector بدون مغز واقعی Job نمی‌گیرد.
 - برای چرخش توکن، ایجنت `arena-github-agent-01` را در پنل مدیریت حذف/دوباره ثبت کن و Secret را به‌روزرسانی کن.
 
