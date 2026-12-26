@@ -78,6 +78,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
 
         webView = new WebView(this);
+        webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         webView.setBackgroundColor(Color.WHITE);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
