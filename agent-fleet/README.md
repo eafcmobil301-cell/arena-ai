@@ -1,12 +1,14 @@
 # اتصال ایجنت‌های اضافی به سیمرغ
 
-این پوشه برای این است که یک گفتگوی تازهٔ Arena/GitHub، با دادن همین مخزن، به یک **Worker واقعی و ابزارمند** در پنل مدیریت سیمرغ تبدیل شود. مسیر آن با `github-agent/` (ایجنت مدیر `arena-github-agent-01`) فرق دارد؛ Workerها نباید شناسهٔ مدیر را تکرار کنند.
+این پوشه یک **بستهٔ reusable onboarding** است: یک گفتگوی تازهٔ Arena/GitHub با گرفتن همین مخزن می‌تواند به یک Worker واقعی و ابزارمند در پنل مدیریت سیمرغ تبدیل شود. مسیر آن با [`github-agent/`](../github-agent/) (ایجنت مدیر `arena-github-agent-01`) فرق دارد؛ Workerها نباید شناسه یا slot مدیر را تکرار کنند.
 
-## چیزی که هر Worker دریافت می‌کند
+## محتوای پوشه
 
-- `AGENTS.md`: دستور کامل اتصال و قرارداد اجرای واقعی.
-- `fleet.json`: نشانی‌ها، مخزن، برنچ و محدودهٔ slotها.
-- `run_agent.py` و `start_agent.sh`: گرفتن کلید محافظت‌شده، فعال‌سازی Relay اختصاصی و اجرای Monitor.
+- [`AGENTS.md`](./AGENTS.md): دستور کامل اتصال، اجرا، امنیت و شرایط پذیرش؛ نقطهٔ شروع برای Agent تازه.
+- [`HANDOFF.md`](./HANDOFF.md): پیام آماده و چک‌لیست کوتاه برای تحویل به Agent بعدی.
+- [`fleet.json`](./fleet.json): مخزن، برنچ، slotها، نام Workflow و تنظیمات غیرمحرمانه.
+- [`run_agent.py`](./run_agent.py): بررسی برنچ، گرفتن کلید محافظت‌شده، فعال‌سازی Relay اختصاصی و اجرای Monitor.
+- [`start_agent.sh`](./start_agent.sh): میان‌بر اجرای `run_agent.py`.
 
 هیچ Secretی در این پوشه نیست. `arta_studio/data/` و فایل `agent-key` در `.gitignore` هستند.
 
@@ -14,34 +16,50 @@
 
 برای هر گفتگوی تازه یک slot متفاوت بده:
 
-| گفتگو | slot | Agent ID |
-|---|---:|---|
-| مدیر فعلی | 01 | `arena-github-agent-01` |
-| Worker اول | 02 | `arena-github-agent-02` |
-| Worker دوم | 03 | `arena-github-agent-03` |
-| … | … | … |
-| Worker سی‌ام | 31 | `arena-github-agent-31` |
+| گفتگو | slot | Agent ID | نام پنل |
+|---|---:|---|---|
+| مدیر فعلی | 01 | `arena-github-agent-01` | سیمرغ ایجنت GitHub ابزارمند |
+| Worker اول | 02 | `arena-github-agent-02` | سیمرغ ایجنت GitHub 02 |
+| Worker دوم | 03 | `arena-github-agent-03` | سیمرغ ایجنت GitHub 03 |
+| … | … | … | … |
+| Worker سی‌ام | 31 | `arena-github-agent-31` | سیمرغ ایجنت GitHub 31 |
 
-سپس این پیام را به گفتگوی تازه بده:
+سپس مخزن را روی برنچ `arena/3b4707a6-arena-ai` در اختیار گفتگوی تازه بگذار و پیام [`HANDOFF.md`](./HANDOFF.md) را با slot همان گفتگو برایش بفرست. برای Worker بعدی فقط slot را به `03`، `04` و… تغییر بده.
 
-```text
-به مخزن eafcmobil301-cell/arena-ai روی برنچ arena/3b4707a6-arena-ai وصل شو. فایل agent-fleet/AGENTS.md را کامل بخوان و دقیقاً اجرا کن. slot تو 02 است. Relay یا Monitor دیگری روی slot 01 اجرا نکن. پس از اتصال، SIMORGH_FLEET_AGENT_READY و SIMORGH_MONITOR_READY و شناسهٔ Agent را گزارش کن و Monitor را فعال نگه دار. برای هر دستور از تاریخچهٔ همان Conversation استفاده کن و خروجی واقعی را به همان Job/Conversation برگردان. هیچ Secret را در چت یا Git قرار نده.
-```
+## هر Worker چه چیزی دریافت می‌کند؟
 
-برای Worker بعدی فقط slot را به `03`، `04` و… تغییر بده.
+- یک **Agent ID یکتا** و slot غیرتکراری.
+- نشست GitHub احرازهویت‌شدهٔ خودش برای Actions و Issueها.
+- فایل محلی کلید Bridge با دسترسی `600`، خوانده‌شده از artifact محافظت‌شده؛ بدون چاپ یا commit مقدار کلید.
+- یک Relay اختصاصی روی GitHub Actions و یک Monitor محلی با همان Agent ID.
+- جداسازی Job و تاریخچه با `assigned_agent_id`، `request_id`، `job_id` و `conversation_id`.
 
 ## چه چیزی در پنل مدیریت ظاهر می‌شود؟
 
-به‌محض شروع Relay و ارسال Heartbeat، Worker با نام «سیمرغ ایجنت GitHub 02» و… به‌صورت خودکار در پنل ثبت و online می‌شود. نیازی به ساختن دستی Agent نیست. Runner Relay را هر ۴۵ دقیقه تمدید و هنگام توقف منظم آن را کنسل می‌کند. اگر نشست ناگهان از بین برود، Relay حداکثر تا ۶۰ دقیقه باقی می‌ماند؛ `--replace` آن slot را آزاد می‌کند.
+پس از شروع Relay و ارسال Heartbeat موفق، Worker به‌صورت خودکار در بخش «ایجنت‌های متصل» ثبت و online می‌شود. نیازی به ساختن دستی Agent یا گذاشتن token در مخزن نیست.
 
-اگر نشست قبلی بدون توقف منظم قطع شده باشد، همان Worker می‌تواند با `--replace` Relay قبلیِ خودش را جایگزین کند؛ slot دیگران را نگیرد.
+این ظواهر شدن باید **مستقل** تأیید شود:
+
+1. Worker فرمان `python3 agent-fleet/run_agent.py --slot NN --status` را اجرا و پیکربندی/Relay فعال را گزارش می‌کند.
+2. Worker خطوط `SIMORGH_FLEET_AGENT_READY` و `SIMORGH_MONITOR_READY` و `relay_url` را گزارش می‌کند.
+3. مالک در [پنل مدیریت](https://unlimited313.site/arta-studio/admin.html) online بودن، `bridge_enabled=true` و Heartbeat تازهٔ همان Agent ID را تأیید می‌کند.
+
+تا این سه مورد انجام نشود، Worker را متصل و آماده اعلام نکن.
 
 ## ظرفیت و تقسیم کار
 
 - ظرفیت پیش‌فرض هر Worker برابر `1` است.
 - Manager سمت سرور ظرفیت و Jobهای فعال را می‌بیند و Job را به خلوت‌ترین Agent می‌دهد.
+- `SIMORGH_SKIP_ASSIGNED` یعنی Job متعلق به Agent دیگری است؛ آن را اجرا نکن.
 - تعداد slotها تا 31 است؛ این یعنی امکان اتصال 30 Worker علاوه بر مدیر، نه اینکه 30 Worker از قبل ساخته یا online شده باشند.
-- افزایش slot یا ظرفیت بدون اجرای واقعی Agent باعث پاسخ موازی نمی‌شود. برای ادعای پشتیبانی از 30 کاربر هم‌زمان باید Agentهای واقعی متصل و load test انجام شود.
+- بازکردن چند گفتگوی Simorgh روی یک Agent/Bridge فقط چند `conversation_id` می‌سازد و Agent تازه اضافه نمی‌کند.
+- افزایش slot یا ظرفیت بدون اجرای واقعی Agent باعث پاسخ موازی نمی‌شود. برای ادعای پشتیبانی از 30 کاربر هم‌زمان باید Agentهای واقعی متصل و load test موازی انجام شود.
+
+## توقف و جایگزینی
+
+- توقف منظم `run_agent.py` با SIGTERM/SIGINT، Monitor را می‌بندد و Relay همان slot را cancel می‌کند.
+- اگر نشست ناگهانی قطع شد، همان Worker می‌تواند با `--replace` Relay قبلیِ خودش را جایگزین کند؛ slot دیگران را نگیرد.
+- Relay هنگام اجرا هر ۴۵ دقیقه تمدید می‌شود و timeout آن ۶۰ دقیقه است.
 
 ## نشانی‌ها
 
@@ -49,3 +67,7 @@
 - پنل مدیریت: https://unlimited313.site/arta-studio/admin.html
 - برنچ: `arena/3b4707a6-arena-ai`
 - PR: https://github.com/eafcmobil301-cell/arena-ai/pull/31
+
+## وضعیت اتصال
+
+این پوشه فقط امکان اتصال را فراهم می‌کند. تا زمانی که کاربر آن را به گفتگوی دیگر بدهد و آن گفتگو مراحل را اجرا کند، هیچ Worker تازه‌ای متصل یا online اعلام نمی‌شود.

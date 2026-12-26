@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,8 +24,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FLEET = ROOT / "agent-fleet"
 CONFIG = json.loads((FLEET / "fleet.json").read_text(encoding="utf-8"))
-DEFAULT_KEY_FILE = ROOT / "arta_studio" / "data" / "public-bridge" / "agent-key"
-RELAY_WORKFLOW = "simorgh-agent-bridge.yml"
+DEFAULT_KEY_FILE = ROOT / str(CONFIG.get("agent_key_path", "arta_studio/data/public-bridge/agent-key"))
+RELAY_WORKFLOW = str(CONFIG.get("relay_workflow", "simorgh-agent-bridge.yml"))
+RELAY_TITLE_PREFIX = str(CONFIG.get("relay_title_prefix", "Simorgh Agent Bridge"))
+HOST_DEPLOY_WORKFLOW = str(CONFIG.get("host_deploy_workflow", "simorgh-host-deploy.yml"))
+AGENT_KEY_ARTIFACT = str(CONFIG.get("agent_key_artifact", "simorgh-agent-key"))
 ACTIVE_RUN_STATES = {"queued", "in_progress", "waiting", "pending", "requested"}
 
 
@@ -34,6 +38,47 @@ def agent_id_for_slot(slot: int) -> str:
     if slot < low or slot > high:
         raise ValueError(f"slot must be between {low} and {high}; got {slot}")
     return f"{CONFIG.get('agent_id_prefix', 'arena-github-agent')}-{slot:02d}"
+
+
+def relay_title_for_slot(slot: int) -> str:
+    return f"{RELAY_TITLE_PREFIX} slot {slot:02d}"
+
+
+def current_git_branch() -> str:
+    result = subprocess.run(
+        ["git", "-C", str(ROOT), "branch", "--show-current"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def ensure_expected_branch() -> None:
+    expected = str(CONFIG["branch"])
+    current = current_git_branch()
+    if current != expected:
+        raise RuntimeError(
+            f"current branch is {current or 'detached HEAD'}; "
+            f"check out {expected} before joining the fleet"
+        )
+
+
+def agent_key_status(path: Path) -> dict:
+    """Describe key presence and permissions without returning its value."""
+    present = valid_key(path)
+    mode = ""
+    if path.is_file():
+        try:
+            mode = oct(stat.S_IMODE(path.stat().st_mode))
+        except OSError:
+            mode = "unknown"
+    return {
+        "path": str(path),
+        "present": present,
+        "mode": mode,
+        "value_exposed": False,
+    }
 
 
 def valid_key(path: Path) -> bool:
@@ -46,6 +91,10 @@ def valid_key(path: Path) -> bool:
 def ensure_agent_key(path: Path, repository: str) -> None:
     """Load the protected host-deploy artifact without exposing its value."""
     if valid_key(path):
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
         print(f"SIMORGH_FLEET_KEY_READY {path}", flush=True)
         return
     if shutil.which("gh") is None:
@@ -54,7 +103,7 @@ def ensure_agent_key(path: Path, repository: str) -> None:
     listed = subprocess.run(
         [
             "gh", "run", "list", "--repo", repository,
-            "--workflow", "simorgh-host-deploy.yml", "--limit", "20",
+            "--workflow", HOST_DEPLOY_WORKFLOW, "--limit", "20",
             "--json", "databaseId,conclusion", "--jq", query,
         ],
         capture_output=True,
@@ -72,7 +121,7 @@ def ensure_agent_key(path: Path, repository: str) -> None:
         downloaded = subprocess.run(
             [
                 "gh", "run", "download", run_id, "--repo", repository,
-                "-n", "simorgh-agent-key", "-D", temp_dir,
+                "-n", AGENT_KEY_ARTIFACT, "-D", temp_dir,
             ],
             capture_output=True,
             text=True,
@@ -104,17 +153,75 @@ def gh_json(args: list[str]):
 def relay_runs(repository: str) -> list[dict]:
     payload = gh_json([
         "run", "list", "--repo", repository, "--workflow", RELAY_WORKFLOW,
-        "--limit", "60", "--json", "databaseId,displayTitle,status,conclusion,createdAt",
+        "--limit", str(int(CONFIG.get("relay_run_list_limit", 100))),
+        "--json", "databaseId,displayTitle,status,conclusion,createdAt,url",
     ])
     return payload if isinstance(payload, list) else []
 
 
 def active_relay_for_slot(repository: str, slot: int) -> dict | None:
-    title = f"Simorgh Agent Bridge slot {slot:02d}"
+    title = relay_title_for_slot(slot)
     for run in relay_runs(repository):
         if str(run.get("displayTitle") or "") == title and str(run.get("status") or "") in ACTIVE_RUN_STATES:
             return run
     return None
+
+
+def status_snapshot(slot: int, key_file: Path) -> dict:
+    """Return a secret-free view of this Worker's configuration and Relay.
+
+    Heartbeat is reported by the Relay to Simorgh.  The per-Agent proof is the
+    management panel row, which the owner can inspect without sharing the
+    admin password with the Worker.
+    """
+    agent_id = agent_id_for_slot(slot)
+    repository = str(CONFIG["repository"])
+    current = current_git_branch()
+    expected = str(CONFIG["branch"])
+    key = agent_key_status(key_file)
+    github_auth_ok = False
+    try:
+        github_auth_ok = subprocess.run(
+            ["gh", "auth", "status"],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).returncode == 0
+    except OSError:
+        pass
+    active = None
+    latest = None
+    error = ""
+    try:
+        runs = relay_runs(repository)
+        title = relay_title_for_slot(slot)
+        matching = [run for run in runs if str(run.get("displayTitle") or "") == title]
+        latest = matching[0] if matching else None
+        active = next(
+            (run for run in matching if str(run.get("status") or "") in ACTIVE_RUN_STATES),
+            None,
+        )
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+    return {
+        "agent_id": agent_id,
+        "slot": slot,
+        "repository": repository,
+        "branch": {"expected": expected, "current": current, "ok": current == expected},
+        "github_auth_ok": github_auth_ok,
+        "agent_key": key,
+        "relay": {
+            "active": active,
+            "latest": latest,
+            "error": error,
+        },
+        "heartbeat_verification": {
+            "admin_panel": CONFIG.get("admin_panel"),
+            "agent_name": f"سیمرغ ایجنت GitHub {slot:02d}",
+            "ttl_seconds": int(CONFIG.get("heartbeat_ttl_seconds", 45)),
+            "note": "Owner must confirm this Agent ID is online with bridge_enabled=true and a fresh last_heartbeat.",
+        },
+    }
 
 
 def start_relay(repository: str, branch: str, slot: int, *, replace: bool) -> str:
@@ -183,6 +290,11 @@ def main() -> None:
     parser.add_argument("--slot", type=int, required=True, help="Worker slot 02-31; slot 01 is the manager")
     parser.add_argument("--replace", action="store_true", help="Replace this slot's previous Relay after a disconnected session")
     parser.add_argument(
+        "--status",
+        action="store_true",
+        help="Print a secret-free configuration/Relay status and exit without starting a Monitor",
+    )
+    parser.add_argument(
         "--agent-key-file",
         type=Path,
         default=Path(os.environ.get("SIMORGH_AGENT_KEY_FILE", str(DEFAULT_KEY_FILE))),
@@ -190,8 +302,19 @@ def main() -> None:
     args = parser.parse_args()
     repository = str(CONFIG["repository"])
     branch = str(CONFIG["branch"])
+    if args.status:
+        snapshot = status_snapshot(args.slot, args.agent_key_file.resolve())
+        print(json.dumps(snapshot, ensure_ascii=False, indent=2))
+        ok = (
+            snapshot["branch"]["ok"]
+            and snapshot["github_auth_ok"]
+            and snapshot["agent_key"]["present"]
+            and snapshot["relay"]["active"] is not None
+        )
+        raise SystemExit(0 if ok else 1)
     try:
         agent_id = agent_id_for_slot(args.slot)
+        ensure_expected_branch()
         key_file = args.agent_key_file.resolve()
         ensure_agent_key(key_file, repository)
         relay_run_id = start_relay(repository, branch, args.slot, replace=args.replace)
@@ -261,7 +384,8 @@ def main() -> None:
         "relay_run_id": relay_run_id,
         "monitor_pid": monitor.pid,
         "admin_panel": CONFIG.get("admin_panel"),
-        "capacity": 1,
+        "capacity": int(CONFIG.get("default_capacity", 1)),
+        "key_file": str(key_file),
     }
     print("SIMORGH_FLEET_AGENT_READY " + json.dumps(ready, ensure_ascii=False), flush=True)
     exit_code = 0

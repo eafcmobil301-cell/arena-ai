@@ -5,6 +5,7 @@
 - دستور کامل ایجنت GitHub مدیر: [`github-agent/AGENTS.md`](./github-agent/AGENTS.md)
 - راهنمای handoff مدیر: [`github-agent/README.md`](./github-agent/README.md)
 - اتصال Workerهای ابزارمند اضافی: [`agent-fleet/AGENTS.md`](./agent-fleet/AGENTS.md)
+- پیام آمادهٔ تحویل به هر Agent تازه: [`agent-fleet/HANDOFF.md`](./agent-fleet/HANDOFF.md)
 - Connector/Worker فقط مسیر پشتیبان و برای اتصال Workerهای دیگر است: [`worker-onboarding`](./worker-onboarding)
 
 ## قواعد تغییر

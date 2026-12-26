@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -24,6 +25,58 @@ def test_fleet_slots_are_unique_and_reserve_manager():
         assert "between 2 and 31" in str(exc)
     else:
         raise AssertionError("manager slot 01 must not be available to workers")
+
+
+def test_fleet_relay_titles_match_workflow_run_name():
+    assert fleet.relay_title_for_slot(2) == "Simorgh Agent Bridge slot 02"
+    assert fleet.relay_title_for_slot(31) == "Simorgh Agent Bridge slot 31"
+
+
+def test_branch_guard_rejects_wrong_branch(monkeypatch):
+    monkeypatch.setattr(fleet, "current_git_branch", lambda: "main")
+    try:
+        fleet.ensure_expected_branch()
+    except RuntimeError as exc:
+        assert fleet.CONFIG["branch"] in str(exc)
+        assert "main" in str(exc)
+    else:
+        raise AssertionError("worker must not start on the wrong branch")
+
+
+def test_agent_key_status_never_exposes_value(tmp_path):
+    secret = "test-fleet-key-0123456789abcdef-0123456789abcdef"
+    key_file = tmp_path / "agent-key"
+    key_file.write_text(secret + "\n", encoding="utf-8")
+    key_file.chmod(0o600)
+    status = fleet.agent_key_status(key_file)
+    assert status["present"] is True
+    assert status["value_exposed"] is False
+    assert secret not in json.dumps(status)
+
+
+def test_status_snapshot_is_secret_free_and_finds_active_relay(tmp_path, monkeypatch):
+    secret = "test-fleet-key-0123456789abcdef-0123456789abcdef"
+    key_file = tmp_path / "agent-key"
+    key_file.write_text(secret + "\n", encoding="utf-8")
+    monkeypatch.setattr(fleet, "current_git_branch", lambda: fleet.CONFIG["branch"])
+    monkeypatch.setattr(fleet, "relay_runs", lambda repository: [{
+        "databaseId": 123,
+        "displayTitle": "Simorgh Agent Bridge slot 02",
+        "status": "in_progress",
+        "url": "https://github.com/eafcmobil301-cell/arena-ai/actions/runs/123",
+    }])
+
+    class AuthResult:
+        returncode = 0
+
+    monkeypatch.setattr(fleet.subprocess, "run", lambda *args, **kwargs: AuthResult())
+    snapshot = fleet.status_snapshot(2, key_file)
+    encoded = json.dumps(snapshot, ensure_ascii=False)
+    assert snapshot["agent_id"] == "arena-github-agent-02"
+    assert snapshot["branch"]["ok"] is True
+    assert snapshot["relay"]["active"]["databaseId"] == 123
+    assert snapshot["heartbeat_verification"]["ttl_seconds"] == 45
+    assert secret not in encoded
 
 
 def test_relay_key_file_works_without_cpanel(tmp_path, monkeypatch):

@@ -304,7 +304,18 @@ def main() -> None:
             }
             if AGENT_MANAGER:
                 heartbeat["is_manager"] = True
-            bridge("/api/agent-bridge/heartbeat", agent_key, method="POST", payload=heartbeat)
+            heartbeat_ack = bridge("/api/agent-bridge/heartbeat", agent_key, method="POST", payload=heartbeat)
+            if not state.get("heartbeat_logged"):
+                ack_agent = heartbeat_ack.get("agent") if isinstance(heartbeat_ack.get("agent"), dict) else {}
+                log("heartbeat ok " + json.dumps({
+                    "agent_id": AGENT_ID,
+                    "at": heartbeat_ack.get("at"),
+                    "online": heartbeat_ack.get("online"),
+                    "bridge_enabled": ack_agent.get("bridge_enabled"),
+                    "capacity": ack_agent.get("capacity", AGENT_CAPACITY),
+                }, ensure_ascii=False))
+                state["heartbeat_logged"] = True
+                save_state(state)
             inbox = bridge("/api/agent-bridge/inbox?agent_id=" + urllib.parse.quote(AGENT_ID), agent_key)
 
             # Recover issue numbers before publishing any pending request.
