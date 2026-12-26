@@ -1,0 +1,64 @@
+name: Simorgh clear Agent backlog temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Comma-separated Agent IDs
+        required: true
+        default: "arena-github-agent-03,arena-github-agent-04"
+        type: string
+      keep:
+        description: Comma-separated request IDs to keep
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: Set 1 to report without writing
+        required: false
+        default: "0"
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/simorgh-clear-backlog-temp.yml"]
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  clear:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clear stale bridge work
+        shell: bash
+        env:
+          ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          TARGET_AGENTS: ${{ inputs.targets }}
+          KEEP_REQUEST_IDS: ${{ inputs.keep }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 scripts/clear_agent_backlog.py
+      - name: Publish secret-free cleanup result
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path=Path('/tmp/agent-backlog-report.json')
+          report=json.loads(path.read_text()) if path.exists() else {'ok':False,'error':'no report produced'}
+          payload={
+              'name':'simorgh-agent-backlog-cleanup',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success' if report.get('ok') else 'failure',
+              'output':{'title':'Agent backlog cleanup','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/backlog-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/backlog-check.json >/dev/null
