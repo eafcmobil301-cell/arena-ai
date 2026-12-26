@@ -9,6 +9,7 @@ the Job, so the final conversation uses normal authenticated Simorgh URLs.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import mimetypes
@@ -22,6 +23,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from agent_relay_crypto import encrypt_payload  # noqa: E402
+
+# GitHub's release upload endpoint is a separate host from the API.  Some
+# connected-Agent sandboxes can use the API but not uploads.github.com.  Small
+# real artifacts can still cross the encrypted Relay as a data URL; the Relay
+# immediately imports them into Simorgh's private file store.  Larger files
+# still use the normal GitHub Release transport.
+DATA_URL_FALLBACK_MAX_BYTES = 28000
 
 KINDS = {
     ".mp4": "video", ".mov": "video", ".mkv": "video", ".webm": "video", ".avi": "video", ".m4v": "video",
@@ -63,11 +71,23 @@ def publish_artifact(path: Path, request_id: str, repo: str, tag: str) -> dict:
     kind = KINDS.get(suffix, "other")
     remote_name = f"{request_id}-{digest[:10]}{suffix or '.bin'}"
     ensure_release(repo, tag)
-    with tempfile.TemporaryDirectory(prefix="simorgh-release-") as temp_dir:
-        upload_path = Path(temp_dir) / remote_name
-        shutil.copy2(path, upload_path)
-        run(["gh", "release", "upload", tag, str(upload_path), "--repo", repo, "--clobber"])
     source_url = f"https://github.com/{repo}/releases/download/{urllib.parse.quote(tag)}/{urllib.parse.quote(remote_name)}"
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    transport = "github-release"
+    try:
+        with tempfile.TemporaryDirectory(prefix="simorgh-release-") as temp_dir:
+            upload_path = Path(temp_dir) / remote_name
+            shutil.copy2(path, upload_path)
+            run(["gh", "release", "upload", tag, str(upload_path), "--repo", repo, "--clobber"])
+    except RuntimeError as exc:
+        if path.stat().st_size > DATA_URL_FALLBACK_MAX_BYTES:
+            raise RuntimeError(
+                "GitHub Release upload failed and the artifact is too large "
+                "for the encrypted Relay fallback: " + str(exc)
+            ) from exc
+        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+        source_url = f"data:{mime};base64,{encoded}"
+        transport = "encrypted-data-url"
     return {
         "id": f"agent-{digest[:16]}",
         "name": path.name,
@@ -75,8 +95,9 @@ def publish_artifact(path: Path, request_id: str, repo: str, tag: str) -> dict:
         "size_bytes": path.stat().st_size,
         "source_url": source_url,
         "sha256": digest,
-        "mime": mimetypes.guess_type(path.name)[0] or "application/octet-stream",
+        "mime": mime,
         "remote_name": remote_name,
+        "transport": transport,
     }
 
 
@@ -129,7 +150,11 @@ def main() -> None:
         "encrypted_answer_sent": True,
         "issue": args.issue,
         "request_id": args.request_id,
-        "artifacts": [{"name": item["name"], "source_url": item["source_url"]} for item in published],
+        "artifacts": [{
+            "name": item["name"],
+            "transport": item.get("transport", "github-release"),
+            "source_url": "" if str(item.get("source_url", "")).startswith("data:") else item["source_url"],
+        } for item in published],
     }, ensure_ascii=False))
 
 

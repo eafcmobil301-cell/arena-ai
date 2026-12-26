@@ -192,9 +192,15 @@ def main() -> None:
         return {
             "transport": "github",
             "progress": args.progress,
-            "preview_files": [
-                {"id": item.get("id"), "source_url": item.get("source_url")} for item in files
-            ],
+            "preview_files": [{
+                "id": item.get("id"),
+                "transport": item.get("transport", "github-release"),
+                "source_url": (
+                    ""
+                    if str(item.get("source_url", "")).startswith("data:")
+                    else item.get("source_url")
+                ),
+            } for item in files],
         }
 
     errors: list[str] = []
