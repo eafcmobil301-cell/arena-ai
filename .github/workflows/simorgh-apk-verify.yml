@@ -47,10 +47,10 @@ jobs:
       - name: Verify GoFile page and download the APK
         run: |
           page_code=$(curl -L -sS -o /tmp/gofile-page.html -w '%{http_code}' \
-            --connect-timeout 20 --max-time 90 "https://gofile.io/d/XeoTxSES")
+            --connect-timeout 20 --max-time 90 "https://gofile.io/d/FC4xgFLi")
           echo "GoFile page HTTP $page_code"
           echo "$page_code" > /tmp/gofile-page-code
-          python3 scripts/gofile_download.py XeoTxSES /tmp/gofile-Simorgh-Studio.apk \
+          python3 scripts/gofile_download.py FC4xgFLi /tmp/gofile-Simorgh-Studio.apk \
             --report /tmp/gofile-download-report.json || true
           python3 - <<'PY'
           import json
@@ -91,7 +91,7 @@ jobs:
               'signature': Path('/tmp/apk-signature.txt').read_text(errors='replace')[-5000:] if Path('/tmp/apk-signature.txt').exists() else '',
               'badging': Path('/tmp/apk-badging.txt').read_text(errors='replace')[:2000] if Path('/tmp/apk-badging.txt').exists() else '',
               'sha256': Path('/tmp/apk-sha256.txt').read_text().strip() if Path('/tmp/apk-sha256.txt').exists() else '',
-              'gofile_page': 'https://gofile.io/d/XeoTxSES',
+              'gofile_page': 'https://gofile.io/d/FC4xgFLi',
               'gofile': gofile,
               'gofile_apk_matches': os.environ.get('GOFILE_APK_MATCH') == 'true',
               'android_emulator_install_and_launch': False,
