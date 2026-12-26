@@ -5,7 +5,7 @@ on:
       mode:
         description: status only or real job test
         type: choice
-        options: [status, activity, test, revoke-inspect, revoke]
+        options: [status, activity, test, revoke-inspect, revoke, verify]
         default: status
   push:
     branches: ["arena/**"]
@@ -53,12 +53,12 @@ jobs:
           if-no-files-found: warn
 
   revoke-agents:
-    if: ${{ startsWith(inputs.mode, 'revoke') }}
+    if: ${{ startsWith(inputs.mode, 'revoke') || inputs.mode == 'verify' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
-      REVOKE_MODE: ${{ inputs.mode == 'revoke' && 'revoke' || 'inspect' }}
+      REVOKE_MODE: ${{ inputs.mode == 'revoke' && 'revoke' || inputs.mode == 'verify' && 'verify' || 'inspect' }}
       REVOKE_AGENT_IDS: arena-github-agent-03,arena-github-agent-04
     steps:
       - uses: actions/checkout@v4

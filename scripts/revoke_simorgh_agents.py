@@ -12,6 +12,7 @@ import base64
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -20,6 +21,7 @@ HOST = os.environ.get("ARTA_CPANEL_HOST", "765433128.cloudylink.com")
 CPANEL_USER = os.environ.get("ARTA_CPANEL_USER", "unsite")
 CPANEL_PASS = os.environ["ARTA_CPANEL_PASS"]
 DATA_DIR = os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707a6")
+BASE = os.environ.get("SIMORGH_PUBLIC_BASE", "https://unlimited313.site/arta-studio").rstrip("/")
 AUTH = "Basic " + base64.b64encode(f"{CPANEL_USER}:{CPANEL_PASS}".encode()).decode()
 MODE = os.environ.get("REVOKE_MODE", "inspect").strip().lower()
 TARGETS = [
@@ -45,6 +47,38 @@ def cpanel_read(name: str) -> dict:
     return json.loads(content) if content else {}
 
 
+def cpanel_read_text(name: str) -> str:
+    query = urllib.parse.urlencode({"dir": DATA_DIR, "file": name})
+    request = urllib.request.Request(
+        f"https://{HOST}:2083/execute/Fileman/get_file_content?{query}",
+        headers={"Authorization": AUTH},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if payload.get("status") != 1:
+        raise RuntimeError(f"read {name} failed: {str(payload)[:300]}")
+    return str((payload.get("data") or {}).get("content") or "")
+
+
+def public_bridge_post(path: str, agent_key: str, agent_id: str, payload: dict) -> int:
+    request = urllib.request.Request(
+        BASE + path,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers={
+            "X-Simorgh-Agent-Key": agent_key,
+            "X-Simorgh-Agent-Id": agent_id,
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            return int(response.status)
+    except urllib.error.HTTPError as exc:
+        return int(exc.code)
+
+
 def cpanel_save(name: str, data: dict) -> None:
     content = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     body = urllib.parse.urlencode({"dir": DATA_DIR, "file": name, "content": content}).encode()
@@ -61,8 +95,8 @@ def cpanel_save(name: str, data: dict) -> None:
 
 
 def main() -> None:
-    if MODE not in {"inspect", "revoke"}:
-        raise SystemExit("REVOKE_MODE must be inspect or revoke")
+    if MODE not in {"inspect", "revoke", "verify"}:
+        raise SystemExit("REVOKE_MODE must be inspect, revoke or verify")
     if not TARGETS:
         raise SystemExit("REVOKE_AGENT_IDS is empty")
 
@@ -132,6 +166,32 @@ def main() -> None:
             for target in TARGETS
         )
         report["agents_after"] = len(verify.get("agents") or {})
+
+    if MODE == "verify":
+        agent_key = cpanel_read_text("agent-key").strip()
+        report["verified"] = True
+        for agent_id in TARGETS:
+            heartbeat_status = public_bridge_post(
+                "/api/agent-bridge/heartbeat",
+                agent_key,
+                agent_id,
+                {"agent_id": agent_id, "name": agent_id},
+            )
+            respond_status = public_bridge_post(
+                "/api/agent-bridge/requests/deadbeefdeadbeef/respond",
+                agent_key,
+                agent_id,
+                {"agent_id": agent_id, "answer": "revocation probe"},
+            )
+            target_ok = heartbeat_status == 403 and respond_status == 403
+            report["targets"][agent_id].update({
+                "record_absent": agent_id not in agents,
+                "tombstoned": agent_id in revoked,
+                "heartbeat_http": heartbeat_status,
+                "respond_http": respond_status,
+                "answer_access_revoked": target_ok,
+            })
+            report["verified"] = report["verified"] and target_ok
 
     output = Path("/tmp/simorgh-agent-revoke-report.json")
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
