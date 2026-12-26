@@ -1,6 +1,6 @@
 # سیمرغ — راهنمای ایجنت
 
-این مخزن محصول **سیمرغ (ARTA Studio)** است. برای اتصال یک Worker واقعی، فایل [`worker-onboarding`](./worker-onboarding) و سپس [`arta_worker/README.md`](./arta_worker/README.md) را دنبال کن.
+این مخزن محصول **سیمرغ (ARTA Studio)** است. برای اتصال یک Worker واقعی، فایل [`worker-onboarding`](./worker-onboarding) و سپس [`arta_worker/README.md`](./arta_worker/README.md) را دنبال کن. برای اجرای ایجنت روی GitHub Actions، پوشهٔ [`github-agent`](./github-agent/README.md) آماده و تست‌شده است.
 
 ## قواعد تغییر
 
