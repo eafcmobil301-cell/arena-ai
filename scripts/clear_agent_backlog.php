@@ -16,6 +16,20 @@ if (!is_array($keep)) {
 $result = arta_mutate_state(function (array &$state) use ($targets, $keep): array {
     $failed = [];
     $kept = [];
+    $inspected = [];
+    foreach ($keep as $inspectId) {
+        if (empty($state['requests'][$inspectId])) {
+            continue;
+        }
+        $item = $state['requests'][$inspectId];
+        $inspected[] = [
+            'request_id' => $inspectId,
+            'status' => (string) ($item['status'] ?? ''),
+            'assigned_agent_id' => (string) ($item['assigned_agent_id'] ?? ''),
+            'pinned_agent_id' => (string) ($item['pinned_agent_id'] ?? ''),
+            'route' => (string) ($item['route'] ?? ''),
+        ];
+    }
     foreach ($state['requests'] as $requestId => $request) {
         $assigned = (string) ($request['assigned_agent_id'] ?? '');
         if (!in_array($assigned, $targets, true) || ($request['route'] ?? '') !== 'assistant') {
@@ -44,7 +58,7 @@ $result = arta_mutate_state(function (array &$state) use ($targets, $keep): arra
         $state['jobs'][$jobId]['status'] = 'failed';
         $state['jobs'][$jobId]['error'] = 'stale backlog cleared by manager before live test';
     }
-    return ['failed_count' => count($failed), 'failed' => $failed, 'kept' => $kept];
+    return ['failed_count' => count($failed), 'failed' => $failed, 'kept' => $kept, 'inspected' => $inspected];
 });
 @unlink(__FILE__);
 header('Content-Type: application/json; charset=utf-8');
