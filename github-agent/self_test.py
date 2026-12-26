@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Prove the GitHub-hosted Connector answers a real app Job."""
+import base64
 import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -16,6 +18,47 @@ TOKEN = os.environ.get("SIMORGH_AGENT_TOKEN", "")
 if not TOKEN:
     raise SystemExit("SIMORGH_AGENT_TOKEN is not configured")
 report = {"agent_id": AGENT_ID, "transport": "GitHub Actions PHP Connector", "checks": {}}
+CPANEL_HOST = os.environ.get("ARTA_CPANEL_HOST", "765433128.cloudylink.com")
+CPANEL_USER = os.environ.get("ARTA_CPANEL_USER", "unsite")
+CPANEL_PASS = os.environ.get("ARTA_CPANEL_PASS", "")
+DATA_DIR = os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707a6")
+
+
+def pin_worker_to_self(user_id: str) -> None:
+    """Target this throwaway test user at the GitHub Connector instance."""
+    if not CPANEL_PASS or not user_id:
+        return
+    auth = "Basic " + base64.b64encode(f"{CPANEL_USER}:{CPANEL_PASS}".encode()).decode()
+    query = urllib.parse.urlencode({"dir": DATA_DIR, "file": "simorgh-identity.json"})
+    req = urllib.request.Request(
+        f"https://{CPANEL_HOST}:2083/execute/Fileman/get_file_content?{query}",
+        headers={"Authorization": auth},
+    )
+    with urllib.request.urlopen(req, timeout=60) as response:
+        envelope = json.loads(response.read().decode())
+    content = str((envelope.get("data") or {}).get("content") or "")
+    identity = json.loads(content) if content else {}
+    user = (identity.get("users") or {}).get(user_id)
+    if not user:
+        raise RuntimeError("Registered self-test user was not found in identity store")
+    user["assigned_agent_id"] = AGENT_ID
+    identity["users"][user_id] = user
+    body = urllib.parse.urlencode({
+        "dir": DATA_DIR,
+        "file": "simorgh-identity.json",
+        "content": json.dumps(identity, ensure_ascii=False, separators=(",", ":")),
+    }).encode()
+    req = urllib.request.Request(
+        f"https://{CPANEL_HOST}:2083/execute/Fileman/save_file_content",
+        data=body,
+        headers={"Authorization": auth, "Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=60) as response:
+        saved = json.loads(response.read().decode())
+    if saved.get("status") != 1:
+        raise RuntimeError("Could not target self-test user to the GitHub Connector")
+    report["checks"]["targeted_worker"] = AGENT_ID
 
 
 def agent_status():
@@ -45,6 +88,7 @@ report["checks"]["agent_online"] = True
 client = Client()
 user = client.register("github")
 report["test_account"] = {"email": user["email"], "password": user["password"]}
+pin_worker_to_self(str((user.get("user") or {}).get("id") or ""))
 _, created, _ = client.call("/api/conversations", method="POST", expected=201, body={
     "model": "simorgh-1",
     "title": "آزمون ایجنت GitHub سیمرغ",
