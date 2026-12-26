@@ -43,7 +43,7 @@ def main() -> None:
             "request_id": message.get("request_id"),
             "message_id": message.get("id"),
         })
-    _, agents_payload, _ = client.call("/api/agents")
+    _, agents_payload, _ = client.call("/api/agents/available")
     agents = agents_payload.get("agents") if isinstance(agents_payload.get("agents"), list) else []
     report = {
         "ok": True,
