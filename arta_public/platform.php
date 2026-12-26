@@ -47,7 +47,7 @@ function simorgh_store_defaults(string $name): array
     $defaults = [
         'identity' => ['users' => [], 'sessions' => [], 'usage' => [], 'login_attempts' => [], 'tickets' => []],
         'chat' => ['conversations' => [], 'messages' => []],
-        'agents' => ['agents' => [], 'commands' => [], 'meetings' => []],
+        'agents' => ['agents' => [], 'commands' => [], 'meetings' => [], 'revoked_agents' => []],
         'admin' => [
             'sessions' => [],
             'settings' => [
@@ -1130,6 +1130,27 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
     ];
 }
 
+function simorgh_agent_revocation(array $store, string $agentId): ?array
+{
+    $revoked = $store['revoked_agents'][$agentId] ?? null;
+    if (is_array($revoked)) {
+        return $revoked;
+    }
+    if ($revoked) {
+        return ['revoked_at' => (string) $revoked];
+    }
+    return null;
+}
+
+function simorgh_agent_is_revoked(string $agentId): bool
+{
+    if ($agentId === '') {
+        return false;
+    }
+    $store = simorgh_store_read('agents');
+    return simorgh_agent_revocation($store, $agentId) !== null;
+}
+
 function simorgh_agent_public_record(array $agent): array
 {
     unset($agent['api_token_hash'], $agent['metrics_events']);
@@ -1204,6 +1225,9 @@ function simorgh_agent_register(array $payload): array
     }
     $now = arta_now();
     return simorgh_store_mutate('agents', function (array &$store) use ($agentId, $payload, $now) {
+        if (simorgh_agent_revocation($store, $agentId) !== null) {
+            arta_error('دسترسی این ایجنت برای همیشه لغو شده است.', 403);
+        }
         $agent = $store['agents'][$agentId] ?? [
             'id' => $agentId,
             'name' => $agentId,
@@ -1243,7 +1267,11 @@ function simorgh_agent_register(array $payload): array
             $agent['bridge_enabled'] = false;
         }
         $agent['last_heartbeat'] = $now;
-        $agent['removed_at'] = null;
+        if (!empty($payload['restore_removed'])) {
+            $agent['removed_at'] = null;
+        } elseif (!array_key_exists('removed_at', $agent)) {
+            $agent['removed_at'] = null;
+        }
         $store['agents'][$agentId] = $agent;
         return simorgh_agent_public_record($agent);
     });

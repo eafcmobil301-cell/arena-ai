@@ -150,6 +150,20 @@ function arta_require_agent(): void
     if (!arta_authorized()) {
         arta_error('کلید Agent معتبر نیست.', 401);
     }
+    // A removed or permanently revoked fleet identity must not be able to
+    // keep using the shared transport key with its old Agent ID.
+    $candidate = (string) ($_SERVER['HTTP_X_SIMORGH_AGENT_ID'] ?? ($_GET['agent_id'] ?? ''));
+    $agentId = preg_replace('/[^a-zA-Z0-9_-]/', '', $candidate);
+    if ($agentId === '' || !function_exists('simorgh_store_read')) {
+        return;
+    }
+    $store = simorgh_store_read('agents');
+    if (simorgh_agent_revocation($store, $agentId) !== null) {
+        arta_error('دسترسی این ایجنت برای همیشه لغو شده است.', 403);
+    }
+    if (!empty($store['agents'][$agentId]['removed_at'])) {
+        arta_error('این ایجنت حذف شده است.', 403);
+    }
 }
 
 function arta_bridge_agent_id(array $payload = []): string
@@ -162,6 +176,13 @@ function arta_bridge_agent_id(array $payload = []): string
 function arta_bridge_touch_agent(array $payload = []): array
 {
     $agentId = arta_bridge_agent_id($payload);
+    $store = simorgh_store_read('agents');
+    if (simorgh_agent_revocation($store, $agentId) !== null) {
+        arta_error('دسترسی این ایجنت برای همیشه لغو شده است.', 403);
+    }
+    if (!empty($store['agents'][$agentId]['removed_at'])) {
+        arta_error('این ایجنت حذف شده است.', 403);
+    }
     $body = $payload;
     $body['agent_id'] = $agentId;
     $body['bridge_enabled'] = true;

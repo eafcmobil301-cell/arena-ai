@@ -1,0 +1,34 @@
+name: Simorgh Revoke Agents 03 04 temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect first, then revoke permanently
+        type: choice
+        options: [inspect, revoke]
+        default: inspect
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  revoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      REVOKE_MODE: ${{ inputs.mode }}
+      REVOKE_AGENT_IDS: arena-github-agent-03,arena-github-agent-04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect or permanently revoke the two Agents
+        run: python3 scripts/revoke_simorgh_agents.py
+      - name: Upload secret-free report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simorgh-agent-revoke-report
+          path: /tmp/simorgh-agent-revoke-report.json
+          if-no-files-found: warn
