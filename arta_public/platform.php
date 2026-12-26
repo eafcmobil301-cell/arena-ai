@@ -927,6 +927,32 @@ function simorgh_append_assistant_message(string $requestId, string $answer, arr
             $store['commands'][$commandId]['completed_at'] = arta_now();
         });
     }
+    // A transport response completes both the request and its user-facing Job.
+    // Leaving the Job in "running" makes clients poll a finished task forever.
+    arta_mutate_state(function (array &$state) use ($requestId, $result): void {
+        if (!empty($state['requests'][$requestId])) {
+            $state['requests'][$requestId]['progress'] = 1.0;
+            $state['requests'][$requestId]['progress_stage'] = 'completed';
+            $state['requests'][$requestId]['progress_updated_at'] = arta_now();
+        }
+        foreach ($state['jobs'] as $jobId => $job) {
+            if (($job['request_id'] ?? '') !== $requestId) {
+                continue;
+            }
+            $job['status'] = 'completed';
+            $job['progress'] = 1.0;
+            $job['stage'] = 'completed';
+            $job['message'] = 'پاسخ و خروجی آماده شد.';
+            $job['result'] = $result;
+            $job['error'] = null;
+            $job['updated_at'] = arta_now();
+            $logs = is_array($job['logs'] ?? null) ? $job['logs'] : [];
+            $logs[] = ['at' => arta_now(), 'message' => 'پاسخ Agent در گفت‌وگو ثبت شد.', 'stage' => 'completed'];
+            $job['logs'] = array_slice($logs, -80);
+            $state['jobs'][$jobId] = $job;
+            break;
+        }
+    });
 }
 
 function simorgh_kick_worker(): void
