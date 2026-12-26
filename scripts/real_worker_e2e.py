@@ -264,6 +264,9 @@ def main() -> None:
         }
 
         for index, prompt in enumerate(PROMPTS, 1):
+            # The anonymous real LLM allows one fresh reply per network window.
+            if use_pollinations and index > 1:
+                time.sleep(46)
             _, created, _ = client.call("/api/conversations", method="POST", expected=201, body={
                 "model": "simorgh-1",
                 "title": f"سؤال {index} — Worker واقعی",
