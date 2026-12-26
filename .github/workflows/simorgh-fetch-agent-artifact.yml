@@ -69,10 +69,10 @@ jobs:
             echo "artifact export HTTP $call_code"
             exit 1
           fi
-      - name: Ensure ffprobe is available
+      - name: Ensure ffmpeg tools are available
         if: always()
         shell: bash
-        run: command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Encrypt and publish an unreferenced retrieval blob
         if: always()
         shell: bash
@@ -107,6 +107,24 @@ jobs:
           if [ -z "$error" ] && [ -s /tmp/retrieval-artifact.bin ]; then
             ffprobe -v error -show_streams -show_format -of json \
               /tmp/retrieval-artifact.bin > /tmp/retrieval-probe.json 2>/tmp/retrieval-probe.err || true
+            ffmpeg -y -v error -i /tmp/retrieval-artifact.bin \
+              -vf "select='not(mod(n,72))',scale=480:270,tile=4x2" \
+              -frames:v 1 /tmp/retrieval-contact.jpg 2>/tmp/retrieval-frames.err || true
+            ffmpeg -y -i /tmp/retrieval-artifact.bin -vn -af volumedetect \
+              -f null /tmp/retrieval-audio.null 2>/tmp/retrieval-audio.log || true
+            python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          log = Path('/tmp/retrieval-audio.log').read_text(errors='replace') if Path('/tmp/retrieval-audio.log').exists() else ''
+          def number(name):
+              match = re.search(r'\b' + re.escape(name) + r':\s*(-?[0-9.]+)', log)
+              return float(match.group(1)) if match else None
+          Path('/tmp/retrieval-audio.json').write_text(json.dumps({
+              'mean_volume_db': number('mean_volume'),
+              'max_volume_db': number('max_volume'),
+              'has_audible_signal': (number('max_volume') is not None and number('max_volume') > -60),
+          }))
+          PY
             key_hex=$(openssl rand -hex 32)
             iv_hex=$(openssl rand -hex 16)
             export KEY_HEX="$key_hex"
@@ -122,13 +140,30 @@ jobs:
               -in /tmp/retrieval-session.key -out /tmp/retrieval-session.key.enc
             export IV_HEX="$iv_hex"
             python3 - <<'PY'
-          import base64, json, os
+          import base64, json, os, secrets, subprocess
           from pathlib import Path
+          audit = {}
+          key_hex = Path('/tmp/retrieval-session.key').read_bytes().hex()
+          for name in ('retrieval-contact.jpg', 'retrieval-audio.json'):
+              source = Path('/tmp') / name
+              if not source.is_file() or not source.stat().st_size:
+                  continue
+              iv = secrets.token_bytes(16)
+              result = subprocess.run(
+                  ['openssl', 'enc', '-aes-256-cbc', '-K', key_hex, '-iv', iv.hex()],
+                  input=source.read_bytes(), capture_output=True, check=False,
+              )
+              if result.returncode == 0:
+                  audit[name] = {
+                      'iv_hex': iv.hex(),
+                      'ciphertext': base64.b64encode(result.stdout).decode(),
+                  }
           package = {
               'algorithm': 'aes-256-cbc+rsa-oaep-sha256',
               'iv_hex': os.environ['IV_HEX'],
               'encrypted_session_key': base64.b64encode(Path('/tmp/retrieval-session.key.enc').read_bytes()).decode(),
               'ciphertext': base64.b64encode(Path('/tmp/retrieval-artifact.enc').read_bytes()).decode(),
+              'audit': audit,
           }
           raw = json.dumps(package, separators=(',', ':')).encode()
           Path('/tmp/retrieval-blob-input.json').write_text(json.dumps({
@@ -155,6 +190,12 @@ jobs:
                   probe = json.loads(Path('/tmp/retrieval-probe.json').read_text())
               except Exception:
                   probe = {'error': 'invalid ffprobe JSON'}
+          audio_audit = {}
+          if Path('/tmp/retrieval-audio.json').exists():
+              try:
+                  audio_audit = json.loads(Path('/tmp/retrieval-audio.json').read_text())
+              except Exception:
+                  audio_audit = {'error': 'invalid audio audit JSON'}
           report = {
               'ok': ok,
               'request_id': os.environ.get('REQUEST_ID'),
@@ -165,6 +206,8 @@ jobs:
               'encrypted_blob_sha': blob_sha,
               'transport': 'rsa-oaep-sha256+aes-256-cbc-git-blob',
               'media_probe': probe,
+              'audio_audit': audio_audit,
+              'contact_sheet_available': Path('/tmp/retrieval-contact.jpg').is_file(),
               'error': error,
               'secret_exposed': False,
           }
