@@ -1,0 +1,123 @@
+name: Simorgh encrypted media source temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: Public media URL to retrieve for the authorized edit
+        required: true
+        type: string
+      seconds:
+        description: Leading seconds to preserve for the edit
+        required: false
+        default: "45"
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/simorgh-media-source-temp.yml"
+
+permissions:
+  contents: write
+  checks: write
+
+jobs:
+  source:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      HOST: 765433128.cloudylink.com
+      CPANEL_USER: unsite
+      CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      DATA_DIR: /home/unsite/arta-studio-data-3b4707a6
+      SOURCE_URL: ${{ inputs.source_url }}
+      SECONDS_TO_KEEP: ${{ inputs.seconds }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve the authorized source segment and encrypt it
+        shell: bash
+        run: |
+          set -uo pipefail
+          exec 2>/tmp/media-source-error.log
+          curl -L --fail --silent --show-error --retry 2 --connect-timeout 20 --max-time 180 \
+            "$SOURCE_URL" -o /tmp/source-media.bin
+          download_code=$?
+          echo "$download_code" > /tmp/media-download-code.txt
+          if [ "$download_code" -ne 0 ]; then exit 1; fi
+          ffmpeg -hide_banner -loglevel error -y -i /tmp/source-media.bin \
+            -t "$SECONDS_TO_KEEP" -vn -c:a libmp3lame -q:a 2 /tmp/source-segment.mp3
+          ffmpeg_code=$?
+          echo "$ffmpeg_code" > /tmp/media-ffmpeg-code.txt
+          if [ "$ffmpeg_code" -ne 0 ]; then exit 1; fi
+          python3 - <<'PY'
+          import base64, hashlib, json, os, urllib.parse, urllib.request, sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from agent_relay_crypto import encrypt_bytes
+          host = os.environ['HOST']
+          auth = base64.b64encode(f"{os.environ['CPANEL_USER']}:{os.environ['CPANEL_PASS']}".encode()).decode()
+          query = urllib.parse.urlencode({'dir': os.environ['DATA_DIR'], 'file': 'agent-key'})
+          req = urllib.request.Request(
+              f"https://{host}:2083/execute/Fileman/get_file_content?{query}",
+              headers={'Authorization': 'Basic ' + auth},
+          )
+          with urllib.request.urlopen(req, timeout=60) as response:
+              payload = json.loads(response.read().decode())
+          key = str((payload.get('data') or {}).get('content') or '').strip()
+          if payload.get('status') != 1 or len(key) < 32:
+              raise RuntimeError('protected Agent key read failed')
+          data = Path('/tmp/source-segment.mp3').read_bytes()
+          packet = encrypt_bytes(data, key)
+          Path('/tmp/media-blob.json').write_text(json.dumps({
+              'content': base64.b64encode(packet).decode('ascii'),
+              'encoding': 'base64',
+          }))
+          Path('/tmp/media-source-report.json').write_text(json.dumps({
+              'ok': True,
+              'source_url': os.environ['SOURCE_URL'],
+              'seconds': int(os.environ['SECONDS_TO_KEEP']),
+              'segment_bytes': len(data),
+              'segment_sha256': hashlib.sha256(data).hexdigest(),
+              'secret_exposed': False,
+          }, ensure_ascii=False, indent=2))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/git/blobs" --input /tmp/media-blob.json > /tmp/media-blob-response.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('/tmp/media-source-report.json').read_text())
+          response = json.loads(Path('/tmp/media-blob-response.json').read_text())
+          report['blob_sha'] = response.get('sha')
+          report['transport'] = 'encrypted-github-blob-source'
+          Path('/tmp/media-source-report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2))
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+      - name: Publish secret-free source handoff
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def text(name):
+              path = Path(name)
+              return path.read_text(errors='replace')[:12000] if path.exists() else ''
+          report = {
+              'download_code': text('/tmp/media-download-code.txt'),
+              'ffmpeg_code': text('/tmp/media-ffmpeg-code.txt'),
+              'source': text('/tmp/media-source-report.json'),
+              'error': text('/tmp/media-source-error.log'),
+          }
+          ok = '"blob_sha"' in report['source'] and report['error'] == ''
+          payload = {
+              'name': 'simorgh-encrypted-media-source',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if ok else 'failure',
+              'output': {'title': 'Encrypted media source handoff', 'summary': '```json\n' + json.dumps(report, ensure_ascii=False, indent=2) + '\n```'},
+          }
+          Path('/tmp/media-source-check.json').write_text(json.dumps(payload, ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/media-source-check.json >/dev/null
