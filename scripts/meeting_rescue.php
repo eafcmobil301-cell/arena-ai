@@ -6,7 +6,10 @@ if (!hash_equals('%%TOKEN%%', (string) ($_GET['token'] ?? ''))) {
     exit('forbidden');
 }
 $meetingId = '%%MEETING%%';
-$targets = ['arena-github-agent-01', 'arena-github-agent-02'];
+$targets = json_decode('%%TARGETS_JSON%%', true);
+if (!is_array($targets) || !$targets) {
+    $targets = ['arena-github-agent-01', 'arena-github-agent-02'];
+}
 $agentStore = simorgh_store_read('agents');
 $commands = array_values($agentStore['commands'] ?? []);
 usort($commands, fn($a, $b) => strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? '')));
