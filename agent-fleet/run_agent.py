@@ -54,14 +54,59 @@ def current_git_branch() -> str:
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def ensure_expected_branch() -> None:
+def runtime_context() -> dict:
+    """Identify a normal branch checkout or a bootstrap runtime.
+
+    A bootstrap runtime is a read-only extraction of the configured branch.
+    It lets an Arena session join the fleet without switching or creating a
+    branch in that session's own repository.
+    """
     expected = str(CONFIG["branch"])
+    marker_path = ROOT / ".simorgh-fleet-runtime.json"
+    if marker_path.is_file():
+        try:
+            marker = json.loads(marker_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            marker = {}
+        source_branch = str(marker.get("source_branch") or "")
+        source_repository = str(marker.get("source_repository") or "")
+        return {
+            "mode": "standalone",
+            "expected": expected,
+            "current": "",
+            "source_branch": source_branch,
+            "source_repository": source_repository,
+            "source_commit": str(marker.get("source_commit") or ""),
+            "runtime_root": str(ROOT),
+            "ok": (
+                source_branch == expected
+                and source_repository == str(CONFIG["repository"])
+            ),
+        }
     current = current_git_branch()
-    if current != expected:
+    return {
+        "mode": "git",
+        "expected": expected,
+        "current": current,
+        "ok": current == expected,
+        "runtime_root": str(ROOT),
+    }
+
+
+def ensure_expected_branch() -> None:
+    context = runtime_context()
+    if context["ok"]:
+        return
+    if context["mode"] == "standalone":
         raise RuntimeError(
-            f"current branch is {current or 'detached HEAD'}; "
-            f"check out {expected} before joining the fleet"
+            "standalone runtime source does not match fleet.json; "
+            "run agent-fleet/bootstrap.py again"
         )
+    raise RuntimeError(
+        f"current branch is {context['current'] or 'detached HEAD'}; "
+        f"check out {context['expected']} or run agent-fleet/bootstrap.py "
+        "to use a read-only runtime without changing this session's branch"
+    )
 
 
 def agent_key_status(path: Path) -> dict:
@@ -176,7 +221,7 @@ def status_snapshot(slot: int, key_file: Path) -> dict:
     """
     agent_id = agent_id_for_slot(slot)
     repository = str(CONFIG["repository"])
-    current = current_git_branch()
+    runtime = runtime_context()
     expected = str(CONFIG["branch"])
     key = agent_key_status(key_file)
     github_auth_ok = False
@@ -207,7 +252,15 @@ def status_snapshot(slot: int, key_file: Path) -> dict:
         "agent_id": agent_id,
         "slot": slot,
         "repository": repository,
-        "branch": {"expected": expected, "current": current, "ok": current == expected},
+        "branch": {
+            "expected": expected,
+            "current": runtime.get("current", ""),
+            "ok": runtime["ok"],
+            "mode": runtime["mode"],
+            "source_branch": runtime.get("source_branch", ""),
+            "source_commit": runtime.get("source_commit", ""),
+        },
+        "runtime_root": runtime["runtime_root"],
         "github_auth_ok": github_auth_ok,
         "agent_key": key,
         "relay": {

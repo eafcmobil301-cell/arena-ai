@@ -6,6 +6,7 @@
 - راهنمای handoff مدیر: [`github-agent/README.md`](./github-agent/README.md)
 - اتصال Workerهای ابزارمند اضافی: [`agent-fleet/AGENTS.md`](./agent-fleet/AGENTS.md)
 - پیام آمادهٔ تحویل به هر Agent تازه: [`agent-fleet/HANDOFF.md`](./agent-fleet/HANDOFF.md)
+- اجرا بدون تعویض برنچ نشست: [`agent-fleet/bootstrap.py`](./agent-fleet/bootstrap.py)
 - Connector/Worker فقط مسیر پشتیبان و برای اتصال Workerهای دیگر است: [`worker-onboarding`](./worker-onboarding)
 
 ## قواعد تغییر
@@ -28,7 +29,8 @@ python3 -m py_compile \
   scripts/simorgh_agent_reply.py \
   scripts/simorgh_agent_tool_e2e.py \
   scripts/agent_relay_crypto.py \
-  agent-fleet/run_agent.py
+  agent-fleet/run_agent.py \
+  agent-fleet/bootstrap.py
 
 python3 -m pytest -q \
   scripts/tests/test_agent_artifact_fallback.py \

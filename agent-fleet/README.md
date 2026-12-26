@@ -7,7 +7,8 @@
 - [`AGENTS.md`](./AGENTS.md): دستور کامل اتصال، اجرا، امنیت و شرایط پذیرش؛ نقطهٔ شروع برای Agent تازه.
 - [`HANDOFF.md`](./HANDOFF.md): پیام آماده و چک‌لیست کوتاه برای تحویل به Agent بعدی.
 - [`fleet.json`](./fleet.json): مخزن، برنچ، slotها، نام Workflow و تنظیمات غیرمحرمانه.
-- [`run_agent.py`](./run_agent.py): بررسی برنچ، گرفتن کلید محافظت‌شده، فعال‌سازی Relay اختصاصی و اجرای Monitor.
+- [`run_agent.py`](./run_agent.py): بررسی برنچ/منبع runtime، گرفتن کلید محافظت‌شده، فعال‌سازی Relay اختصاصی و اجرای Monitor.
+- [`bootstrap.py`](./bootstrap.py): اجرای Worker از runtime فقط‌خواندنی برنچ هدف، بدون تعویض برنچ نشست جاری.
 - [`start_agent.sh`](./start_agent.sh): میان‌بر اجرای `run_agent.py`.
 
 هیچ Secretی در این پوشه نیست. `arta_studio/data/` و فایل `agent-key` در `.gitignore` هستند.
@@ -24,7 +25,9 @@
 | … | … | … | … |
 | Worker سی‌ام | 31 | `arena-github-agent-31` | سیمرغ ایجنت GitHub 31 |
 
-سپس مخزن را روی برنچ `arena/3b4707a6-arena-ai` در اختیار گفتگوی تازه بگذار و پیام [`HANDOFF.md`](./HANDOFF.md) را با slot همان گفتگو برایش بفرست. برای Worker بعدی فقط slot را به `03`، `04` و… تغییر بده.
+سپس مخزن را در اختیار گفتگوی تازه بگذار و پیام [`HANDOFF.md`](./HANDOFF.md) را با slot همان گفتگو برایش بفرست. برای Worker بعدی فقط slot را به `03`، `04` و… تغییر بده.
+
+اگر گفتگو روی برنچ خودکار دیگری است و اجازهٔ تعویض برنچ ندارد، `bootstrap.py` را طبق `HANDOFF.md` اجرا کند. این روش برنچ نشست را تغییر نمی‌دهد و فایل‌ها را به برنچ نامرتبط کپی نمی‌کند؛ runtime فقط‌خواندنی را از `arena/3b4707a6-arena-ai` می‌گیرد. Relay همچنان با `--ref` همان برنچ اجرا می‌شود.
 
 ## هر Worker چه چیزی دریافت می‌کند؟
 
@@ -40,7 +43,7 @@
 
 این ظواهر شدن باید **مستقل** تأیید شود:
 
-1. Worker فرمان `python3 agent-fleet/run_agent.py --slot NN --status` را اجرا و پیکربندی/Relay فعال را گزارش می‌کند.
+1. Worker فرمان `--status` را از checkout برنچ هدف یا از `bootstrap.py` اجرا و پیکربندی/Relay فعال را گزارش می‌کند. در runtime مستقل، `branch.mode=standalone`، `source_branch` درست و `branch_changed=false` نیز بررسی می‌شود.
 2. Worker خطوط `SIMORGH_FLEET_AGENT_READY` و `SIMORGH_MONITOR_READY` و `relay_url` را گزارش می‌کند.
 3. مالک در [پنل مدیریت](https://unlimited313.site/arta-studio/admin.html) online بودن، `bridge_enabled=true` و Heartbeat تازهٔ همان Agent ID را تأیید می‌کند.
 

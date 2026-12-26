@@ -43,6 +43,31 @@ def test_branch_guard_rejects_wrong_branch(monkeypatch):
         raise AssertionError("worker must not start on the wrong branch")
 
 
+def test_standalone_runtime_marker_allows_branch_independent_session(tmp_path, monkeypatch):
+    monkeypatch.setattr(fleet, "ROOT", tmp_path)
+    marker = {
+        "source_repository": fleet.CONFIG["repository"],
+        "source_branch": fleet.CONFIG["branch"],
+        "source_commit": "abc123",
+    }
+    (tmp_path / ".simorgh-fleet-runtime.json").write_text(
+        json.dumps(marker), encoding="utf-8"
+    )
+    context = fleet.runtime_context()
+    assert context["mode"] == "standalone"
+    assert context["ok"] is True
+    fleet.ensure_expected_branch()
+
+
+def test_standalone_runtime_marker_rejects_wrong_source(tmp_path, monkeypatch):
+    monkeypatch.setattr(fleet, "ROOT", tmp_path)
+    (tmp_path / ".simorgh-fleet-runtime.json").write_text(json.dumps({
+        "source_repository": fleet.CONFIG["repository"],
+        "source_branch": "some-other-branch",
+    }), encoding="utf-8")
+    assert fleet.runtime_context()["ok"] is False
+
+
 def test_agent_key_status_never_exposes_value(tmp_path):
     secret = "test-fleet-key-0123456789abcdef-0123456789abcdef"
     key_file = tmp_path / "agent-key"
