@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark light" />
+  <title>مدیریت سیمرغ</title>
+  <link rel="icon" href="static/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="static/simorgh.css" />
+  <link rel="stylesheet" href="static/admin.css" />
+</head>
+<body>
+  <div class="admin-login" id="admin-login">
+    <form class="admin-login-card" id="admin-login-form">
+      <img src="static/logo.svg" alt="سیمرغ" />
+      <p class="eyebrow">SIMORGH CONTROL</p>
+      <h1 id="admin-auth-title">ورود امن مدیریت</h1>
+      <p class="muted" id="admin-auth-subtitle">این بخش فقط برای مدیر سیمرغ است.</p>
+      <div class="auth-tabs" id="admin-auth-tabs">
+        <button class="active" type="button" id="admin-password-tab">مدیر</button>
+        <button type="button" id="admin-agent-tab">ایجنت مدیر</button>
+      </div>
+      <label id="admin-user-label">نام کاربری<input name="username" autocomplete="username" required dir="ltr" /></label>
+      <label id="admin-pass-label">رمز عبور<input name="password" type="password" autocomplete="current-password" required dir="ltr" /></label>
+      <label id="admin-agent-id-label" hidden>شناسهٔ ایجنت<input name="agent_id" autocomplete="username" dir="ltr" placeholder="simorgh-agent-manager" /></label>
+      <label id="admin-agent-token-label" hidden>توکن ایجنت<input name="agent_token" type="password" autocomplete="current-password" dir="ltr" /></label>
+      <p class="muted" id="admin-agent-hint" hidden>ایجنتی که نقش «مدیر ایجنت‌ها» دارد می‌تواند با شناسه و توکن اختصاصی خود وارد شود یا API مدیریت را مستقیم صدا بزند.</p>
+      <label id="admin-confirm-wrap" hidden>تکرار رمز عبور<input name="confirm_password" type="password" autocomplete="new-password" dir="ltr" /></label>
+      <label id="admin-code-wrap" hidden>کد راه‌اندازی<input name="setup_code" dir="ltr" autocomplete="off" placeholder="کد ۲۴ نویسه‌ای" /></label>
+      <p class="muted" id="admin-setup-hint" hidden>برای جلوگیری از تصاحب پنل، کد داخل فایل admin-setup-code.txt در پوشهٔ داده‌های پل را وارد کن.</p>
+      <button class="primary-button" type="submit">ورود به پنل</button>
+      <a href="./">بازگشت به سیمرغ</a>
+    </form>
+  </div>
+
+  <div class="admin-shell" id="admin-shell" hidden>
+    <header class="admin-topbar">
+      <div class="admin-topbar-right">
+        <button class="icon-button" id="admin-menu-button" type="button" aria-label="بازکردن منو">☰</button>
+        <img src="static/logo.svg" alt="" />
+        <div><b>مرکز فرماندهی سیمرغ</b><span id="admin-identity">مدیر</span></div>
+      </div>
+      <div class="admin-topbar-actions">
+        <span class="secure-badge">● اتصال امن</span>
+        <button class="icon-button" id="admin-theme" type="button" title="تغییر پوسته">☾</button>
+        <a class="icon-button" href="./" title="مشاهدهٔ سایت">↗</a>
+        <button class="icon-button" id="admin-logout" type="button" title="خروج">↪</button>
+      </div>
+    </header>
+
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <div class="admin-sidebar-title">منوی مدیریت</div>
+      <button class="admin-nav active" data-section="dashboard"><span>◫</span>داشبورد</button>
+      <button class="admin-nav" data-section="agents"><span>◉</span>ایجنت‌های متصل<em id="agents-online-count">۰</em></button>
+      <button class="admin-nav" data-section="meetings"><span>♧</span>جلسه‌های ایجنت‌ها</button>
+      <button class="admin-nav" data-section="users"><span>♙</span>کاربران</button>
+      <button class="admin-nav" data-section="billing"><span>▤</span>اشتراک و رسیدها<em id="receipts-count" hidden>۰</em></button>
+      <button class="admin-nav" data-section="content"><span>✦</span>محتوا و تبلیغات</button>
+      <button class="admin-nav" data-section="settings"><span>⚙</span>تنظیمات</button>
+      <div class="admin-sidebar-foot">سیمرغ کنترل · نسخهٔ ۱</div>
+    </aside>
+    <button class="admin-scrim" id="admin-scrim" type="button" aria-label="بستن منو"></button>
+
+    <main class="admin-main">
+      <section class="admin-section active" id="section-dashboard">
+        <div class="section-heading"><div><p class="eyebrow">نمای کلی</p><h1>داشبورد سیمرغ</h1></div><button class="secondary-button" data-refresh>تازه‌سازی</button></div>
+        <div class="stats-grid" id="stats-grid"></div>
+        <div class="admin-grid two-columns">
+          <article class="admin-card"><div class="card-heading"><h2>وضعیت ایجنت‌ها</h2><button data-go="agents">مشاهدهٔ همه</button></div><div id="dashboard-agents" class="agent-list"></div></article>
+          <article class="admin-card"><div class="card-heading"><h2>کاربران تازه</h2><button data-go="users">مدیریت کاربران</button></div><div id="dashboard-users" class="compact-list"></div></article>
+        </div>
+      </section>
+
+      <section class="admin-section" id="section-agents">
+        <div class="section-heading"><div><p class="eyebrow">شبکهٔ هوشمند</p><h1>ایجنت‌های متصل</h1></div><button class="primary-button" id="add-agent-button">＋ ثبت ایجنت</button></div>
+        <div class="admin-card"><div class="card-heading"><h2>فعال و غیرفعال</h2><span class="muted">Heartbeat هر ۴۵ ثانیه</span></div><div id="agents-list" class="agent-list"></div></div>
+        <div class="admin-card"><div class="card-heading"><h2>Dispatcher و ظرفیت شبکه</h2><button class="secondary-button" id="dispatcher-tick">اجرای Dispatch</button></div><div class="stats-grid" id="dispatcher-stats"></div><p class="muted" id="dispatcher-note"></p></div>
+        <article class="admin-card"><div class="card-heading"><h2>آمار و رقابت ایجنت‌ها</h2><span class="muted">روز / ماه</span></div><div class="stats-grid" id="agent-best-cards"></div><div class="table-wrap"><table><thead><tr><th>ایجنت</th><th>وضعیت</th><th>امروز</th><th>این ماه</th><th>کل پاسخ</th><th>جلسه</th><th>میانگین پاسخ</th></tr></thead><tbody id="agent-leaderboard"></tbody></table></div></article>
+        <article class="admin-card"><div class="card-heading"><h2>فرمان‌های اخیر</h2></div><div id="commands-list" class="compact-list"></div></article>
+      </section>
+
+      <section class="admin-section" id="section-meetings">
+        <div class="section-heading"><div><p class="eyebrow">هماهنگی جمعی</p><h1>جلسه‌های ایجنت‌ها</h1></div><button class="primary-button" id="urgent-meeting-button">جلسهٔ فوری با همه</button></div>
+        <div class="admin-grid meetings-layout">
+          <article class="admin-card"><div class="card-heading"><h2>جلسه‌ها</h2></div><div id="meetings-list" class="compact-list"></div></article>
+          <article class="admin-card meeting-room"><div class="card-heading"><h2 id="meeting-title">یک جلسه انتخاب کن</h2><button id="close-meeting" class="text-danger" hidden>پایان جلسه</button></div><div id="meeting-messages" class="meeting-messages"><div class="empty-admin">برای شروع، جلسهٔ فوری بساز یا یکی از جلسه‌ها را باز کن.</div></div><form id="meeting-form" class="meeting-composer" hidden><textarea id="meeting-input" rows="2" placeholder="دستور یا صحبت با ایجنت‌ها…"></textarea><button class="primary-button" type="submit">ارسال به جلسه</button></form></article>
+        </div>
+      </section>
+
+      <section class="admin-section" id="section-users">
+        <div class="section-heading"><div><p class="eyebrow">جامعهٔ سیمرغ</p><h1>کاربران</h1></div><button class="primary-button" id="broadcast-button">پیام همگانی</button></div>
+        <div class="admin-card"><div class="table-tools"><input id="user-search" placeholder="جست‌وجوی نام یا ایمیل…" /><span id="users-summary" class="muted"></span></div><div class="table-wrap"><table><thead><tr><th>کاربر</th><th>وضعیت</th><th>اشتراک</th><th>پیام / همزمان</th><th>درخواست‌ها</th><th>عضویت</th><th>عملیات</th></tr></thead><tbody id="users-table"></tbody></table></div></div>
+      </section>
+
+      <section class="admin-section" id="section-billing">
+        <div class="section-heading"><div><p class="eyebrow">درآمد و اشتراک</p><h1>اشتراک و رسیدها</h1></div><button class="secondary-button" data-go="settings">تنظیم پلن و کارت</button></div>
+        <div class="admin-card"><div class="card-heading"><h2>درخواست‌ها</h2><span id="billing-state" class="status-pill"></span></div><div class="table-wrap"><table><thead><tr><th>کاربر</th><th>پلن</th><th>کارت/ایمیل</th><th>رسید</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="billing-table"></tbody></table></div></div>
+      </section>
+
+      <section class="admin-section" id="section-content">
+        <div class="section-heading"><div><p class="eyebrow">استودیو خلاق</p><h1>محتوا و تبلیغات</h1></div><button class="primary-button" id="content-create-button">＋ ساخت محتوا</button></div>
+        <div class="admin-grid two-columns">
+          <article class="admin-card"><div class="card-heading"><h2>تولید تازه</h2></div><form id="content-form" class="admin-form"><label>نوع<select name="type"><option value="poster">پوستر تبلیغاتی</option><option value="video">ویدیوی اینستاگرام</option><option value="campaign">کمپین پیام همگانی</option></select></label><label>عنوان<input name="title" required placeholder="مثلاً: معرفی سیمرغ Pro Max" /></label><label>موضوع و دستور<textarea name="prompt" rows="4" required placeholder="مخاطب، لحن، رنگ و پیام اصلی را بنویس…"></textarea></label><div class="form-row"><label>ایجنت تولید<select name="agent_id" id="content-agent-select"><option value="">انتخاب خودکار پس از ذخیره</option></select></label><button class="secondary-button" type="submit" name="produce" value="1">ذخیره و سفارش تولید</button></div><p class="muted">ایجنت پس از ساخت فایل، لینک GoFile و گزارش را به همین کارت برمی‌گرداند.</p></form></article>
+          <article class="admin-card"><div class="card-heading"><h2>اتوماسیون</h2><span class="status-pill" id="autopilot-state"></span></div><p class="muted">با فعال‌بودن، ایجنت محتوا در زمان مناسب پیش‌نویس می‌سازد و برای انتشار/ارسال به مدیریت لینک تحویل می‌دهد. انتشار خودکار نیازمند ایجنت فعال و دسترسی GoFile است.</p><button class="secondary-button" id="autopilot-toggle">تغییر وضعیت اتوماسیون</button></article>
+        </div>
+        <article class="admin-card"><div class="card-heading"><h2>آرشیو محتوا</h2></div><div id="content-list" class="content-grid"></div></article>
+      </section>
+
+      <section class="admin-section" id="section-settings">
+        <div class="section-heading"><div><p class="eyebrow">پیکربندی</p><h1>تنظیمات سیمرغ</h1></div></div>
+        <form id="settings-form" class="admin-grid two-columns">
+          <article class="admin-card admin-form"><h2>سهمیهٔ مدل‌ها <small class="muted">(هر ۱۲ ساعت)</small></h2><label>سیمرغ ۱<input name="limit_simorgh-1" type="number" min="0" /></label><label>سیمرغ ۱ Pro<input name="limit_simorgh-1-pro" type="number" min="0" /></label><label>سیمرغ ۱ Pro Max<input name="limit_simorgh-1-pro-max" type="number" min="0" /></label></article>
+                    <article class="admin-card admin-form"><h2>اتصال و GoFile</h2><label>Google Client ID<input name="google_client_id" dir="ltr" placeholder="....apps.googleusercontent.com" /></label><p class="muted">برای نمایش انتخاب حساب گوگل، OAuth Client از نوع Web لازم است.</p><hr class="soft-rule"><label>GoFile API Token<input name="gofile_token" type="password" autocomplete="off" dir="ltr" placeholder="خالی = مهمان" /></label><label>GoFile Folder ID<input name="gofile_folder_id" dir="ltr" placeholder="اختیاری؛ با آپلود مهمان خودکار ذخیره می‌شود" /></label><p class="muted">توکن اختیاری است و فقط سمت سرور ذخیره می‌شود. بدون توکن، حساب مهمان ساخته می‌شود و لینک همان پوشه برای آپلودهای بعدی استفاده خواهد شد.</p></article>
+          <article class="admin-card admin-form"><h2>مغز Worker دائمی</h2><p id="worker-brain-state" class="status-pill warning">بررسی نشده</p><label>نشانی OpenAI-compatible<input name="worker_brain_base_url" dir="ltr" placeholder="https://openrouter.ai/api/v1/chat/completions" /></label><label>API Key<input name="worker_brain_api_key" type="password" autocomplete="new-password" dir="ltr" placeholder="خالی = حفظ کلید فعلی" /></label><label>مدل سیمرغ ۱<input name="worker_brain_model" dir="ltr" placeholder="openai/gpt-4o-mini" /></label><label>مدل سیمرغ ۱ Pro<input name="worker_brain_model_pro" dir="ltr" /></label><label>مدل سیمرغ ۱ Pro Max<input name="worker_brain_model_pro_max" dir="ltr" /></label><p class="muted">کلید فقط در فایل محافظت‌شدهٔ خارج از public_html ذخیره می‌شود و به مرورگر برنمی‌گردد. پس از ذخیره، Cron Worker ظرف حدود یک دقیقه با مغز واقعی آنلاین می‌شود. بدون کلید معتبر، Worker پیام کاربران را نمی‌گیرد.</p></article>
+          <article class="admin-card admin-form"><h2>اشتراک و پرداخت</h2><label class="check-label"><input name="subscriptions_enabled" type="checkbox" /> بخش اشتراک فعال باشد</label><label>شمارهٔ کارت مقصد<input name="payment_card" dir="ltr" inputmode="numeric" placeholder="6037-...." /></label><label>نام صاحب کارت<input name="payment_card_holder" /></label><label>قیمت Pro Max (تومان)<input name="price_pro_max" type="number" min="0" /></label><label>اعتبار (روز)<input name="days_pro_max" type="number" min="1" /></label><p class="sales-hint">پیشنهاد مدیریت فروش سیمرغ: <b>۴۹۹٬۰۰۰ تومان</b> برای ۳۰ روز؛ بخش فروش تا ثبت کارت و فعال‌سازی توسط شما بسته می‌ماند.</p></article>
+          <article class="admin-card admin-form"><h2>مدیریت فروش و محتوا</h2><p class="muted">مدیریت می‌تواند از ایجنت بخواهد محتوا بسازد، لینک GoFile را در استودیو ثبت کند و برای کاربران ارسال کند. برای تولید ویدیو، ایجنتِ دارای ابزار رندر باید آنلاین باشد.</p><button class="primary-button" type="submit">ذخیرهٔ تنظیمات</button></article>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal" id="agent-modal" hidden><div class="modal-card small-modal"><button class="modal-close" data-admin-close>×</button><p class="eyebrow">ثبت دستی</p><h2>ایجنت تازه</h2><form id="agent-form" class="stack-form"><label>شناسهٔ یکتا<input name="id" required pattern="[a-zA-Z0-9_-]+" dir="ltr" placeholder="simorgh-worker-01" /></label><label>نام نمایشی<input name="name" required placeholder="سیمرغ Worker ۱" /></label><label>ظرفیت<input name="capacity" type="number" min="1" max="20" value="2" /></label><label class="check-label"><input name="is_manager" type="checkbox" /> مدیر ایجنت‌ها و دسترسی به پنل مدیریت</label><label class="check-label"><input name="bridge_enabled" type="checkbox" /> دریافت Job از مسیر Agent Bridge ابزارمند</label><button class="primary-button" type="submit">ثبت ایجنت</button></form></div></div>
+
+  <div class="modal" id="command-modal" hidden><div class="modal-card"><button class="modal-close" data-admin-close>×</button><p class="eyebrow">ارتباط مستقیم</p><h2 id="command-agent-name">گفت‌وگو با ایجنت</h2><div id="agent-command-history" class="command-history"></div><form id="command-form" class="admin-form"><input type="hidden" name="agent_id" /><label>نوع<select name="type"><option value="message">گفت‌وگو</option><option value="directive">دستور مدیریت</option><option value="activity">گزارش فعالیت</option></select></label><label>متن<textarea name="content" rows="4" required placeholder="پیام یا دستور…"></textarea></label><button class="primary-button" type="submit">ارسال به ایجنت</button></form></div></div>
+
+  <div class="modal" id="user-modal" hidden><div class="modal-card"><button class="modal-close" data-admin-close>×</button><p class="eyebrow">مدیریت کاربر</p><h2 id="user-modal-title">کاربر</h2><form id="user-form" class="stack-form"><input type="hidden" name="id" /><label>وضعیت<select name="status"><option value="active">فعال</option><option value="blocked">مسدود</option></select></label><label>اشتراک<select name="plan"><option value="free">آزاد</option><option value="pro_max">Pro Max</option></select></label><label>پایان اشتراک (اختیاری)<input name="plan_expires_at" type="datetime-local" /></label>
+        <div class="admin-form"><b>سهمیهٔ اختصاصی <small class="muted">(خالی = سهمیهٔ عمومی)</small></b>
+          <label>سیمرغ ۱<input name="override_simorgh_1" type="number" min="0" max="10000" /></label>
+          <label>سیمرغ ۱ Pro<input name="override_simorgh_1_pro" type="number" min="0" max="10000" /></label>
+          <label>سیمرغ ۱ Pro Max<input name="override_simorgh_1_pro_max" type="number" min="0" max="10000" /></label>
+        </div>
+        <button class="primary-button" type="submit">ذخیرهٔ تغییرات</button></form>
+      <div class="admin-form"><b>درخواست‌ها و نگرانی‌های کاربر</b><div id="user-tickets" class="compact-list"></div></div>
+    </div></div>
+
+  <div class="modal" id="broadcast-modal" hidden><div class="modal-card"><button class="modal-close" data-admin-close>×</button><p class="eyebrow">ارسال به کاربران</p><h2>پیام همگانی</h2><form id="broadcast-form" class="stack-form"><label>عنوان<input name="title" required /></label><label>متن<textarea name="message" rows="5" required></textarea></label><label>لینک اختیاری<input name="url" type="url" dir="ltr" placeholder="https://…" /></label><button class="primary-button" type="submit">ارسال اعلان</button></form></div></div>
+
+  <div class="modal" id="agent-token-modal" hidden><div class="modal-card small-modal"><button class="modal-close" data-admin-close>×</button><p class="eyebrow">اتصال Worker</p><h2>توکن ایجنت</h2><p class="muted">این توکن فقط یک بار نمایش داده می‌شود؛ آن را در جای امن نگه دار.</p><div class="admin-form"><label>توکن<input id="agent-token-value" readonly dir="ltr" /></label><button class="primary-button" id="copy-agent-token" type="button">کپی توکن</button></div></div></div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="static/admin.js"></script>
+</body>
+</html>

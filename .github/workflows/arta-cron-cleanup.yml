@@ -1,0 +1,93 @@
+name: ARTA Temporary Cron Cleanup
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - ".github/workflows/arta-cron-cleanup.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    name: Remove only ARTA temporary probe cron entries
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      CPANEL_ACCOUNT_USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+    steps:
+      - name: Remove temporary probe entries
+        shell: bash
+        run: |
+          set +e
+          if [ -z "${PASS:-}" ]; then
+            echo "ARTA_CPANEL_PASS is not set"
+            exit 1
+          fi
+          curl -sS -o /tmp/arta_cron.json --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron"
+          targets=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/arta_cron.json').read_text())
+              rows=(data.get('cpanelresult') or {}).get('data') or []
+              for row in rows:
+                  if not isinstance(row, dict):
+                      continue
+                  command=str(row.get('command') or '')
+                  if 'arta-deploy-probe-' in command and command.endswith('.php'):
+                      line=str(row.get('line') or '')
+                      key=str(row.get('linekey') or '')
+                      if key:
+                          print(line + '|' + key + '|' + command)
+          except Exception as exc:
+              print('parse-error|' + str(exc))
+          PY
+          )
+          printf '%s\n' "$targets"
+          removed=0
+          while IFS='|' read -r line key command; do
+            [ -n "${key:-}" ] || continue
+            [ "$key" = "parse-error" ] && continue
+            result=$(curl -sS -o /tmp/arta_remove.json -w '%{http_code}' --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "https://${HOST}:2083/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Cron" \
+              --data-urlencode "cpanel_jsonapi_func=remove_line" \
+              --data-urlencode "linekey=${key}")
+            echo "remove line=$line linekey=$key HTTP=$result command=$command"
+            cat /tmp/arta_remove.json
+            echo
+            removed=$((removed + 1))
+          done <<< "$targets"
+          echo "temporary_entries_removed=$removed"
+          # Verify no matching temporary entries remain.
+          curl -sS -o /tmp/arta_cron_after.json --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/arta_cron_after.json').read_text())
+          rows=(data.get('cpanelresult') or {}).get('data') or []
+          remaining=[r.get('command') for r in rows if isinstance(r, dict) and 'arta-deploy-probe-' in str(r.get('command') or '')]
+          print('remaining_temporary_entries=' + json.dumps(remaining))
+          raise SystemExit(1 if remaining else 0)
+          PY

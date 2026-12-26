@@ -1,0 +1,101 @@
+name: Simorgh clear Agent backlog PHP temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Comma-separated Agent IDs
+        required: true
+        default: "arena-github-agent-03,arena-github-agent-04"
+        type: string
+      keep:
+        description: Comma-separated request IDs to keep
+        required: false
+        default: ""
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/simorgh-clear-backlog-php-temp.yml"]
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  clear:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      PUBLIC_DIR: /home/unsite/public_html/arta-studio
+      BASE: https://unlimited313.site/arta-studio
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clear stale bridge work through the application lock
+        shell: bash
+        env:
+          TARGETS: ${{ inputs.targets }}
+          KEEP: ${{ inputs.keep }}
+        run: |
+          set -u
+          token=$(openssl rand -hex 24)
+          name="backlog-cleanup-$(openssl rand -hex 8).php"
+          export TOKEN="$token" TARGETS KEEP
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          source=Path('scripts/clear_agent_backlog.php').read_text()
+          targets=[item.strip() for item in os.environ.get('TARGETS','').split(',') if item.strip()]
+          keep=[item.strip() for item in os.environ.get('KEEP','').split(',') if item.strip()]
+          source=source.replace('%%TOKEN%%', os.environ['TOKEN']).replace('%%TARGETS_JSON%%', json.dumps(targets)).replace('%%KEEP_JSON%%', json.dumps(keep))
+          Path('/tmp/backlog-cleanup.php').write_text(source)
+          PY
+          cp /tmp/backlog-cleanup.php "/tmp/$name"
+          api="https://${HOST}:2083"
+          upload_code=$(curl -sS -o /tmp/backlog-upload.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 90 \
+            -u "${USER}:${PASS}" \
+            -F "dir=${PUBLIC_DIR}" -F "overwrite=1" -F "file-1=@/tmp/$name" \
+            "${api}/execute/Fileman/upload_files" || true)
+          echo "$upload_code" > /tmp/backlog-upload-code.txt
+          call_code=0
+          if [ "$upload_code" = "200" ]; then
+            call_code=$(curl -sS -o /tmp/backlog-response.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 90 \
+              "${BASE}/${name}?token=${token}" || true)
+          fi
+          echo "$call_code" > /tmp/backlog-call-code.txt
+          if [ "$call_code" != "200" ]; then
+            exit 1
+          fi
+      - name: Publish secret-free cleanup result
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def text(name):
+              path=Path(name)
+              return path.read_text(errors='replace')[:20000] if path.exists() else ''
+          report={
+              'upload_http': text('/tmp/backlog-upload-code.txt'),
+              'call_http': text('/tmp/backlog-call-code.txt'),
+              'upload_response': text('/tmp/backlog-upload.json'),
+              'response': text('/tmp/backlog-response.json'),
+          }
+          payload={
+              'name':'simorgh-agent-backlog-cleanup-php',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success' if report['call_http'].strip()=='200' else 'failure',
+              'output':{'title':'Agent backlog cleanup','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/backlog-php-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/backlog-php-check.json >/dev/null

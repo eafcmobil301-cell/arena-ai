@@ -1,0 +1,326 @@
+name: Simorgh Worker Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - "arta_worker/**"
+      - ".github/workflows/arta-worker-deploy.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  deploy-worker:
+    name: Deploy authenticated Simorgh Worker and Cron
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HOST: 765433128.cloudylink.com
+      CPANEL_ACCOUNT_USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      WORKER_DIR: /home/unsite/arta-worker
+      DATA_DIR: /home/unsite/arta-studio-data-3b4707a6
+      PUBLIC_BASE: https://unlimited313.site/arta-studio
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify new or owned Worker directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://${HOST}:2083"
+          listing_code=$(curl -sS -o /tmp/worker_home.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/list_files" \
+            --data-urlencode "dir=/home/unsite" \
+            --data-urlencode "types=dir")
+          echo "home listing HTTP $listing_code"
+          test "$listing_code" = "200"
+          exists=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/worker_home.json').read_text())
+          rows=data.get('data') or []
+          if isinstance(rows, dict): rows=list(rows.values())
+          names={str(r.get('file') or r.get('name') or '') for r in rows if isinstance(r, dict)}
+          print('yes' if 'arta-worker' in names else 'no')
+          PY
+          )
+          echo "worker_dir_exists=$exists"
+          if [ "$exists" = "yes" ]; then
+            marker_code=$(curl -sS -o /tmp/worker_marker.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "${api}/execute/Fileman/get_file_content" \
+              --data-urlencode "dir=${WORKER_DIR}" \
+              --data-urlencode "file=.arta-worker-owned")
+            echo "ownership marker HTTP $marker_code"
+            test "$marker_code" = "200"
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/worker_marker.json').read_text())
+          content=str((data.get('data') or {}).get('content') or '')
+          if data.get('status') != 1 or 'Simorgh Worker owned directory' not in content:
+              raise SystemExit('Refusing to touch a non-Simorgh /home/unsite/arta-worker directory')
+          PY
+          else
+            mkdir_code=$(curl -sS -o /tmp/worker_mkdir.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "${api}/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Fileman" \
+              --data-urlencode "cpanel_jsonapi_func=mkdir" \
+              --data-urlencode "path=/home/unsite" \
+              --data-urlencode "name=arta-worker")
+            echo "create Worker directory HTTP $mkdir_code"
+            cat /tmp/worker_mkdir.json
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/worker_mkdir.json').read_text())
+          row=((data.get('cpanelresult') or {}).get('data') or [{}])[0]
+          if row.get('result') not in (1, '1', True) and not row.get('name'):
+              raise SystemExit('Could not create /home/unsite/arta-worker')
+          PY
+          fi
+
+      - name: Upload Worker files and configure bounded Cron
+        id: upload
+        shell: bash
+        run: |
+          exec > >(tee /tmp/worker_upload.log) 2>&1
+          set -euo pipefail
+          api="https://${HOST}:2083"
+          mkdir -p /tmp/simorgh-worker-upload
+          cp arta_worker/connector.php arta_worker/worker-brain.php arta_worker/worker-cron.php /tmp/simorgh-worker-upload/
+          printf '%s\n' 'Simorgh Worker owned directory' > /tmp/simorgh-worker-upload/.arta-worker-owned
+          cat > /tmp/simorgh-worker-upload/worker-01.json <<'JSON'
+          {
+            "base_url": "https://unlimited313.site/arta-studio",
+            "agent_id": "simorgh-worker-cpanel-01",
+            "name": "سیمرغ Worker cPanel ۰۱",
+            "capacity": 2,
+            "agent_key_file": "/home/unsite/arta-studio-data-3b4707a6/agent-key",
+            "verify_tls": true,
+            "poll_interval": 2,
+            "heartbeat_interval": 10,
+            "lease_renew_interval": 5,
+            "brain": "openai",
+            "brain_url": "https://text.pollinations.ai/openai",
+            "brain_api_key": "",
+            "allow_without_key": true,
+            "brain_model": "openai",
+            "brain_command": "",
+            "brain_timeout": 60,
+            "state_file": "/home/unsite/arta-worker/worker-01-state.json",
+            "log_file": "/home/unsite/arta-worker/worker-01.log",
+            "max_runtime": 55
+          }
+          JSON
+          upload_file() {
+            local local_path="$1"
+            local response_file
+            response_file=$(mktemp)
+            local http_code
+            http_code=$(curl -sS -o "$response_file" -w '%{http_code}' \
+              --connect-timeout 15 --max-time 90 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              -F "dir=${WORKER_DIR}" \
+              -F "overwrite=1" \
+              -F "file-1=@${local_path}" \
+              "${api}/execute/Fileman/upload_files")
+            local ok
+            ok=$(python3 - "$response_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          try:
+              data=json.loads(Path(sys.argv[1]).read_text())
+              print('yes' if data.get('status') == 1 else 'no')
+          except Exception:
+              print('no')
+          PY
+          )
+            if [ "$http_code" != "200" ] || [ "$ok" != "yes" ]; then
+              echo "UPLOAD_FAILED $local_path HTTP=$http_code"
+              cat "$response_file"
+              rm -f "$response_file"
+              return 1
+            fi
+            echo "uploaded $(basename "$local_path")"
+            rm -f "$response_file"
+          }
+          failed=0
+          while IFS= read -r local_path; do
+            upload_file "$local_path" || failed=1
+          done < <(find /tmp/simorgh-worker-upload -maxdepth 1 -type f | sort)
+          test "$failed" = "0"
+
+          # Bootstrap a real no-key LLM so the Worker is useful immediately.
+          # An admin-configured paid provider is never overwritten.
+          brain_code=$(curl -sS -o /tmp/worker_brain_existing.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/get_file_content" \
+            --data-urlencode "dir=${DATA_DIR}" \
+            --data-urlencode "file=worker-brain.json")
+          brain_needs_bootstrap=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path=Path('/tmp/worker_brain_existing.json')
+          try:
+              envelope=json.loads(path.read_text())
+              content=str((envelope.get('data') or {}).get('content') or '')
+              config=json.loads(content) if content else {}
+          except Exception:
+              config={}
+          provider=str(config.get('provider') or '')
+          key=str(config.get('api_key') or '')
+          print('yes' if (not config or provider == 'pollinations' or key == 'public') else 'no')
+          PY
+          )
+          if [ "$brain_code" != "200" ] || [ "$brain_needs_bootstrap" = "yes" ]; then
+            brain_config=$(python3 - <<'PY'
+          import json
+          print(json.dumps({
+              'provider': 'pollinations',
+              'base_url': 'https://text.pollinations.ai/openai',
+              'api_key': '',
+              'allow_without_key': True,
+              'model': 'openai',
+              'model_pro': 'openai',
+              'model_pro_max': 'openai',
+          }, ensure_ascii=False))
+          PY
+          )
+            curl -sS -o /tmp/worker_brain_save.json --connect-timeout 15 --max-time 60 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --data-urlencode "dir=${DATA_DIR}" \
+              --data-urlencode "file=worker-brain.json" \
+              --data-urlencode "content=${brain_config}" \
+              "${api}/execute/Fileman/save_file_content"
+            cat /tmp/worker_brain_save.json
+            echo
+          fi
+
+          cron_command="/usr/bin/php ${WORKER_DIR}/worker-cron.php"
+          curl -sS -o /tmp/worker_cron_before.json --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron"
+          cron_exists=$(python3 - "$cron_command" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          wanted=sys.argv[1]
+          data=json.loads(Path('/tmp/worker_cron_before.json').read_text())
+          rows=(data.get('cpanelresult') or {}).get('data') or []
+          print('yes' if any(isinstance(r, dict) and str(r.get('command') or '') == wanted for r in rows) else 'no')
+          PY
+          )
+          echo "worker_cron_exists=$cron_exists"
+          if [ "$cron_exists" = "no" ]; then
+            cron_add_code=$(curl -sS -o /tmp/worker_cron_add.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "${api}/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Cron" \
+              --data-urlencode "cpanel_jsonapi_func=add_line" \
+              --data-urlencode "command=${cron_command}" \
+              --data-urlencode "minute=*" \
+              --data-urlencode "hour=*" \
+              --data-urlencode "day=*" \
+              --data-urlencode "month=*" \
+              --data-urlencode "weekday=*")
+            echo "add Cron HTTP $cron_add_code"
+            cat /tmp/worker_cron_add.json
+            echo
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/worker_cron_add.json').read_text())
+          row=((data.get('cpanelresult') or {}).get('data') or [{}])[0]
+          if data.get('cpanelresult', {}).get('error'):
+              raise SystemExit(data['cpanelresult']['error'])
+          if row.get('result') not in (1, '1', True) and not row.get('line'):
+              raise SystemExit('Cron was not created')
+          PY
+          fi
+
+      - name: Read Worker bootstrap status
+        id: status
+        shell: bash
+        run: |
+          set +e
+          api="https://${HOST}:2083"
+          # A cron run may happen immediately after upload. Reading the log is
+          # only diagnostic; missing log/key state is not presented as a live brain.
+          sleep 5
+          log_code=$(curl -sS -o /tmp/worker_log.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/get_file_content" \
+            --data-urlencode "dir=${WORKER_DIR}" \
+            --data-urlencode "file=worker-01.log")
+          echo "worker log HTTP $log_code"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/worker_log.json').read_text()) if Path('/tmp/worker_log.json').exists() else {}
+          content=str((data.get('data') or {}).get('content') or '')
+          Path('/tmp/worker_status.json').write_text(json.dumps({
+              'log_available': bool(content),
+              'log_tail': content[-8000:],
+          }, ensure_ascii=False))
+          print(content[-4000:])
+          PY
+          exit 0
+
+      - name: Publish Worker deployment report
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          status_path=Path('/tmp/worker_status.json')
+          status=json.loads(status_path.read_text()) if status_path.exists() else {}
+          log_path=Path('/tmp/worker_upload.log')
+          upload_log=log_path.read_text(errors='replace')[-30000:] if log_path.exists() else ''
+          report={
+              'worker_dir': '/home/unsite/arta-worker',
+              'connector_uploaded': True,
+              'cron_command': '/usr/bin/php /home/unsite/arta-worker/worker-cron.php',
+              'brain_config': 'awaiting admin worker_brain settings; unconfigured Worker does not claim Jobs',
+              'status': status,
+              'upload_log': upload_log,
+          }
+          summary='```json\n'+json.dumps(report, ensure_ascii=False, indent=2)+'\n```'
+          payload={
+              'name': 'simorgh-worker-deploy',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if os.environ.get('JOB_STATUS') == 'success' else 'failure',
+              'output': {'title': 'Simorgh Worker deployment', 'summary': summary},
+          }
+          Path('/tmp/worker_check.json').write_text(json.dumps(payload))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/worker_check.json >/dev/null

@@ -1,0 +1,20 @@
+Performing Streamed Install
+Success
+package:ai.arena.arta
+  bash arg: -p
+  bash arg: ai.arena.arta
+  bash arg: -c
+  bash arg: android.intent.category.LAUNCHER
+  bash arg: 1
+args: [-p, ai.arena.arta, -c, android.intent.category.LAUNCHER, 1]
+ arg: "-p"
+ arg: "ai.arena.arta"
+ arg: "-c"
+ arg: "android.intent.category.LAUNCHER"
+ arg: "1"
+data="ai.arena.arta"
+data="android.intent.category.LAUNCHER"
+Events injected: 1
+## Network stats: elapsed time=55ms (0ms mobile, 0ms wifi, 55ms not connected)
+APP_PID=
+u0_a116       3299  1665 4938772 186740 0                   0 S ai.arena.arta

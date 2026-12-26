@@ -1,0 +1,175 @@
+name: ARTA Public App Roundtrip
+
+on:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - "arta_public/roundtrip-request.json"
+      - ".github/workflows/arta-public-roundtrip.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  roundtrip:
+    name: Send app request and await Agent answer
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PUBLIC_ORIGIN: https://unlimited313.site
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Send request through the same public endpoint as the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          message=$(python3 -c "import json; print(json.load(open('arta_public/roundtrip-request.json'))['message'])")
+          python3 - "$message" <<'PY' > /tmp/arta_roundtrip_body.json
+          import json, sys
+          print(json.dumps({'message': sys.argv[1]}, ensure_ascii=False))
+          PY
+          code=$(curl -sS -o /tmp/arta_roundtrip_start.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 60 \
+            -H 'Content-Type: application/json' \
+            --data-binary @/tmp/arta_roundtrip_body.json \
+            "${PUBLIC_ORIGIN}/arta-studio/api/agent/command")
+          echo "app command HTTP $code"
+          cat /tmp/arta_roundtrip_start.json
+          echo
+          if [ "$code" != "200" ]; then
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/arta_roundtrip_start.json').read_text())
+          job=data.get('job') or {}
+          if not job.get('id'):
+              raise SystemExit('Public app endpoint did not create a job')
+          Path('/tmp/arta_roundtrip_job_id').write_text(str(job['id']))
+          Path('/tmp/arta_roundtrip_request_id').write_text(str(job.get('request_id') or ''))
+          PY
+
+      - name: Publish roundtrip start
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          start=json.loads(Path('/tmp/arta_roundtrip_start.json').read_text())
+          report={
+              'stage':'waiting_for_agent',
+              'app_endpoint':os.environ['PUBLIC_ORIGIN'] + '/arta-studio/api/agent/command',
+              'request':json.loads(Path('arta_public/roundtrip-request.json').read_text()),
+              'start':start,
+          }
+          payload={
+              'name':'arta-public-roundtrip-start',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success',
+              'output':{'title':'ARTA app request sent','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/arta_roundtrip_start_check.json').write_text(json.dumps(payload))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/arta_roundtrip_start_check.json >/dev/null
+
+      - name: Wait for the connected assistant to answer in the same Job
+        shell: bash
+        run: |
+          set -u
+          job_id=$(cat /tmp/arta_roundtrip_job_id)
+          final=''
+          for attempt in $(seq 1 72); do
+            code=$(curl -sS -o /tmp/arta_roundtrip_job.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              "${PUBLIC_ORIGIN}/arta-studio/api/jobs/${job_id}")
+            if [ "$code" = "200" ]; then
+              status=$(python3 -c "import json; print((json.load(open('/tmp/arta_roundtrip_job.json')).get('job') or {}).get('status',''))")
+              echo "poll $attempt job_status=$status"
+              if [ "$status" = "completed" ]; then
+                final=completed
+                break
+              fi
+              if [ "$status" = "failed" ]; then
+                final=failed
+                break
+              fi
+            else
+              echo "poll $attempt HTTP $code"
+            fi
+            sleep 10
+          done
+          echo "final=$final"
+          if [ "$final" != "completed" ]; then
+            cat /tmp/arta_roundtrip_job.json 2>/dev/null || true
+            exit 1
+          fi
+
+      - name: Verify answer and APK bytes
+        if: success()
+        shell: bash
+        run: |
+          set -e
+          expected=$(python3 -c "import json; print(json.load(open('arta_public/roundtrip-request.json'))['expected_answer'])")
+          python3 - "$expected" <<'PY'
+          import json, sys
+          from pathlib import Path
+          expected=sys.argv[1]
+          job=json.loads(Path('/tmp/arta_roundtrip_job.json').read_text())['job']
+          result=job.get('result') or {}
+          answer=str(result.get('answer') or '')
+          if answer != expected:
+              raise SystemExit('Roundtrip answer mismatch:\nEXPECTED: '+expected+'\nACTUAL: '+answer)
+          if (result.get('bridge') or {}).get('status') != 'answered':
+              raise SystemExit('Job does not carry the Agent bridge completion marker')
+          print('ROUNDTRIP_ANSWER_VERIFIED')
+          print(json.dumps(job, ensure_ascii=False, indent=2))
+          PY
+          apk_code=$(curl -sS -o /tmp/arta_roundtrip_public.apk -w '%{http_code}' \
+            --connect-timeout 15 --max-time 90 "${PUBLIC_ORIGIN}/arta-studio/static/downloads/Simorgh-Studio.apk")
+          echo "public APK HTTP $apk_code"
+          test "$apk_code" = "200"
+          sha256sum /tmp/arta_roundtrip_public.apk arta_studio/static/downloads/Simorgh-Studio.apk
+
+      - name: Publish roundtrip report
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          job={}
+          job_path=Path('/tmp/arta_roundtrip_job.json')
+          if job_path.exists():
+              try:
+                  job=json.loads(job_path.read_text()).get('job') or {}
+              except Exception:
+                  pass
+          apk_path=Path('/tmp/arta_roundtrip_public.apk')
+          report={
+              'app_endpoint':os.environ['PUBLIC_ORIGIN'] + '/arta-studio/api/agent/command',
+              'job':job,
+              'public_apk_sha256':hashlib.sha256(apk_path.read_bytes()).hexdigest() if apk_path.exists() else '',
+              'repository_apk_sha256':hashlib.sha256(Path('arta_studio/static/downloads/Simorgh-Studio.apk').read_bytes()).hexdigest() if Path('arta_studio/static/downloads/Simorgh-Studio.apk').is_file() else '',
+          }
+          ok=(job.get('status') == 'completed' and (job.get('result') or {}).get('answer'))
+          payload={
+              'name':'arta-public-roundtrip-report',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success' if ok else 'failure',
+              'output':{'title':'ARTA public app-to-Agent roundtrip','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/arta_roundtrip_check.json').write_text(json.dumps(payload))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/arta_roundtrip_check.json >/dev/null

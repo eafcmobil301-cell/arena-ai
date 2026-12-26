@@ -1,0 +1,61 @@
+{
+  "base": "https://unlimited313.site/arta-studio",
+  "prompts": [
+    "برای یک کافهٔ کتاب در تهران سه ایدهٔ کوتاه و خلاقانه برای تبلیغ پیشنهاد بده.",
+    "در پایتون چطور یک فایل JSON را بخوانم و بنویسم؟ یک مثال کوتاه و قابل اجرا بزن.",
+    "سه راه عملی برای کاهش مصرف برق در خانه پیشنهاد بده؛ برای هرکدام توضیح کوتاهی بنویس."
+  ],
+  "answers": [],
+  "downloads": [],
+  "console_errors": [],
+  "page_errors": [],
+  "checks": {
+    "layout": {
+      "auth_dark": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": [
+          {
+            "tag": "DIV",
+            "id": "",
+            "className": "auth-orbit orbit-one",
+            "left": -230,
+            "right": 270
+          }
+        ]
+      },
+      "auth_light": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": [
+          {
+            "tag": "DIV",
+            "id": "",
+            "className": "auth-orbit orbit-one",
+            "left": -230,
+            "right": 270
+          }
+        ]
+      },
+      "app_light": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": []
+      },
+      "app_dark": {
+        "viewport": 1440,
+        "scroll_width": 1440,
+        "horizontal_overflow": false,
+        "offenders": []
+      }
+    },
+    "registration": {
+      "email": "simorgh-visual-1798235668265@example.com",
+      "authenticated_ui": true
+    },
+    "fatal": "page.waitForFunction: Timeout 480000ms exceeded.\n    at /tmp/simorgh-visual/audit.mjs:114:14"
+  }
+}

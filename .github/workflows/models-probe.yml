@@ -1,0 +1,58 @@
+name: GitHub Models Probe
+on:
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/models-probe.yml"]
+permissions:
+  contents: read
+  checks: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          probe() {
+            name="$1"; shift
+            curl -sS -D "/tmp/${name}.headers" -o "/tmp/${name}.body" --connect-timeout 20 --max-time 90 "$@" https://models.github.ai/inference/chat/completions || true
+          }
+          body='{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"Say a short Persian sentence about books."}],"temperature":0.4}'
+          probe worker -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Content-Type: application/json" -H "Accept: application/json" -H "HTTP-Referer: https://unlimited313.site/arta-studio" -d "$body"
+          probe github -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -d "$body"
+          probe_alt() {
+            name="$1"; url="$2"; shift 2
+            curl -sS -D "/tmp/${name}.headers" -o "/tmp/${name}.body" --connect-timeout 20 --max-time 90 "$@" "$url" || true
+          }
+          probe_alt azure -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Content-Type: application/json" -d "$body" https://models.inference.ai.azure.com/chat/completions
+          probe_alt root -H "Authorization: Bearer ${GITHUB_TOKEN}" https://models.github.ai/
+          probe_alt pollinations_get https://text.pollinations.ai/Say%20a%20short%20Persian%20sentence%20about%20books
+          poll_body='{"model":"openai","messages":[{"role":"user","content":"Say a short Persian sentence about books."}]}'
+          probe_alt pollinations_post -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai
+          probe_alt pollinations_post2 -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai/chat/completions
+          prompt='Answer in Persian with three short practical ideas for a book cafe in Tehran.'
+          encoded=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$prompt")
+          probe_alt huggingface -H "Content-Type: application/json" -d '{"inputs":"Answer in Persian: three practical energy saving ideas."}' https://api-inference.huggingface.co/models/google/flan-t5-large
+          air_body='{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Answer in Persian with three short practical ideas to save electricity."}]}'
+          probe_alt airforce -H "Content-Type: application/json" -d "$air_body" https://api.airforce/v1/chat/completions
+          probe_alt airforce2 -H "Content-Type: application/json" -d "$air_body" https://api.airforce/chat/completions
+          probe_alt pollinations_post_verbose -v -H "Content-Type: application/json" -d "$poll_body" https://text.pollinations.ai/openai
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          data={}
+          for name in ('worker','github','azure','root','pollinations_get','pollinations_post','pollinations_post2','pollinations_openai','pollinations_mistral','pollinations_llama','huggingface','airforce','airforce2','pollinations_post_verbose'):
+              data[name]={
+                  'headers': Path('/tmp/'+name+'.headers').read_text(errors='replace')[-3000:] if Path('/tmp/'+name+'.headers').exists() else '',
+                  'body': Path('/tmp/'+name+'.body').read_text(errors='replace')[:5000] if Path('/tmp/'+name+'.body').exists() else '',
+              }
+          summary='```json\n'+json.dumps(data,ensure_ascii=False,indent=2)+'\n```'
+          payload={'name':'github-models-probe','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success','output':{'title':'GitHub Models response probe','summary':summary}}
+          Path('/tmp/probe-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/probe-check.json >/dev/null

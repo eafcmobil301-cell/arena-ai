@@ -1,0 +1,22 @@
+{
+  "repository": "eafcmobil301-cell/arena-ai",
+  "branch": "arena/3b4707a6-arena-ai",
+  "base_url": "https://unlimited313.site/arta-studio",
+  "admin_panel": "https://unlimited313.site/arta-studio/admin.html",
+  "agent_id_prefix": "arena-github-agent",
+  "manager_slot": 1,
+  "worker_slot_min": 2,
+  "worker_slot_max": 31,
+  "default_capacity": 1,
+  "monitor_interval_seconds": 5,
+  "relay_poll_seconds": 5,
+  "relay_renew_seconds": 2700,
+  "relay_run_list_limit": 100,
+  "relay_workflow": "simorgh-agent-bridge.yml",
+  "relay_title_prefix": "Simorgh Agent Bridge",
+  "host_deploy_workflow": "simorgh-host-deploy.yml",
+  "agent_key_artifact": "simorgh-agent-key",
+  "agent_key_path": "arta_studio/data/public-bridge/agent-key",
+  "heartbeat_ttl_seconds": 45,
+  "key_bootstrap_workflow": "simorgh-agent-key-bootstrap.yml"
+}

@@ -1,0 +1,158 @@
+name: Simorgh Worker Diagnose
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/arta-worker-diagnose.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      DIR: /home/unsite/arta-worker
+      DATA: /home/unsite/arta-studio-data-3b4707a6
+    steps:
+      - name: Read Worker state, logs and Cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          api="https://${HOST}:2083"
+          get_file() {
+            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+              --get "${api}/execute/Fileman/get_file_content" \
+              --data-urlencode "dir=$1" --data-urlencode "file=$2"
+          }
+          get_file "$DIR" worker-01.log > /tmp/worker-log.json
+          get_file "$DIR" worker-01.json > /tmp/worker-config.json
+          get_file "$DIR" worker-01-state.json > /tmp/worker-state.json
+          get_file "$DATA" worker-brain.json > /tmp/worker-brain.json
+          curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+            --get "${api}/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron" > /tmp/worker-cron.json
+          old_probe_keys=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('/tmp/worker-cron.json').read_text())
+          for row in (d.get('cpanelresult') or {}).get('data') or []:
+              if isinstance(row,dict) and 'cron-probe' in str(row.get('command') or ''):
+                  print(row.get('linekey') or '')
+          PY
+          )
+          for old_key in $old_probe_keys; do
+            [ -n "$old_key" ] || continue
+            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+              --get "${api}/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Cron" \
+              --data-urlencode "cpanel_jsonapi_func=remove_line" \
+              --data-urlencode "linekey=${old_key}" > /dev/null
+          done
+          probe_name="cron-probe-${GITHUB_SHA}.php"
+          cat > /tmp/cron-probe.php <<'PHP'
+          <?php
+          $log = '/home/unsite/arta-worker/cron-probe.log';
+          $out = 'cron-start '.gmdate('c')."\nPHP ".PHP_VERSION."\n";
+          $out .= 'shell_exec='.(function_exists('shell_exec') ? 'yes' : 'no')."\n";
+          if (function_exists('shell_exec')) {
+              $out .= (string) shell_exec('/usr/bin/php /home/unsite/arta-worker/worker-cron.php 2>&1');
+          } else {
+              ob_start();
+              require '/home/unsite/arta-worker/worker-cron.php';
+              $out .= ob_get_clean();
+          }
+          $out .= "\nprobe-finished\n";
+          file_put_contents($log, $out);
+          PHP
+          curl -sS --connect-timeout 15 --max-time 60 -u "${USER}:${PASS}" \
+            --get "${api}/execute/Fileman/save_file_content" \
+            --data-urlencode "dir=${DIR}" \
+            --data-urlencode "file=${probe_name}" \
+            --data-urlencode "content@/tmp/cron-probe.php" > /tmp/probe-upload.json
+          probe_command="/usr/bin/php ${DIR}/${probe_name}"
+          curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+            --get "${api}/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=add_line" \
+            --data-urlencode "command=${probe_command}" \
+            --data-urlencode "minute=*" --data-urlencode "hour=*" \
+            --data-urlencode "day=*" --data-urlencode "month=*" \
+            --data-urlencode "weekday=*" > /tmp/probe-cron-add.json
+          sleep 65
+          get_file "$DIR" cron-probe.log > /tmp/cron-probe.json
+          curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+            --get "${api}/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron" > /tmp/worker-cron-after.json
+          probe_key=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('/tmp/worker-cron-after.json').read_text())
+          for row in (d.get('cpanelresult') or {}).get('data') or []:
+              if isinstance(row,dict) and 'cron-probe' in str(row.get('command') or ''):
+                  print(row.get('linekey') or row.get('line') or '')
+                  break
+          PY
+          )
+          if [ -n "$probe_key" ]; then
+            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+              --get "${api}/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Cron" \
+              --data-urlencode "cpanel_jsonapi_func=remove_line" \
+              --data-urlencode "linekey=${probe_key}" > /dev/null
+          fi
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          def content(name):
+              try:
+                  d=json.loads(Path(name).read_text())
+                  return str((d.get('data') or {}).get('content') or '')
+              except Exception:
+                  return ''
+          def redact(s):
+              s=re.sub(r'(?i)(agent_key|agent_token|api_key|password)(["\'\s:=]+)([^"\'\s,}]+)', r'\1\2[redacted]', s)
+              return re.sub(r'\b[a-f0-9]{32,}\b', '[redacted-hex]', s)
+          log=redact(content('/tmp/worker-log.json'))
+          config=content('/tmp/worker-config.json')
+          state=redact(content('/tmp/worker-state.json'))
+          brain=redact(content('/tmp/worker-brain.json'))
+          cron=Path('/tmp/worker-cron.json').read_text(errors='replace')
+          report={
+              'worker_log_tail': log[-12000:],
+              'cron_probe_log': redact(content('/tmp/cron-probe.json'))[-8000:],
+              'probe_upload_response': Path('/tmp/probe-upload.json').read_text(errors='replace')[-2000:],
+              'cron_add_response': Path('/tmp/probe-cron-add.json').read_text(errors='replace')[-3000:],
+              'cron_after': Path('/tmp/worker-cron-after.json').read_text(errors='replace')[-5000:],
+              'worker_config_present': bool(config),
+              'worker_config': redact(config),
+              'worker_state': state[-4000:],
+              'brain_config': brain,
+              'cron': cron[-8000:],
+          }
+          summary='```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'
+          payload={'name':'simorgh-worker-diagnose','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success','output':{'title':'Permanent Worker diagnostic','summary':summary}}
+          Path('/tmp/diagnose-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          print(summary)
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/diagnose-check.json >/dev/null

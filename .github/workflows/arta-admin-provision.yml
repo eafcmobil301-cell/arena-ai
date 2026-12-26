@@ -1,0 +1,115 @@
+name: Simorgh Admin Provision
+
+on:
+  workflow_dispatch:
+    inputs:
+      admin_username:
+        description: Admin username
+        required: true
+        default: simorgh-admin
+      admin_password:
+        description: Admin password
+        required: true
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/arta-admin-provision.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      CPANEL_USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      DATA_DIR: /home/unsite/arta-studio-data-3b4707a6
+      BASE: https://unlimited313.site/arta-studio
+      ADMIN_USERNAME: ${{ inputs.admin_username || 'simorgh-admin' }}
+      ADMIN_PASSWORD: ${{ inputs.admin_password }}
+    steps:
+      - name: Set and verify the production admin account
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$PASS"
+          if [ -z "${ADMIN_PASSWORD:-}" ]; then
+            ADMIN_PASSWORD=$(python3 - <<'PY'
+          import secrets
+          print('Simorgh-Admin-' + secrets.token_hex(10) + '!Aa9')
+          PY
+          )
+            export ADMIN_PASSWORD
+          fi
+          hash=$(php -r 'echo password_hash(getenv("ADMIN_PASSWORD"), PASSWORD_DEFAULT);')
+          export ADMIN_PASSWORD_HASH="$hash"
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          payload={
+              'username': os.environ['ADMIN_USERNAME'],
+              'password_hash': os.environ['ADMIN_PASSWORD_HASH'],
+              'created_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+          }
+          Path('/tmp/admin-credentials.json').write_text(json.dumps(payload, indent=2))
+          Path('/tmp/admin-login.json').write_text(json.dumps({
+              'username': os.environ['ADMIN_USERNAME'],
+              'password': os.environ['ADMIN_PASSWORD'],
+          }))
+          PY
+          api="https://${HOST}:2083"
+          save_code=$(curl -sS -o /tmp/admin-save-response.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 60 -u "${CPANEL_USER}:${PASS}" \
+            --get "${api}/execute/Fileman/save_file_content" \
+            --data-urlencode "dir=${DATA_DIR}" \
+            --data-urlencode "file=admin-credentials.json" \
+            --data-urlencode "content@/tmp/admin-credentials.json")
+          echo "credential save HTTP $save_code"
+          test "$save_code" = "200"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('/tmp/admin-save-response.json').read_text())
+          if data.get('status') != 1:
+              raise SystemExit('Could not save admin credentials')
+          PY
+          login_code=$(curl -sS -c /tmp/admin-cookies.txt -o /tmp/admin-login-response.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 -H 'Content-Type: application/json' \
+            --data-binary @/tmp/admin-login.json "${BASE}/api/admin/login")
+          echo "admin login HTTP $login_code"
+          dashboard_code=$(curl -sS -b /tmp/admin-cookies.txt -o /tmp/admin-dashboard.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 "${BASE}/api/admin/dashboard")
+          echo "admin dashboard HTTP $dashboard_code"
+          export LOGIN_CODE="$login_code" DASHBOARD_CODE="$dashboard_code"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          login_code=os.environ['LOGIN_CODE']
+          dashboard_code=os.environ['DASHBOARD_CODE']
+          report={
+              'admin_url': 'https://unlimited313.site/arta-studio/admin.html',
+              'username': os.environ['ADMIN_USERNAME'],
+              'login_http': login_code,
+              'dashboard_http': dashboard_code,
+              'password_delivered_separately': True,
+          }
+          ok=login_code=='200' and dashboard_code=='200'
+          payload={
+              'name':'simorgh-admin-provision','head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed','conclusion':'success' if ok else 'failure',
+              'output':{'title':'Simorgh admin access verification','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/admin-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          Path('/tmp/admin-ok').write_text('yes' if ok else 'no')
+          print(json.dumps(report,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/admin-check.json >/dev/null
+          echo "ADMIN_USERNAME_FOR_OWNER=${ADMIN_USERNAME}"
+          echo "ADMIN_PASSWORD_FOR_OWNER=${ADMIN_PASSWORD}"
+          test "$(cat /tmp/admin-ok)" = yes

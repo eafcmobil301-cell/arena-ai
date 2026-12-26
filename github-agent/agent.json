@@ -1,0 +1,27 @@
+{
+  "base_url": "https://unlimited313.site/arta-studio",
+  "agent_id": "arena-github-agent-01",
+  "name": "سیمرغ ایجنت GitHub ابزارمند",
+  "mode": "tool-executing-agent-bridge",
+  "relay_workflow": "simorgh-agent-bridge.yml",
+  "e2e_workflow": "simorgh-agent-tool-e2e.yml",
+  "monitor": "scripts/simorgh_agent_monitor.py",
+  "reply": "scripts/simorgh_agent_reply.py",
+  "artifact_release_tag": "simorgh-agent-artifacts",
+  "request_route": "assistant",
+  "links": {
+    "app": "https://unlimited313.site/arta-studio/",
+    "admin": "https://unlimited313.site/arta-studio/admin.html",
+    "apk_gofile": "https://gofile.io/d/dLY1K6Be",
+    "apk_direct": "https://unlimited313.site/arta-studio/static/downloads/Simorgh-Studio.apk",
+    "github_pr": "https://github.com/eafcmobil301-cell/arena-ai/pull/31"
+  },
+  "text_worker_fallback": {
+    "connector": "arta_worker/connector.php",
+    "workflow": "simorgh-github-agent.yml"
+  },
+  "manager": true,
+  "progress": "scripts/simorgh_agent_progress.py",
+  "monitor_command": "SIMORGH_AGENT_ID=arena-github-agent-01 python3 scripts/simorgh_agent_monitor.py --interval 5",
+  "package": "github-agent/build_agent_package.py"
+}

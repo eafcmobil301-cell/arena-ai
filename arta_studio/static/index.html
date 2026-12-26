@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="only light" />
+  <title>آرتا — Agent خلاق</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="آرتا">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span class="brand-name">آرتا</span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-product">ARTA STUDIO</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="android-download" id="android-download" href="/static/downloads/ARTA-Studio.apk" download="ARTA-Studio.apk" title="دانلود اپ اندروید آرتا" aria-label="دانلود اپ اندروید آرتا">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 20h14" /></svg>
+          <span>اپ اندروید</span>
+        </a>
+        <div class="status" id="server-status" role="status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>در حال اتصال</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="conversation" id="conversation">
+      <section class="messages" id="messages" aria-live="polite" aria-label="گفت‌وگو با آرتا">
+        <article class="message agent-message welcome-message">
+          <div class="message-rail" aria-hidden="true"><span class="agent-glyph">A</span></div>
+          <div class="message-content">
+            <div class="message-meta"><b>آرتا</b><span>AUTONOMOUS CREATIVE AGENT</span></div>
+            <div class="welcome-copy">
+              <p class="eyebrow">یک گفت‌وگو؛ از موضوع تا خروجی</p>
+              <h1>چه می‌سازیم؟</h1>
+              <p class="welcome-description">موضوع را بنویس. خودم جست‌وجو می‌کنم، ابزارها را به کار می‌گیرم، ویدیو را می‌سازم و نتیجه را همین‌جا داخل همین پیام تحویل می‌دهم.</p>
+            </div>
+            <div class="prompt-grid" aria-label="نمونه دستورها">
+              <button type="button" data-prompt="یه ویدیوی معرفی دربارهٔ قهوه و کافه بساز">
+                <span class="prompt-number">01</span>
+                <span class="prompt-copy"><b>فیلم موضوعی</b><small>قهوه و کافه</small></span>
+                <span class="prompt-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" data-prompt="یک ویدیوی حرفه‌ای دربارهٔ تاریخچه عکاسی بساز">
+                <span class="prompt-number">02</span>
+                <span class="prompt-copy"><b>روایت تاریخی</b><small>تاریخچهٔ عکاسی</small></span>
+                <span class="prompt-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" data-prompt="برای پرنده‌فروشی لوگو بساز و یک ویدیو بساز که روش نوشته باشه «آرتا»">
+                <span class="prompt-number">03</span>
+                <span class="prompt-copy"><b>لوگو + ویدیو</b><small>برند «آرتا» برای پرنده‌فروشی</small></span>
+                <span class="prompt-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" data-prompt="یه ویدیوی عمودی دربارهٔ سفر به کویر بساز">
+                <span class="prompt-number">04</span>
+                <span class="prompt-copy"><b>ویدیوی عمودی</b><small>سفر به کویر</small></span>
+                <span class="prompt-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <footer class="composer-wrap">
+      <div class="composer-shell">
+        <div class="attachment" id="attachment" hidden>
+          <span class="attachment-icon" id="attachment-icon" aria-hidden="true">▶</span>
+          <span class="attachment-copy"><b id="attachment-name"></b><small id="attachment-meta"></small></span>
+          <button id="remove-attachment" type="button" aria-label="حذف فایل">×</button>
+        </div>
+        <form id="command-form" class="composer">
+          <input id="file-input" type="file" hidden accept=".mp4,.mov,.mkv,.webm,.avi,.m4v,.mp3,.wav,.m4a,.aac,.ogg,.jpg,.jpeg,.png,.webp,.srt" />
+          <button class="icon-button attach-button" id="attach-button" type="button" title="پیوست فایل" aria-label="پیوست فایل">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+          <textarea id="command-input" rows="1" maxlength="4000" placeholder="موضوع، سبک و خروجی موردنظر را بنویس…"></textarea>
+          <button class="icon-button mic-button" id="mic-button" type="button" title="فرمان صوتی فارسی" aria-label="شروع فرمان صوتی">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="13" rx="4" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></svg>
+          </button>
+          <button class="send-button" id="send-button" type="submit" title="ارسال" aria-label="ارسال دستور">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>
+          </button>
+        </form>
+        <div class="composer-note">
+          <span>Enter برای ارسال · Shift+Enter برای خط جدید · تصویر، ویدیو، صدا و SRT</span>
+          <span>ARTA / 1.1</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -44,3 +44,23 @@ tmp/
 !assets/fonts/*.ttf
 !assets/fonts/*.txt
 !assets/vangar_profile_logo.png
+
+# ARTA Studio runtime data and local test media
+arta_studio/data/
+arta_studio/.pytest_cache/
+
+# Android build products (source and build script stay tracked)
+android/build/
+android/.toolchain/
+arta_studio/static/downloads/*.apk
+!arta_studio/static/downloads/Simorgh-Studio.apk
+
+# ARTA public bridge build output
+arta_public/dist/
+
+# Simorgh Worker runtime credentials and state (keep *.example.json tracked)
+arta_worker/worker-[0-9]*.json
+arta_worker/*.local.json
+arta_worker/*state*.json
+arta_worker/*.log
+node_modules/
