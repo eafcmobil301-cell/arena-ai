@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FLEET = ROOT / "agent-fleet"
 CONFIG = json.loads((FLEET / "fleet.json").read_text(encoding="utf-8"))
 DEFAULT_KEY_FILE = ROOT / "arta_studio" / "data" / "public-bridge" / "agent-key"
-RELAY_WORKFLOW = "simorgh-agent-fleet-relay.yml"
+RELAY_WORKFLOW = "simorgh-agent-bridge.yml"
 ACTIVE_RUN_STATES = {"queued", "in_progress", "waiting", "pending", "requested"}
 
 
@@ -110,7 +110,7 @@ def relay_runs(repository: str) -> list[dict]:
 
 
 def active_relay_for_slot(repository: str, slot: int) -> dict | None:
-    title = f"Simorgh Agent Fleet Relay slot {slot:02d}"
+    title = f"Simorgh Agent Bridge slot {slot:02d}"
     for run in relay_runs(repository):
         if str(run.get("displayTitle") or "") == title and str(run.get("status") or "") in ACTIVE_RUN_STATES:
             return run
