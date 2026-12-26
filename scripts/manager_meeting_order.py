@@ -32,6 +32,7 @@ DEFAULT_ORDER = """دستور عملیاتی شماره ۱ مدیر برای آ�
 - اگر ابزار لازم موجود نیست، دقیق و صادقانه اعلام کنید؛ هیچ تصویر، لینک یا نتیجه‌ای جعل نشود.
 - مدیر: پس از دریافت پاسخ‌ها، صحت artifactها و زمان واقعی اجرا را بررسی و گزارش می‌کند."""
 MESSAGE = os.environ.get("SIMORGH_MANAGER_MESSAGE", "").strip() or DEFAULT_ORDER
+REPORT_PATH = Path("/tmp/manager-meeting-order-report.json")
 
 
 def cpanel_read(name: str) -> str:
@@ -115,19 +116,23 @@ def main() -> None:
     )
     message = posted.get("message") if isinstance(posted.get("message"), dict) else {}
     targets = [str(item) for item in (posted.get("targets") or [])]
-    print(json.dumps({
+    report = {
         "ok": True,
         "meeting_id": meeting_id,
         "message_id": message.get("id"),
         "target_count": len(targets),
         "targets": targets,
         "secret_exposed": False,
-    }, ensure_ascii=False, indent=2))
+    }
+    REPORT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(f"MANAGER_MEETING_ORDER_FAILED {type(exc).__name__}: {exc}", file=sys.stderr)
+        report = {"ok": False, "error": f"{type(exc).__name__}: {exc}", "secret_exposed": False}
+        REPORT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"MANAGER_MEETING_ORDER_FAILED {report['error']}", file=sys.stderr)
         raise SystemExit(1)
