@@ -12,6 +12,21 @@ on:
         required: false
         default: ""
         type: string
+      create_type:
+        description: Optional create a fresh admin meeting (single or all); empty posts to an existing meeting
+        required: false
+        default: ""
+        type: string
+      create_title:
+        description: Title for the optional new admin meeting
+        required: false
+        default: ""
+        type: string
+      create_agent_ids:
+        description: Comma-separated Agent IDs for a new single-Agent admin meeting
+        required: false
+        default: ""
+        type: string
   push:
     branches: ["arena/3b4707a6-arena-ai"]
     paths:
@@ -30,6 +45,9 @@ jobs:
       ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
       SIMORGH_MANAGER_MESSAGE: ${{ inputs.message }}
       SIMORGH_MEETING_ID: ${{ inputs.meeting_id }}
+      SIMORGH_CREATE_MEETING_TYPE: ${{ inputs.create_type }}
+      SIMORGH_CREATE_MEETING_TITLE: ${{ inputs.create_title }}
+      SIMORGH_CREATE_AGENT_IDS: ${{ inputs.create_agent_ids }}
     steps:
       - uses: actions/checkout@v4
       - name: Post the real manager order

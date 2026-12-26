@@ -28,6 +28,13 @@ DATA_DIR = os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707
 BASE = os.environ.get("SIMORGH_PUBLIC_BASE", "https://unlimited313.site/arta-studio").rstrip("/")
 MANAGER_ID = os.environ.get("SIMORGH_MANAGER_AGENT_ID", "arena-github-agent-01")
 MEETING_ID = os.environ.get("SIMORGH_MEETING_ID", "").strip()
+CREATE_TYPE = os.environ.get("SIMORGH_CREATE_MEETING_TYPE", "").strip()
+CREATE_TITLE = os.environ.get("SIMORGH_CREATE_MEETING_TITLE", "").strip()
+CREATE_AGENT_IDS = [
+    item.strip()
+    for item in os.environ.get("SIMORGH_CREATE_AGENT_IDS", "").split(",")
+    if item.strip()
+]
 DEFAULT_ORDER = """دستور عملیاتی شماره ۱ مدیر برای آزمون موازی همین جلسه:
 - arena-github-agent-03: فقط مأموریت خودت را اجرا کن. با ابزار واقعی خودت یک تصویر اورجینال از «سیمرغ ایرانی بر فراز کوه‌های البرز هنگام طلوع، سبک مینیاتور-دیجیتال» بساز و فایل واقعی را با artifact به همین request_id برگردان. ابزار/مدل، ابعاد فایل و مسیر تحویل را صادقانه گزارش کن.
 - arena-github-agent-04: فقط مأموریت خودت را اجرا کن. با ابزار واقعی خودت یک تصویر اورجینال و متفاوت از «استودیوی آینده‌نگرانه سیمرغ در دل کویر، نورپردازی سینمایی» بساز و فایل واقعی را با artifact به همین request_id برگردان. ابزار/مدل، ابعاد فایل و مسیر تحویل را صادقانه گزارش کن.
@@ -113,6 +120,29 @@ def main() -> None:
         return payload
 
     def post_order(csrf: str) -> dict:
+        if CREATE_TYPE:
+            posted = call(
+                "/api/admin/meetings",
+                method="POST",
+                body={
+                    "title": CREATE_TITLE or "جلسهٔ مستقیم مدیر",
+                    "type": "single" if CREATE_TYPE == "single" else "all",
+                    "agent_ids": CREATE_AGENT_IDS,
+                    "message": MESSAGE,
+                },
+                csrf=csrf,
+                expected=201,
+            )
+            meeting = posted.get("meeting") if isinstance(posted.get("meeting"), dict) else {}
+            targets = [str(item) for item in (meeting.get("agent_ids") or [])]
+            return {
+                "ok": True,
+                "created": True,
+                "meeting_id": meeting.get("id"),
+                "target_count": len(targets),
+                "targets": targets,
+                "secret_exposed": False,
+            }
         meeting_id = MEETING_ID
         if not meeting_id:
             meetings = call("/api/admin/meetings", csrf=csrf).get("meetings") or []
