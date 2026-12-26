@@ -70,11 +70,11 @@ def publish_artifact(path: Path, request_id: str, repo: str, tag: str) -> dict:
     suffix = path.suffix.lower()
     kind = KINDS.get(suffix, "other")
     remote_name = f"{request_id}-{digest[:10]}{suffix or '.bin'}"
-    ensure_release(repo, tag)
     source_url = f"https://github.com/{repo}/releases/download/{urllib.parse.quote(tag)}/{urllib.parse.quote(remote_name)}"
     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     transport = "github-release"
     try:
+        ensure_release(repo, tag)
         with tempfile.TemporaryDirectory(prefix="simorgh-release-") as temp_dir:
             upload_path = Path(temp_dir) / remote_name
             shutil.copy2(path, upload_path)
