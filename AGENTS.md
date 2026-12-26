@@ -27,6 +27,7 @@ python3 -m py_compile \
   scripts/simorgh_agent_relay.py \
   scripts/simorgh_agent_monitor.py \
   scripts/simorgh_agent_reply.py \
+  scripts/simorgh_agent_key_bootstrap.py \
   scripts/simorgh_agent_tool_e2e.py \
   scripts/agent_relay_crypto.py \
   agent-fleet/run_agent.py \

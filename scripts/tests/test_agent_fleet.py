@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 import sys
@@ -15,6 +16,7 @@ for path in (SCRIPTS, FLEET):
 import simorgh_agent_relay as relay
 import run_agent as fleet
 import bootstrap
+import simorgh_agent_key_bootstrap as key_bootstrap
 
 
 def test_fleet_slots_are_unique_and_reserve_manager():
@@ -133,3 +135,38 @@ def test_bootstrap_cli_exposes_slot_and_status():
     assert completed.returncode == 0
     assert "--slot" in completed.stdout
     assert "--status" in completed.stdout
+
+
+def test_agent_key_artifact_nested_layout_is_supported(tmp_path):
+    key = "test-fleet-key-0123456789abcdef-0123456789abcdef"
+    nested = tmp_path / "simorgh-agent-key"
+    nested.mkdir()
+    key_file = nested / "agent-key"
+    key_file.write_text(key + "\n", encoding="utf-8")
+    assert fleet.find_agent_key_file(tmp_path) == key_file
+
+
+def test_encrypted_key_delivery_roundtrip_without_exposing_plaintext(tmp_path):
+    private_key = tmp_path / "private.pem"
+    public_key = tmp_path / "public.pem"
+    fleet.run_openssl([
+        "genpkey", "-algorithm", "RSA",
+        "-pkeyopt", "rsa_keygen_bits:2048",
+        "-out", str(private_key),
+    ])
+    fleet.run_openssl(["pkey", "-in", str(private_key), "-pubout", "-out", str(public_key)])
+    plaintext = "test-fleet-key-0123456789abcdef-0123456789abcdef"
+    ciphertext = key_bootstrap.encrypt_for_agent(
+        plaintext,
+        public_key.read_text(encoding="utf-8"),
+    )
+    assert plaintext not in ciphertext
+    decrypted = fleet.run_openssl(
+        [
+            "pkeyutl", "-decrypt", "-inkey", str(private_key),
+            "-pkeyopt", "rsa_padding_mode:oaep",
+            "-pkeyopt", "rsa_oaep_md:sha256",
+        ],
+        input_bytes=base64.b64decode(ciphertext),
+    ).decode("utf-8")
+    assert decrypted == plaintext

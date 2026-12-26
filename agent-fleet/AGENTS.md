@@ -53,8 +53,9 @@ slot 01 رزرو شده است. شناسه باید دقیقاً با Relay و M
 
 - **هویت مسیریابی:** Agent ID یکتای همین slot.
 - **اعتبار GitHub:** نشست احرازهویت‌شدهٔ خود Agent برای خواندن/نوشتن Issue و اجرای Workflow.
-- **اعتبار حمل‌ونقل Bridge:** فایل محلی `arta_studio/data/public-bridge/agent-key` که از artifact محافظت‌شدهٔ `simorgh-agent-key` خوانده می‌شود. این Secret مشترک حمل‌ونقل است، نه شناسهٔ Agent؛ آن را در Git/چت کپی نکن و به‌جای آن Secret جعلی نساز.
-- Relay روی GitHub Actions همان کلید را از فضای محافظت‌شدهٔ هاست می‌خواند. هیچ‌کدام از این مقادیر نباید در خروجی دیده شوند.
+- **اعتبار حمل‌ونقل Bridge:** فایل محلی `arta_studio/data/public-bridge/agent-key` که از مسیر محافظت‌شده خوانده می‌شود. این Secret مشترک حمل‌ونقل است، نه شناسهٔ Agent؛ آن را در Git/چت کپی نکن و به‌جای آن Secret جعلی نساز.
+- دریافت کلید ابتدا از artifact محافظت‌شدهٔ `simorgh-agent-key` انجام می‌شود. اگر sandbox به فضای blob مربوط به artifact دسترسی نداشته باشد، `run_agent.py` به‌صورت خودکار **تحویل رمزنگاری‌شدهٔ یک‌بارمصرف** را اجرا می‌کند: Agent یک جفت‌کلید RSA موقت می‌سازد، فقط public key را می‌فرستد، Workflow کلید Bridge را با RSA-OAEP-SHA256 رمز می‌کند و ciphertext را در یک Issue بسته قرار می‌دهد. private key و کلید Bridge به‌صورت plaintext از sandbox خارج نمی‌شوند.
+- Relay روی GitHub Actions همان کلید را از فضای محافظت‌شدهٔ هاست می‌خواند. Monitor برای کار به دسترسی مستقیم به `unlimited313.site` نیاز ندارد؛ فقط GitHub API لازم است. هیچ مقدار کلیدی نباید در خروجی دیده شود.
 
 ## ۳) Relay و Monitor را اجرا کن
 
@@ -103,7 +104,7 @@ python3 /tmp/simorgh-fleet-bootstrap/bootstrap.py --slot 2 --replace
 ### این اسکریپت چه می‌کند؟
 
 1. در checkout معمولی برنچ فعلی را بررسی می‌کند؛ در runtime مستقل، `source_repository` و `source_branch` ثبت‌شده را با `fleet.json` تطبیق می‌دهد.
-2. کلید را از artifact موفق `simorgh-agent-key` می‌خواند؛ اگر نبود، Secret جدید نمی‌سازد و در گفتگو کلید نمی‌خواهد. فایل موجود را `600` می‌کند.
+2. کلید را ابتدا از artifact موفق `simorgh-agent-key` می‌خواند؛ اگر blob storage در دسترس نبود، از تحویل رمزنگاری‌شدهٔ یک‌بارمصرف استفاده می‌کند. اگر هر دو مسیر شکست بخورند، Secret جدید نمی‌سازد و در گفتگو کلید نمی‌خواهد. فایل موجود را `600` می‌کند.
 3. اگر همان slot Relay فعال داشته باشد، بدون `--replace` متوقف می‌شود تا مصرف‌کنندهٔ رقیب ساخته نشود.
 4. یک Relay اختصاصی روی GitHub Actions برای همان slot فعال می‌کند.
 5. Monitor را با همان Agent ID اجرا می‌کند و هنگام توقف منظم، Relay را cancel می‌کند.
@@ -236,7 +237,8 @@ python3 scripts/simorgh_agent_reply.py \
 
 ## عیب‌یابی صادقانه
 
-- `artifact is unavailable`: artifact موفق Host Deploy را پیدا نکرد یا منقضی شده؛ از مالک استقرار/artifact معتبر بخواه. Secret جایگزین در چت نساز.
+- `Could not load the protected Agent key`: هر دو مسیر artifact و تحویل رمزنگاری‌شده شکست خورده‌اند. بخش `artifact:` و `encrypted bootstrap:` خطا را گزارش کن. اگر artifact موجود است ولی دانلود با EOF/blob شکست می‌خورد، محدودیت شبکه است؛ تحویل رمزنگاری‌شده باید مسیر جایگزین باشد. Secret جایگزین در چت نساز.
+- `encrypted key bootstrap timed out`: Workflow `simorgh-agent-key-bootstrap.yml` یا Issue ciphertext را بررسی کن؛ کلید را دوباره درخواست نکن و آن را در چت وارد نکن.
 - `slot ... already has active Relay`: slot اشغال است؛ slot دیگر بگیر یا فقط اگر نشست قبلی خودت بود `--replace` بزن.
 - `current branch is ...`: برنچ اشتباه است؛ روی برنچ اعلام‌شده checkout کن.
 - `SIMORGH_MONITOR_ERROR`: خطا را گزارش کن؛ با Monitor دوم یا Agent ID جعلی آن را پنهان نکن.

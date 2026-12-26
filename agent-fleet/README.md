@@ -9,6 +9,7 @@
 - [`fleet.json`](./fleet.json): مخزن، برنچ، slotها، نام Workflow و تنظیمات غیرمحرمانه.
 - [`run_agent.py`](./run_agent.py): بررسی برنچ/منبع runtime، گرفتن کلید محافظت‌شده، فعال‌سازی Relay اختصاصی و اجرای Monitor.
 - [`bootstrap.py`](./bootstrap.py): اجرای Worker از runtime فقط‌خواندنی برنچ هدف، بدون تعویض برنچ نشست جاری.
+- [`../.github/workflows/simorgh-agent-key-bootstrap.yml`](../.github/workflows/simorgh-agent-key-bootstrap.yml) و [`../scripts/simorgh_agent_key_bootstrap.py`](../scripts/simorgh_agent_key_bootstrap.py): مسیر جایگزین و رمزنگاری‌شده برای تحویل کلید وقتی artifact blob در دسترس نیست.
 - [`start_agent.sh`](./start_agent.sh): میان‌بر اجرای `run_agent.py`.
 
 هیچ Secretی در این پوشه نیست. `arta_studio/data/` و فایل `agent-key` در `.gitignore` هستند.
@@ -33,7 +34,7 @@
 
 - یک **Agent ID یکتا** و slot غیرتکراری.
 - نشست GitHub احرازهویت‌شدهٔ خودش برای Actions و Issueها.
-- فایل محلی کلید Bridge با دسترسی `600`، خوانده‌شده از artifact محافظت‌شده؛ بدون چاپ یا commit مقدار کلید.
+- فایل محلی کلید Bridge با دسترسی `600`؛ ابتدا از artifact محافظت‌شده، و در شبکه‌های بدون دسترسی به blob از تحویل یک‌بارمصرف رمزنگاری‌شده با public key موقت Agent. private key و مقدار کلید در Git/چت قرار نمی‌گیرند.
 - یک Relay اختصاصی روی GitHub Actions و یک Monitor محلی با همان Agent ID.
 - جداسازی Job و تاریخچه با `assigned_agent_id`، `request_id`، `job_id` و `conversation_id`.
 

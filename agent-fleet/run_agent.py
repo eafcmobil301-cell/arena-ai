@@ -9,8 +9,10 @@ Monitor and one identity; duplicate slots are rejected.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
+import secrets
 import shutil
 import signal
 import stat
@@ -29,6 +31,7 @@ RELAY_WORKFLOW = str(CONFIG.get("relay_workflow", "simorgh-agent-bridge.yml"))
 RELAY_TITLE_PREFIX = str(CONFIG.get("relay_title_prefix", "Simorgh Agent Bridge"))
 HOST_DEPLOY_WORKFLOW = str(CONFIG.get("host_deploy_workflow", "simorgh-host-deploy.yml"))
 AGENT_KEY_ARTIFACT = str(CONFIG.get("agent_key_artifact", "simorgh-agent-key"))
+KEY_BOOTSTRAP_WORKFLOW = str(CONFIG.get("key_bootstrap_workflow", "simorgh-agent-key-bootstrap.yml"))
 ACTIVE_RUN_STATES = {"queued", "in_progress", "waiting", "pending", "requested"}
 
 
@@ -133,17 +136,34 @@ def valid_key(path: Path) -> bool:
         return False
 
 
-def ensure_agent_key(path: Path, repository: str) -> None:
-    """Load the protected host-deploy artifact without exposing its value."""
-    if valid_key(path):
-        try:
-            path.chmod(0o600)
-        except OSError:
-            pass
-        print(f"SIMORGH_FLEET_KEY_READY {path}", flush=True)
-        return
+def find_agent_key_file(root: Path) -> Path | None:
+    """Find agent-key in both flat and gh-run-download nested layouts."""
+    candidates = [root / "agent-key", root / AGENT_KEY_ARTIFACT / "agent-key"]
+    try:
+        candidates.extend(sorted(root.rglob("agent-key")))
+    except OSError:
+        pass
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        if valid_key(candidate):
+            return candidate
+    return None
+
+
+def install_agent_key(source: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, destination)
+    destination.chmod(0o600)
+    print(f"SIMORGH_FLEET_KEY_READY {destination}", flush=True)
+
+
+def fetch_artifact_agent_key(path: Path, repository: str) -> None:
+    """Try the protected Host Deploy artifact without exposing its value."""
     if shutil.which("gh") is None:
-        raise RuntimeError("GitHub CLI (gh) is required to fetch the protected Agent key artifact")
+        raise RuntimeError("GitHub CLI (gh) is required")
     query = '[.[] | select(.conclusion=="success")][0].databaseId'
     listed = subprocess.run(
         [
@@ -157,11 +177,7 @@ def ensure_agent_key(path: Path, repository: str) -> None:
     )
     run_id = listed.stdout.strip()
     if listed.returncode != 0 or not run_id or run_id == "null":
-        raise RuntimeError(
-            "Could not find a successful Simorgh Host Deploy run. "
-            "Ask the owner to run the host deployment; do not invent a key."
-        )
-    path.parent.mkdir(parents=True, exist_ok=True)
+        raise RuntimeError("no successful Host Deploy run was found")
     with tempfile.TemporaryDirectory(prefix="simorgh-fleet-key-") as temp_dir:
         downloaded = subprocess.run(
             [
@@ -172,16 +188,157 @@ def ensure_agent_key(path: Path, repository: str) -> None:
             text=True,
             check=False,
         )
-        source = Path(temp_dir) / "agent-key"
-        if downloaded.returncode != 0 or not valid_key(source):
-            raise RuntimeError(
-                "The simorgh-agent-key artifact is unavailable. "
-                "Do not ask for or create a replacement secret in chat."
-            )
-        shutil.copy2(source, path)
-    path.chmod(0o600)
-    print(f"SIMORGH_FLEET_KEY_READY {path}", flush=True)
+        if downloaded.returncode != 0:
+            raise RuntimeError("the protected artifact could not be downloaded")
+        source = find_agent_key_file(Path(temp_dir))
+        if source is None:
+            raise RuntimeError("the protected artifact has no valid agent-key file")
+        install_agent_key(source, path)
 
+
+def run_openssl(arguments: list[str], *, input_bytes: bytes | None = None) -> bytes:
+    completed = subprocess.run(
+        ["openssl", *arguments],
+        input=input_bytes,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError("local openssl operation failed")
+    return completed.stdout
+
+
+def bootstrap_agent_key(path: Path, repository: str, branch: str, slot: int) -> None:
+    """Fetch the Bridge key encrypted to an ephemeral Agent-only RSA key.
+
+    This fallback avoids GitHub Actions artifact blob storage, which some
+    Agent sandboxes cannot reach.  Only the public key leaves the sandbox.
+    """
+    if shutil.which("gh") is None:
+        raise RuntimeError("GitHub CLI (gh) is required")
+    if shutil.which("openssl") is None:
+        raise RuntimeError("openssl is required for encrypted key bootstrap")
+    with tempfile.TemporaryDirectory(prefix="simorgh-fleet-key-bootstrap-") as temp_dir:
+        temp = Path(temp_dir)
+        private_key = temp / "agent-bootstrap-private.pem"
+        public_key = temp / "agent-bootstrap-public.pem"
+        run_openssl([
+            "genpkey", "-algorithm", "RSA",
+            "-pkeyopt", "rsa_keygen_bits:2048",
+            "-out", str(private_key),
+        ])
+        run_openssl(["pkey", "-in", str(private_key), "-pubout", "-out", str(public_key)])
+        request_id = secrets.token_hex(16)
+        title = f"SIMORGH-KEY-{request_id}"
+        print(
+            "SIMORGH_FLEET_KEY_BOOTSTRAP_REQUEST "
+            + json.dumps({"request_id": request_id, "slot": slot}),
+            flush=True,
+        )
+        dispatched = subprocess.run(
+            [
+                "gh", "workflow", "run", KEY_BOOTSTRAP_WORKFLOW,
+                "--repo", repository, "--ref", branch,
+                "-f", f"slot={slot:02d}",
+                "-f", f"request_id={request_id}",
+                "-f", f"public_key={public_key.read_text(encoding='utf-8')}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        if dispatched.returncode != 0:
+            raise RuntimeError("could not dispatch encrypted key bootstrap")
+        deadline = time.time() + 150
+        payload: dict | None = None
+        while time.time() < deadline:
+            try:
+                issues = gh_json([
+                    "api", f"repos/{repository}/issues?state=all&per_page=100",
+                ])
+            except Exception:
+                issues = []
+            for issue in issues if isinstance(issues, list) else []:
+                if str(issue.get("title") or "") != title:
+                    continue
+                try:
+                    candidate = json.loads(str(issue.get("body") or "{}"))
+                except json.JSONDecodeError:
+                    continue
+                if (
+                    isinstance(candidate, dict)
+                    and candidate.get("request_id") == request_id
+                    and candidate.get("slot") == f"{slot:02d}"
+                    and candidate.get("algorithm") == "RSA-OAEP-SHA256"
+                    and candidate.get("ciphertext")
+                ):
+                    payload = candidate
+                    break
+            if payload is not None:
+                break
+            time.sleep(3)
+        if payload is None:
+            raise RuntimeError("encrypted key bootstrap timed out")
+        try:
+            ciphertext = base64.b64decode(str(payload["ciphertext"]), validate=True)
+            plaintext = run_openssl(
+                [
+                    "pkeyutl", "-decrypt", "-inkey", str(private_key),
+                    "-pkeyopt", "rsa_padding_mode:oaep",
+                    "-pkeyopt", "rsa_oaep_md:sha256",
+                ],
+                input_bytes=ciphertext,
+            )
+            key = plaintext.decode("utf-8").strip()
+        except Exception as exc:
+            raise RuntimeError("could not decrypt the delivered Agent key") from exc
+        if len(key) < 32:
+            raise RuntimeError("decrypted Agent key is invalid")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(key + "\n", encoding="utf-8")
+        path.chmod(0o600)
+        print(f"SIMORGH_FLEET_KEY_READY {path} (encrypted-bootstrap)", flush=True)
+
+
+def ensure_agent_key(
+    path: Path,
+    repository: str,
+    *,
+    slot: int | None = None,
+    branch: str | None = None,
+) -> None:
+    """Load the protected Agent key without exposing its value.
+
+    Normal runners use the Host Deploy artifact.  Sandboxes that cannot reach
+    GitHub's artifact blob storage fall back to a one-time RSA-encrypted
+    delivery through GitHub Actions and a closed GitHub issue.
+    """
+    if valid_key(path):
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        print(f"SIMORGH_FLEET_KEY_READY {path}", flush=True)
+        return
+    errors: list[str] = []
+    try:
+        fetch_artifact_agent_key(path, repository)
+        return
+    except Exception as exc:
+        errors.append(f"artifact: {exc}")
+    if slot is not None and branch:
+        try:
+            bootstrap_agent_key(path, repository, branch, slot)
+            return
+        except Exception as exc:
+            errors.append(f"encrypted bootstrap: {exc}")
+    raise RuntimeError(
+        "Could not load the protected Agent key ("
+        + "; ".join(errors)
+        + "). Do not ask for or create a replacement secret in chat."
+    )
 
 def gh_json(args: list[str]):
     result = subprocess.run(
@@ -369,7 +526,7 @@ def main() -> None:
         agent_id = agent_id_for_slot(args.slot)
         ensure_expected_branch()
         key_file = args.agent_key_file.resolve()
-        ensure_agent_key(key_file, repository)
+        ensure_agent_key(key_file, repository, slot=args.slot, branch=branch)
         relay_run_id = start_relay(repository, branch, args.slot, replace=args.replace)
     except Exception as exc:
         raise SystemExit(f"SIMORGH_FLEET_JOIN_FAILED {exc}") from exc

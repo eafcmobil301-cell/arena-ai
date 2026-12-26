@@ -17,5 +17,6 @@
   "host_deploy_workflow": "simorgh-host-deploy.yml",
   "agent_key_artifact": "simorgh-agent-key",
   "agent_key_path": "arta_studio/data/public-bridge/agent-key",
-  "heartbeat_ttl_seconds": 45
+  "heartbeat_ttl_seconds": 45,
+  "key_bootstrap_workflow": "simorgh-agent-key-bootstrap.yml"
 }

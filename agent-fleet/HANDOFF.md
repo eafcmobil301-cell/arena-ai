@@ -34,6 +34,7 @@ python3 /tmp/simorgh-fleet-bootstrap/bootstrap.py --slot 2
 - branch.mode و branch.ok (در runtime مستقل: source_branch و source_commit)
 - github_auth_ok
 - agent_key.present=true بدون مقدار کلید
+- اگر blob artifact مسدود بود، SIMORGH_FLEET_KEY_BOOTSTRAP_REQUEST و موفق‌بودن تحویل رمزنگاری‌شده
 - relay_run_id و relay_url
 - SIMORGH_FLEET_AGENT_READY و SIMORGH_MONITOR_READY
 - خروجی فرمان --status
@@ -52,7 +53,7 @@ Monitor را فعال نگه دار. اگر ابزار لازم را نداری�
 
 - [ ] slot متفاوت به هر گفتگو داده شده و slot 01 دست‌نخورده است.
 - [ ] `branch.ok=true` است؛ در runtime مستقل، `source_branch=arena/3b4707a6-arena-ai` و `branch_changed=false` دیده شده است.
-- [ ] `--status` Relay فعال همان slot را نشان می‌دهد.
+- [ ] `--status` مقدار `agent_key.present=true` و Relay فعال همان slot را نشان می‌دهد.
 - [ ] `SIMORGH_FLEET_AGENT_READY` و `SIMORGH_MONITOR_READY` گزارش شده‌اند.
 - [ ] در پنل مدیریت، همان Agent ID با `bridge_enabled=true` و Heartbeat تازه online است.
 - [ ] یک Job آزمایشی واقعی فقط توسط همان Agent اجرا شده و پاسخ در همان Conversation ثبت شده است.
