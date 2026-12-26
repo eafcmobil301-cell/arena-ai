@@ -57,7 +57,7 @@ jobs:
           HASH_MODE=0
           GENERATED_PASSWORD=0
           if [[ "$ADMIN_PASSWORD" == hash:* ]]; then
-            ADMIN_PASSWORD_HASH="${ADMIN_PASSWORD#hash:"
+            ADMIN_PASSWORD_HASH="${ADMIN_PASSWORD#hash:}"
             HASH_MODE=1
           elif [ -n "${ADMIN_PASSWORD:-}" ]; then
             ADMIN_PASSWORD_HASH=$(php -r 'echo password_hash(getenv("ADMIN_PASSWORD"), PASSWORD_DEFAULT);')
