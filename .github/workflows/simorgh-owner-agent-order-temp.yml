@@ -1,0 +1,101 @@
+name: Simorgh owner Agent order temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      user_id:
+        description: Existing app user ID for the direct Agent conversation
+        required: true
+        type: string
+      agent_id:
+        description: Target Agent ID
+        required: true
+        default: arena-github-agent-03
+        type: string
+      message:
+        description: Direct owner message
+        required: true
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/simorgh-owner-agent-order-temp.yml"
+      - "scripts/owner_agent_order.php"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  order:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      PUBLIC_DIR: /home/unsite/public_html/arta-studio
+      BASE: https://unlimited313.site/arta-studio
+      TARGET_USER_ID: ${{ inputs.user_id }}
+      TARGET_AGENT_ID: ${{ inputs.agent_id }}
+      ORDER_MESSAGE: ${{ inputs.message }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post the direct owner request through the application
+        shell: bash
+        run: |
+          set -euo pipefail
+          token=$(openssl rand -hex 24)
+          name="owner-order-$(openssl rand -hex 8).php"
+          export TOKEN="$token"
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          source = Path('scripts/owner_agent_order.php').read_text()
+          source = source.replace('%%TOKEN%%', os.environ['TOKEN'])
+          source = source.replace('%%USER_ID%%', os.environ['TARGET_USER_ID'])
+          source = source.replace('%%AGENT_ID%%', os.environ['TARGET_AGENT_ID'])
+          source = source.replace('%%MESSAGE_B64%%', base64.b64encode(os.environ['ORDER_MESSAGE'].encode()).decode())
+          Path('/tmp/owner-order.php').write_text(source)
+          PY
+          api="https://${HOST}:2083"
+          upload_code=$(curl -sS -o /tmp/owner-upload.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 90 -u "${USER}:${PASS}" \
+            -F "dir=${PUBLIC_DIR}" -F "overwrite=1" -F "file-1=@/tmp/owner-order.php;filename=${name}" \
+            "${api}/execute/Fileman/upload_files")
+          echo "upload HTTP $upload_code"
+          test "$upload_code" = "200"
+          call_code=$(curl -sS -o /tmp/owner-response.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 90 \
+            "${BASE}/${name}?token=${token}")
+          echo "order HTTP $call_code"
+          cat /tmp/owner-response.json
+          echo
+          test "$call_code" = "200"
+      - name: Publish secret-free owner-order result
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def text(name):
+              path = Path(name)
+              return path.read_text(errors='replace')[:12000] if path.exists() else ''
+          report = {
+              'upload_response': text('/tmp/owner-upload.json'),
+              'response': text('/tmp/owner-response.json'),
+          }
+          payload = {
+              'name': 'simorgh-owner-agent-order',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if '"ok":true' in report['response'].replace(' ', '') else 'failure',
+              'output': {'title': 'Owner Agent order', 'summary': '```json\n' + json.dumps(report, ensure_ascii=False, indent=2) + '\n```'},
+          }
+          Path('/tmp/owner-order-check.json').write_text(json.dumps(payload, ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/owner-order-check.json >/dev/null
