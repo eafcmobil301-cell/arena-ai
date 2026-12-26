@@ -56,6 +56,8 @@ def main() -> None:
             "job_id": job.get("id"),
             "job_status": job.get("status"),
             "job_progress": job.get("progress"),
+            "job_stage": job.get("stage"),
+            "job_assigned_agent_id": job.get("assigned_agent_id"),
             "job_message": job.get("message"),
             "job_error": job.get("error"),
         })
