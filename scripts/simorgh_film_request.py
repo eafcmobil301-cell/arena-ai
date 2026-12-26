@@ -29,7 +29,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=100101)
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "eafcmobil301-cell/arena-ai"))
     parser.add_argument("--ref", default="arena/3b4707a6-arena-ai")
-    parser.add_argument("--workflow", default="simorgh-film.yml")
+    parser.add_argument("--workflow", default="shahnameh-e01.yml")
     args = parser.parse_args()
 
     prompt = args.prompt
@@ -54,37 +54,21 @@ def main() -> None:
         "gh", "workflow", "run", args.workflow,
         "--repo", args.repo,
         "--ref", args.ref,
-        "-f", f"request_id={args.request_id}",
-        "-f", f"issue_number={args.issue}",
-        "-f", f"agent_id={args.agent_id}",
-        "-f", f"payload={encrypted}",
+        "-f", f"film_request_id={args.request_id}",
+        "-f", f"film_issue_number={args.issue}",
+        "-f", f"film_agent_id={args.agent_id}",
+        "-f", f"film_payload={encrypted}",
     ]
-    subprocess.run(command, check=True, capture_output=True, text=True)
-    time.sleep(4)
-    runs = json.loads(
-        subprocess.run(
-            [
-                "gh", "run", "list", "--repo", args.repo,
-                "--workflow", args.workflow,
-                "--limit", "15",
-                "--json", "databaseId,displayTitle,url,status",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
-        or "[]"
-    )
-    expected_title = f"Simorgh Film {args.request_id}"
-    run = next((item for item in runs if item.get("displayTitle") == expected_title), None)
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise SystemExit(result.stderr.strip() or "film workflow dispatch failed")
     print(
         json.dumps(
             {
                 "dispatched": True,
                 "request_id": args.request_id,
                 "issue": args.issue,
-                "run_id": (run or {}).get("databaseId"),
-                "run_url": (run or {}).get("url"),
+                "workflow": args.workflow,
                 "encrypted_payload": True,
             },
             ensure_ascii=False,

@@ -22,6 +22,22 @@ on:
         required: false
         default: "arena-github-agent-01"
         type: string
+  workflow_call:
+    inputs:
+      request_id:
+        required: true
+        type: string
+      payload:
+        required: true
+        type: string
+      issue_number:
+        required: false
+        default: "0"
+        type: string
+      agent_id:
+        required: false
+        default: "arena-github-agent-01"
+        type: string
 
 permissions:
   contents: write
