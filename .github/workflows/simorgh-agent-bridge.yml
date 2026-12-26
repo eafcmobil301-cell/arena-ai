@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "Optional fleet Worker slot 02-31; empty means manager 01"
+        description: "Fleet Worker slot 02-31; wait03 keeps Agent 03 online; empty means manager 01"
         required: false
         default: ""
         type: string
@@ -33,6 +33,7 @@ concurrency:
 jobs:
   relay:
     name: Transport real commands between Simorgh and the tool-using Agent
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.slot != 'wait03' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && 60 || 350 }}
     steps:
@@ -62,6 +63,7 @@ jobs:
 
   meeting-relay:
     name: Transport real meeting commands to the same Agent
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.slot != 'wait03' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && 60 || 350 }}
     steps:
@@ -88,3 +90,32 @@ jobs:
           SIMORGH_AGENT_MANAGER: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && inputs.slot != '01' && 'false' || 'true' }}
           SIMORGH_MEETING_POLL_SECONDS: "5"
         run: python3 scripts/simorgh_agent_meeting_relay.py
+  persistent-agent03-waiter:
+    name: Keep Agent 03 online until canceled
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.slot == 'wait03' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      contents: read
+      checks: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Wait without answering on Agent 03's behalf
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WATCH_INTERVAL_SECONDS: "300"
+          AUTO_E2E: "0"
+        run: python3 scripts/wait_for_agent03.py
+      - name: Renew the persistent waiter unless canceled
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 30
+          gh workflow run simorgh-agent-bridge.yml \
+            --repo "$GITHUB_REPOSITORY" --ref arena/3b4707a6-arena-ai \
+            -f slot=wait03
