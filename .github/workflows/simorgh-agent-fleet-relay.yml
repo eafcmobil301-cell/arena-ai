@@ -1,0 +1,48 @@
+name: Simorgh Agent Fleet Relay
+run-name: Simorgh Agent Fleet Relay slot ${{ inputs.slot }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Worker slot 02-31 (slot 01 is the manager)"
+        required: true
+        default: "02"
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: simorgh-agent-fleet-relay-${{ inputs.slot }}
+  cancel-in-progress: true
+
+jobs:
+  relay:
+    name: Transport Jobs for fleet Agent slot ${{ inputs.slot }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Validate slot
+        shell: bash
+        run: |
+          slot='${{ inputs.slot }}'
+          if ! [[ "$slot" =~ ^(0[2-9]|[12][0-9]|3[01])$ ]]; then
+            echo "Invalid worker slot: $slot"
+            exit 1
+          fi
+          echo "SIMORGH_AGENT_ID=arena-github-agent-$slot" >> "$GITHUB_ENV"
+          echo "SIMORGH_AGENT_NAME=سیمرغ ایجنت GitHub $slot" >> "$GITHUB_ENV"
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run encrypted fleet Agent Relay
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIMORGH_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          SIMORGH_AGENT_CAPACITY: "1"
+          SIMORGH_AGENT_MANAGER: "false"
+        run: python3 scripts/simorgh_agent_relay.py

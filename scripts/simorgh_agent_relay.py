@@ -16,6 +16,7 @@ import base64
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import sys
 import time
@@ -35,8 +36,6 @@ CPANEL_PASS = os.environ.get("SIMORGH_CPANEL_PASS", os.environ.get("ARTA_CPANEL_
 DATA_DIR = os.environ.get("SIMORGH_DATA_DIR", os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707a6"))
 BASE = os.environ.get("SIMORGH_PUBLIC_BASE", os.environ.get("ARTA_PUBLIC_BASE", "https://unlimited313.site/arta-studio")).rstrip("/")
 REPO = os.environ.get("GITHUB_REPOSITORY", "eafcmobil301-cell/arena-ai")
-STATE_PATH = Path("/tmp/simorgh_agent_relay_state.json")
-ARTIFACT_DIR = Path("/tmp/simorgh-agent-artifacts")
 ISSUE_PREFIX = "SIMORGH-REQ-"
 PROGRESS_PREFIX = "SIMORGH_PROGRESS_V1 "
 RELAY_PREFIX = "SIMORGH_RELAY_V1 "
@@ -44,6 +43,10 @@ AGENT_ID = os.environ.get("SIMORGH_AGENT_ID", "simorgh-tool-agent").strip() or "
 AGENT_NAME = os.environ.get("SIMORGH_AGENT_NAME", AGENT_ID).strip() or AGENT_ID
 AGENT_CAPACITY = max(1, int(os.environ.get("SIMORGH_AGENT_CAPACITY", "1") or "1"))
 AGENT_MANAGER = os.environ.get("SIMORGH_AGENT_MANAGER", "").strip().lower() in {"1", "true", "yes", "on"}
+POLL_SECONDS = max(5.0, float(os.environ.get("SIMORGH_RELAY_POLL_SECONDS", "20") or "20"))
+_STATE_SLUG = re.sub(r"[^A-Za-z0-9_.-]+", "-", AGENT_ID) or "agent"
+STATE_PATH = Path(os.environ.get("SIMORGH_RELAY_STATE", f"/tmp/simorgh_agent_relay_state_{_STATE_SLUG}.json"))
+ARTIFACT_DIR = Path(os.environ.get("SIMORGH_ARTIFACT_DIR", f"/tmp/simorgh-agent-artifacts/{_STATE_SLUG}"))
 
 
 def log(message: str) -> None:
@@ -62,6 +65,34 @@ def cpanel_agent_key() -> str:
     if data.get("status") != 1 or len(key) < 32:
         raise RuntimeError("Could not retrieve the Simorgh Agent key from protected hosting storage")
     return key
+
+
+def configured_agent_key() -> str:
+    """Load the shared Bridge key without requiring cPanel in Agent sandboxes.
+
+    The main GitHub-hosted Relay keeps using protected cPanel storage.  A
+    fleet Agent that was given this repository can instead use the same
+    protected Actions artifact as the monitor, or an explicit environment
+    value.  The key is never printed or written to Git.
+    """
+    direct = os.environ.get("SIMORGH_AGENT_KEY", "").strip()
+    if len(direct) >= 32:
+        return direct
+    key_file = Path(os.environ.get(
+        "SIMORGH_AGENT_KEY_FILE",
+        str(ROOT / "arta_studio" / "data" / "public-bridge" / "agent-key"),
+    ))
+    if key_file.is_file():
+        key = key_file.read_text(encoding="utf-8").strip()
+        if len(key) >= 32:
+            return key
+    if CPANEL_PASS:
+        return cpanel_agent_key()
+    raise SystemExit(
+        "Simorgh Agent key is unavailable. Run agent-fleet/run_agent.py so it "
+        "can load the protected simorgh-agent-key artifact, or set "
+        "SIMORGH_AGENT_KEY_FILE."
+    )
 
 
 def bridge(path: str, key: str, *, method: str = "GET", payload: dict | None = None) -> dict:
@@ -104,6 +135,19 @@ def load_state() -> dict:
 
 def save_state(state: dict) -> None:
     STATE_PATH.write_text(json.dumps(state))
+
+
+def request_belongs_to_this_relay(state: dict, request_id: str) -> bool:
+    """Return whether a recovered GitHub Issue belongs to this Agent.
+
+    A fleet uses one repository for transport.  Without this check a Relay
+    could see another Agent's Issue, read its answer comment and try to
+    deliver that answer as itself.  The server rejects that, but the polling
+    loop would keep retrying; ownership keeps each Relay on its own Jobs.
+    """
+    owners = state.get("issue_agents") if isinstance(state.get("issue_agents"), dict) else {}
+    owner = str(owners.get(request_id, AGENT_ID) or "")
+    return owner == AGENT_ID
 
 
 def download_artifact(source_url: str, request_id: str, name: str) -> Path:
@@ -229,9 +273,7 @@ def materialize_result(
 
 
 def main() -> None:
-    if not CPANEL_PASS:
-        raise SystemExit("SIMORGH_CPANEL_PASS or the host secret is not configured")
-    agent_key = cpanel_agent_key()
+    agent_key = configured_agent_key()
     state = load_state()
     state.setdefault("issues", {})
     state.setdefault("answered", [])
@@ -239,7 +281,7 @@ def main() -> None:
     state.setdefault("issue_agents", {})
     state.setdefault("artifact_cache", {})
     state.setdefault("staged_previews", {})
-    log("Simorgh tool-agent relay connected; waiting for user commands")
+    log(f"Simorgh tool-agent relay connected; agent={AGENT_ID} capacity={AGENT_CAPACITY}; waiting for user commands")
 
     while True:
         try:
@@ -275,13 +317,16 @@ def main() -> None:
                     number = int(issue.get("number") or 0)
                     if title.startswith(ISSUE_PREFIX):
                         recovered_id = title.removeprefix(ISSUE_PREFIX)
-                        state["issues"][recovered_id] = number
                         try:
                             recovered = decrypt_payload(str(issue.get("body") or ""), agent_key)
-                            state["issue_agents"][recovered_id] = str(recovered.get("assigned_agent_id") or "")
+                            recovered_agent = str(recovered.get("assigned_agent_id") or "")
                         except Exception:
-                            state["issue_agents"][recovered_id] = ""
-                save_state(state)
+                            recovered_agent = ""
+                        if recovered_agent not in ("", AGENT_ID):
+                            continue
+                        state["issues"][recovered_id] = number
+                        state["issue_agents"][recovered_id] = recovered_agent or AGENT_ID
+                        save_state(state)
 
             pending = inbox.get("requests") or []
             for item in pending:
@@ -332,6 +377,8 @@ def main() -> None:
 
             for request_id, issue_number in list(state["issues"].items()):
                 if request_id in state["answered"]:
+                    continue
+                if not request_belongs_to_this_relay(state, request_id):
                     continue
                 comments = gh_api(f"repos/{REPO}/issues/{issue_number}/comments?per_page=100")
                 answer_payload = None
@@ -470,7 +517,7 @@ def main() -> None:
             log(f"{type(exc).__name__}: {exc}")
         # Stay comfortably below GitHub API rate limits while keeping the
         # command-to-artifact roundtrip interactive.
-        time.sleep(20)
+        time.sleep(POLL_SECONDS)
 
 
 if __name__ == "__main__":

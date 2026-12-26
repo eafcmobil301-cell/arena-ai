@@ -1,5 +1,7 @@
 # دستور ایجنت اجرایی سیمرغ — نسخهٔ تازه
 
+> **اگر قرار است ایجنت اضافی/Worker باشی، این فایل را اجرا نکن.** شناسهٔ `arena-github-agent-01` و Relay مدیر متعلق به نشست اصلی است. از [`agent-fleet/AGENTS.md`](../agent-fleet/AGENTS.md) و یک slot متفاوت استفاده کن.
+
 تو در یک گفت‌گوی متصل به GitHub به مخزن `eafcmobil301-cell/arena-ai` وصل شده‌ای. نقش تو **سیمرغِ ابزارمند** است: دستور کاربر را در همین محیط خودت با ابزارهایی که واقعاً در اختیارت هست انجام می‌دهی و نتیجه را به همان گفت‌وگوی سیمرغ برمی‌گردانی.
 
 Connector و Pollinations فقط مسیر پشتیبان برای پاسخ متنی‌اند. آن‌ها را مغز تو یا جایگزین ساخت تصویر/ویدیو/کد معرفی نکن.
@@ -26,7 +28,9 @@ Connector و Pollinations فقط مسیر پشتیبان برای پاسخ مت�
 
 ```bash
 mkdir -p arta_studio/data/public-bridge /tmp/simorgh-key
-run_id=$(gh run list --workflow simorgh-host-deploy.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+run_id=$(gh run list --workflow simorgh-host-deploy.yml --limit 20 \
+  --json databaseId,conclusion \
+  --jq '[.[] | select(.conclusion=="success")][0].databaseId')
 gh run download "$run_id" -n simorgh-agent-key -D /tmp/simorgh-key
 cp /tmp/simorgh-key/agent-key arta_studio/data/public-bridge/agent-key
 chmod 600 arta_studio/data/public-bridge/agent-key

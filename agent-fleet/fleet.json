@@ -1,0 +1,14 @@
+{
+  "repository": "eafcmobil301-cell/arena-ai",
+  "branch": "arena/3b4707a6-arena-ai",
+  "base_url": "https://unlimited313.site/arta-studio",
+  "admin_panel": "https://unlimited313.site/arta-studio/admin.html",
+  "agent_id_prefix": "arena-github-agent",
+  "manager_agent_id": "arena-github-agent-01",
+  "worker_slot_min": 2,
+  "worker_slot_max": 31,
+  "default_capacity": 1,
+  "monitor_interval_seconds": 15,
+  "relay_poll_seconds": 20,
+  "relay_renew_seconds": 2700
+}

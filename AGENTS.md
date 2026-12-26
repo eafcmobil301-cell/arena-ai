@@ -2,8 +2,9 @@
 
 این مخزن محصول **سیمرغ (Simorgh)** است. مسیر اصلی اجرا، **Simorgh Agent Bridge** است: دستور کاربر از گفت‌وگو به ایجنت ابزارمند متصل می‌رسد، ایجنت در محیط خودش با ابزارهای واقعی خروجی می‌سازد و نتیجه را در همان Job/Conversation تحویل می‌دهد.
 
-- دستور کامل ایجنت GitHub: [`github-agent/AGENTS.md`](./github-agent/AGENTS.md)
-- راهنمای handoff: [`github-agent/README.md`](./github-agent/README.md)
+- دستور کامل ایجنت GitHub مدیر: [`github-agent/AGENTS.md`](./github-agent/AGENTS.md)
+- راهنمای handoff مدیر: [`github-agent/README.md`](./github-agent/README.md)
+- اتصال Workerهای ابزارمند اضافی: [`agent-fleet/AGENTS.md`](./agent-fleet/AGENTS.md)
 - Connector/Worker فقط مسیر پشتیبان و برای اتصال Workerهای دیگر است: [`worker-onboarding`](./worker-onboarding)
 
 ## قواعد تغییر
@@ -25,7 +26,12 @@ python3 -m py_compile \
   scripts/simorgh_agent_monitor.py \
   scripts/simorgh_agent_reply.py \
   scripts/simorgh_agent_tool_e2e.py \
-  scripts/agent_relay_crypto.py
+  scripts/agent_relay_crypto.py \
+  agent-fleet/run_agent.py
+
+python3 -m pytest -q \
+  scripts/tests/test_agent_artifact_fallback.py \
+  scripts/tests/test_agent_fleet.py
 ```
 
 برای رفت‌وبرگشت واقعی ابزارمند، Workflow `Simorgh Agent Tool E2E` را اجرا کن، سپس دستور را در محیط ایجنت انجام بده و با `github-agent/AGENTS.md` پاسخ و artifact را برگردان.
