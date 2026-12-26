@@ -218,7 +218,7 @@ def main() -> None:
     state = load_state()
     state.setdefault("issues", {})
     state.setdefault("answered", [])
-    log("connected to protected Simorgh storage; waiting for tool-execution requests")
+    log("Simorgh tool-agent relay connected; waiting for user commands")
 
     while True:
         try:
