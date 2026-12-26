@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -27,6 +28,7 @@ MESSAGE = os.environ.get(
 EXPECTED_KIND = os.environ.get("SIMORGH_TOOL_KIND", "video")
 TARGET_AGENT = os.environ.get("SIMORGH_TOOL_TARGET_AGENT", "").strip()
 TIMEOUT = int(os.environ.get("SIMORGH_TOOL_TIMEOUT", "900"))
+REQUIRE_MEDIA = os.environ.get("SIMORGH_TOOL_REQUIRE_MEDIA", "0").strip().lower() in {"1", "true", "yes", "on"}
 REPORT_PATH = Path("/tmp/simorgh-tool-e2e-report.json")
 START_PATH = Path("/tmp/simorgh-tool-e2e-start.json")
 DELIVERED_DIR = Path("/tmp/simorgh-delivered")
@@ -71,6 +73,70 @@ def download(client: Client, path: str) -> tuple[int, bytes, str]:
             return response.status, response.read(), str(response.headers.get("Content-Type") or "")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(), str(exc.headers.get("Content-Type") or "")
+
+
+def media_probe(path: Path) -> dict:
+    """Return secret-free container metadata for a delivered media file."""
+    executable = shutil.which("ffprobe")
+    if not executable:
+        return {"available": False}
+    completed = subprocess.run(
+        [
+            executable, "-v", "error", "-show_streams", "-show_format",
+            "-of", "json", str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        return {"available": True, "ok": False, "error": completed.stderr.strip()[:500]}
+    try:
+        payload = json.loads(completed.stdout or "{}")
+    except json.JSONDecodeError:
+        return {"available": True, "ok": False, "error": "invalid ffprobe JSON"}
+    streams = []
+    for stream in payload.get("streams") if isinstance(payload.get("streams"), list) else []:
+        if not isinstance(stream, dict):
+            continue
+        streams.append({
+            "index": stream.get("index"),
+            "codec_type": stream.get("codec_type"),
+            "codec_name": stream.get("codec_name"),
+            "width": stream.get("width"),
+            "height": stream.get("height"),
+            "avg_frame_rate": stream.get("avg_frame_rate"),
+            "sample_rate": stream.get("sample_rate"),
+            "channels": stream.get("channels"),
+            "language": (stream.get("tags") or {}).get("language") if isinstance(stream.get("tags"), dict) else None,
+        })
+    fmt = payload.get("format") if isinstance(payload.get("format"), dict) else {}
+    return {
+        "available": True,
+        "ok": True,
+        "duration_seconds": float(fmt.get("duration") or 0),
+        "streams": streams,
+        "has_video": any(item.get("codec_type") == "video" for item in streams),
+        "has_audio": any(item.get("codec_type") == "audio" for item in streams),
+        "has_subtitle": any(item.get("codec_type") == "subtitle" for item in streams),
+    }
+
+
+def validate_media_requirements(kind: str, path: Path, probe: dict, record: dict) -> None:
+    if not REQUIRE_MEDIA or kind != "video":
+        return
+    if not probe.get("available") or not probe.get("ok"):
+        raise RuntimeError(f"Cannot verify delivered video streams: {probe}")
+    video_streams = [item for item in probe.get("streams", []) if item.get("codec_type") == "video"]
+    primary = video_streams[0] if video_streams else {}
+    width = int(primary.get("width") or 0)
+    height = int(primary.get("height") or 0)
+    if width < 1280 or height < 720:
+        raise RuntimeError(f"Delivered video was downscaled below 1280x720: {record}")
+    if not probe.get("has_audio"):
+        raise RuntimeError(f"Delivered video has no audio stream for the authorized song: {record}")
+    if not probe.get("has_subtitle"):
+        raise RuntimeError(f"Delivered video has no subtitle stream: {record}")
 
 
 def valid_magic(kind: str, data: bytes) -> bool:
@@ -210,7 +276,13 @@ def main() -> None:
             suffix = ".bin"
         saved_path = DELIVERED_DIR / f"{index:02d}-{artifact.get('id') or 'artifact'}{suffix}"
         saved_path.write_bytes(data)
-        downloads.append({
+        digest = hashlib.sha256(data).hexdigest() if data else ""
+        expected_sha = str(artifact.get("sha256") or "").strip().lower()
+        expected_bytes = int(artifact.get("size_bytes") or 0)
+        source_hash_matches = not expected_sha or digest == expected_sha
+        source_size_matches = not expected_bytes or len(data) == expected_bytes
+        probe = media_probe(saved_path) if kind in {"video", "audio"} else {"available": False}
+        record = {
             "id": artifact.get("id"),
             "name": artifact.get("name"),
             "kind": kind,
@@ -218,12 +290,19 @@ def main() -> None:
             "http": status,
             "content_type": content_type,
             "bytes": len(data),
-            "sha256": hashlib.sha256(data).hexdigest() if data else "",
+            "sha256": digest,
+            "reported_sha256": expected_sha,
+            "reported_bytes": expected_bytes,
+            "source_sha256_matches": source_hash_matches,
+            "source_size_matches": source_size_matches,
+            "media": probe,
             "valid_magic": valid,
             "downloaded_evidence": str(saved_path),
-        })
-        if not valid:
-            raise RuntimeError(f"Artifact download/validation failed: {downloads[-1]}")
+        }
+        downloads.append(record)
+        if not valid or not source_hash_matches or not source_size_matches:
+            raise RuntimeError(f"Artifact download/validation failed: {record}")
+        validate_media_requirements(kind, saved_path, probe, record)
         if kind == EXPECTED_KIND:
             matching_kind += 1
     if matching_kind < 1:
@@ -236,6 +315,8 @@ def main() -> None:
         "answer_characters": len(answer),
         "artifacts_delivered": len(downloads),
         "expected_kind_count": matching_kind,
+        "original_source_bytes_verified": True,
+        "media_requirements_verified": REQUIRE_MEDIA,
     }
     report["downloads"] = downloads
     report["ok"] = True
