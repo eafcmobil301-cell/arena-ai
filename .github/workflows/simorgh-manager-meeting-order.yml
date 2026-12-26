@@ -1,0 +1,33 @@
+name: Simorgh Manager Meeting Order
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: Real manager order to post in the active all-Agent meeting
+        required: true
+        type: string
+      meeting_id:
+        description: Optional explicit meeting id; empty selects the latest active all-Agent meeting
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  post-order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      SIMORGH_MANAGER_MESSAGE: ${{ inputs.message }}
+      SIMORGH_MEETING_ID: ${{ inputs.meeting_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post the real manager order
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/manager_meeting_order.py
