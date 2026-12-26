@@ -28,7 +28,10 @@ permissions:
 
 concurrency:
   group: simorgh-agent-bridge-relay-${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && inputs.slot || '01' }}
-  cancel-in-progress: true
+  # Relays may replace their previous run.  A manually duplicated wait03
+  # dispatch must instead queue, never kill the waiter that is keeping the
+  # transport alive.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.slot != 'wait03' }}
 
 jobs:
   relay:
@@ -109,7 +112,10 @@ jobs:
           WATCH_INTERVAL_SECONDS: "300"
           AUTO_E2E: "1"
           E2E_RETRY_SECONDS: "1800"
-          E2E_INITIAL_DELAY_SECONDS: "900"
+          E2E_INITIAL_DELAY_SECONDS: "300"
+          # Exit cleanly before GitHub's 350-minute job timeout so the
+          # renewal step below can start the next persistent waiter.
+          MAX_RUNTIME_SECONDS: "18000"
         run: python3 scripts/wait_for_agent03.py
       - name: Renew the persistent waiter unless canceled
         if: ${{ !cancelled() }}

@@ -27,6 +27,7 @@ WATCH_INTERVAL = max(30, int(os.environ.get("WATCH_INTERVAL_SECONDS", "60") or "
 AUTO_E2E = os.environ.get("AUTO_E2E", "0").strip().lower() in {"1", "true", "yes", "on"}
 E2E_RETRY_SECONDS = max(300, int(os.environ.get("E2E_RETRY_SECONDS", "1800") or "1800"))
 E2E_INITIAL_DELAY_SECONDS = max(0, int(os.environ.get("E2E_INITIAL_DELAY_SECONDS", "900") or "900"))
+MAX_RUNTIME_SECONDS = max(300, int(os.environ.get("MAX_RUNTIME_SECONDS", "18000") or "18000"))
 E2E_MESSAGE = (
     "با ابزارهای واقعی خودت جست‌وجو کن و آهنگ مجاز «من زادگاه کورش» را پیدا و در خروجی بگنجان. "
     "یک ویدیوی سینمایی کوتاه از ابهت تخت جمشید بساز؛ زیرنویس فارسی خوانا و هماهنگ با معنا داشته باشد. "
@@ -171,6 +172,7 @@ def start_e2e() -> dict:
 
 
 def main() -> None:
+    started_at = time.time()
     log(f"persistent watcher started for {AGENT_ID}; Relay and bootstrap will be checked until ready")
     e2e_started = False
     e2e_succeeded = False
@@ -203,7 +205,7 @@ def main() -> None:
                     and status.get("ok") is True
                     and agent.get("online") is True
                     and not e2e_succeeded
-                    and (not e2e_started or now >= next_e2e_at)
+                    and now >= next_e2e_at
                 ):
                     e2e_started = True
                     outcome = start_e2e()
@@ -227,6 +229,9 @@ def main() -> None:
         # Keep waiting.  The Relay is renewed by ensure_relay() whenever its
         # bounded Actions run exits; neither an E2E result nor a completed
         # bootstrap request stops the watcher.
+        if time.time() - started_at >= MAX_RUNTIME_SECONDS:
+            log("maximum watcher runtime reached; renewing through a fresh waiter run")
+            break
         time.sleep(WATCH_INTERVAL if not e2e_succeeded else max(WATCH_INTERVAL, 60))
 
 
