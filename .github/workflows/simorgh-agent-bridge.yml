@@ -107,7 +107,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WATCH_INTERVAL_SECONDS: "300"
-          AUTO_E2E: "0"
+          AUTO_E2E: "1"
+          E2E_RETRY_SECONDS: "1800"
+          E2E_INITIAL_DELAY_SECONDS: "900"
         run: python3 scripts/wait_for_agent03.py
       - name: Renew the persistent waiter unless canceled
         if: ${{ !cancelled() }}

@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LOG_PATH = ROOT / "output" / "agent03-watch.log"
 WATCH_INTERVAL = max(30, int(os.environ.get("WATCH_INTERVAL_SECONDS", "60") or "60"))
 AUTO_E2E = os.environ.get("AUTO_E2E", "0").strip().lower() in {"1", "true", "yes", "on"}
+E2E_RETRY_SECONDS = max(300, int(os.environ.get("E2E_RETRY_SECONDS", "1800") or "1800"))
+E2E_INITIAL_DELAY_SECONDS = max(0, int(os.environ.get("E2E_INITIAL_DELAY_SECONDS", "900") or "900"))
 E2E_MESSAGE = (
     "با ابزارهای واقعی خودت جست‌وجو کن و آهنگ مجاز «من زادگاه کورش» را پیدا و در خروجی بگنجان. "
     "یک ویدیوی سینمایی کوتاه از ابهت تخت جمشید بساز؛ زیرنویس فارسی خوانا و هماهنگ با معنا داشته باشد. "
@@ -172,6 +174,7 @@ def main() -> None:
     log(f"persistent watcher started for {AGENT_ID}; Relay and bootstrap will be checked until ready")
     e2e_started = False
     e2e_succeeded = False
+    next_e2e_at = time.time() + E2E_INITIAL_DELAY_SECONDS
     while True:
         try:
             ensure_relay()
@@ -194,7 +197,14 @@ def main() -> None:
                         "heartbeat_age_seconds": agent.get("heartbeat_age_seconds"),
                     }, ensure_ascii=False)
                 )
-                if AUTO_E2E and status.get("ok") is True and agent.get("online") is True and not e2e_started:
+                now = time.time()
+                if (
+                    AUTO_E2E
+                    and status.get("ok") is True
+                    and agent.get("online") is True
+                    and not e2e_succeeded
+                    and (not e2e_started or now >= next_e2e_at)
+                ):
                     e2e_started = True
                     outcome = start_e2e()
                     report = outcome.get("report") if isinstance(outcome.get("report"), dict) else {}
@@ -207,8 +217,11 @@ def main() -> None:
                         "downloads": report.get("downloads"),
                     }, ensure_ascii=False)[:30000])
                     e2e_succeeded = report.get("ok") is True
+                    next_e2e_at = time.time() + E2E_RETRY_SECONDS
                     if e2e_succeeded:
                         log("AGENT03_FULL_MEDIA_E2E_VERIFIED; watcher remains online for follow-up")
+                    else:
+                        log(f"Agent 03 media E2E did not pass; next attempt after {E2E_RETRY_SECONDS} seconds")
         except Exception as exc:
             log(f"bootstrap/E2E check failed: {type(exc).__name__}: {exc}")
         # Keep waiting.  The Relay is renewed by ensure_relay() whenever its
