@@ -1,0 +1,55 @@
+name: Simorgh direct Agent order
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Comma-separated Agent IDs
+        required: true
+        default: "arena-github-agent-03,arena-github-agent-04"
+        type: string
+      message:
+        description: Real order to deliver directly
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create real direct Agent requests
+        shell: bash
+        env:
+          ORDER_TARGETS: ${{ inputs.targets }}
+          ORDER_MESSAGE: ${{ inputs.message }}
+        run: python3 scripts/agent_direct_order.py
+      - name: Publish secret-free order result
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path=Path('/tmp/agent-direct-order-report.json')
+          report=json.loads(path.read_text()) if path.exists() else {'ok':False,'error':'no report produced'}
+          payload={
+              'name':'simorgh-agent-direct-order',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success' if report.get('ok') else 'failure',
+              'output':{
+                  'title':'Direct Agent order',
+                  'summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```',
+              },
+          }
+          Path('/tmp/direct-order-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/direct-order-check.json >/dev/null
