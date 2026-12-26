@@ -105,7 +105,17 @@ jobs:
           ok=os.environ.get('JOB_STATUS')=='success' and (not self_test or bool(report.get('ok')))
           if isinstance(report.get('test_account'),dict):
               report['test_account'].pop('password',None)
+          if report_path.exists():
+              try:
+                  raw=json.loads(report_path.read_text())
+                  if isinstance(raw.get('test_account'),dict):
+                      raw['test_account'].pop('password',None)
+                  report_path.write_text(json.dumps(raw,ensure_ascii=False,indent=2))
+              except Exception:
+                  pass
           summary=json.dumps({'self_test':self_test,'report':report,'agent_log_tail':agent_log,'stdout_tail':stdout,'selftest_log_tail':selftest},ensure_ascii=False,indent=2)
+          import re as _re
+          summary=_re.sub(r'password(\\?"\s*:\s*\\?")([^"\\]+)', lambda m: 'password'+m.group(1)+'[redacted]', summary)
           payload={'name':'simorgh-github-agent','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if ok else 'failure','output':{'title':'GitHub-hosted Simorgh Agent','summary':'```json\n'+summary[:60000]+'\n```'}}
           Path('/tmp/github-agent-check.json').write_text(json.dumps(payload,ensure_ascii=False))
           print(summary[:12000])
