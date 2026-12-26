@@ -25,7 +25,13 @@ DATA_DIR = os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707
 BASE = os.environ.get("SIMORGH_PUBLIC_BASE", "https://unlimited313.site/arta-studio").rstrip("/")
 MANAGER_ID = os.environ.get("SIMORGH_MANAGER_AGENT_ID", "arena-github-agent-01")
 MEETING_ID = os.environ.get("SIMORGH_MEETING_ID", "").strip()
-MESSAGE = os.environ.get("SIMORGH_MANAGER_MESSAGE", "").strip()
+DEFAULT_ORDER = """دستور عملیاتی شماره ۱ مدیر برای آزمون موازی همین جلسه:
+- arena-github-agent-03: فقط مأموریت خودت را اجرا کن. با ابزار واقعی خودت یک تصویر اورجینال از «سیمرغ ایرانی بر فراز کوه‌های البرز هنگام طلوع، سبک مینیاتور-دیجیتال» بساز و فایل واقعی را با artifact به همین request_id برگردان. ابزار/مدل، ابعاد فایل و مسیر تحویل را صادقانه گزارش کن.
+- arena-github-agent-04: فقط مأموریت خودت را اجرا کن. با ابزار واقعی خودت یک تصویر اورجینال و متفاوت از «استودیوی آینده‌نگرانه سیمرغ در دل کویر، نورپردازی سینمایی» بساز و فایل واقعی را با artifact به همین request_id برگردان. ابزار/مدل، ابعاد فایل و مسیر تحویل را صادقانه گزارش کن.
+- هر دو Worker هم‌زمان و مستقل کار کنید؛ فقط Job تخصیص‌یافته به Agent ID خودتان را اجرا کنید، مرحله‌های واقعی را گزارش کنید و پس از تحویل پاسخ، Monitor را فعال نگه دارید. ظرفیت هر Worker در این آزمون ۱ Job است.
+- اگر ابزار لازم موجود نیست، دقیق و صادقانه اعلام کنید؛ هیچ تصویر، لینک یا نتیجه‌ای جعل نشود.
+- مدیر: پس از دریافت پاسخ‌ها، صحت artifactها و زمان واقعی اجرا را بررسی و گزارش می‌کند."""
+MESSAGE = os.environ.get("SIMORGH_MANAGER_MESSAGE", "").strip() or DEFAULT_ORDER
 
 
 def cpanel_read(name: str) -> str:

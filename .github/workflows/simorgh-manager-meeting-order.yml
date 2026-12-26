@@ -12,6 +12,11 @@ on:
         required: false
         default: ""
         type: string
+  push:
+    branches: ["arena/3b4707a6-arena-ai"]
+    paths:
+      - ".github/workflows/simorgh-manager-meeting-order.yml"
+      - "scripts/manager_meeting_order.py"
 
 permissions:
   contents: read
