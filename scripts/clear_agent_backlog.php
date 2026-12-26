@@ -47,6 +47,18 @@ $result = arta_mutate_state(function (array &$state) use ($targets, $keep): arra
         $state['requests'][$requestId]['error'] = 'stale backlog cleared by manager before live test';
         $failed[] = ['request_id' => $requestId, 'agent_id' => $assigned, 'previous_status' => $status];
     }
+    $agentStore = simorgh_store_read('agents');
+    $agentInfo = [];
+    foreach ($targets as $targetId) {
+        $agent = $agentStore['agents'][$targetId] ?? [];
+        $agentInfo[] = [
+            'id' => $targetId,
+            'bridge_enabled' => !empty($agent['bridge_enabled']),
+            'last_heartbeat' => (string) ($agent['last_heartbeat'] ?? ''),
+            'active_jobs' => (int) ($agent['active_jobs'] ?? 0),
+            'capacity' => (int) ($agent['capacity'] ?? 0),
+        ];
+    }
     $failedIds = array_column($failed, 'request_id');
     foreach ($state['jobs'] as $jobId => $job) {
         if (!in_array((string) ($job['request_id'] ?? ''), $failedIds, true)) {
@@ -58,7 +70,7 @@ $result = arta_mutate_state(function (array &$state) use ($targets, $keep): arra
         $state['jobs'][$jobId]['status'] = 'failed';
         $state['jobs'][$jobId]['error'] = 'stale backlog cleared by manager before live test';
     }
-    return ['failed_count' => count($failed), 'failed' => $failed, 'kept' => $kept, 'inspected' => $inspected];
+    return ['failed_count' => count($failed), 'failed' => $failed, 'kept' => $kept, 'inspected' => $inspected, 'agents' => $agentInfo];
 });
 @unlink(__FILE__);
 header('Content-Type: application/json; charset=utf-8');
