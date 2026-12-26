@@ -25,22 +25,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           api="https://${HOST}:2083"
+          : > /tmp/fetch-errors.txt
           get_file() {
-            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+            local remote="$1" destination="$2" code
+            code=$(curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+              -o "$destination" -w '%{http_code}' \
               --get "${api}/execute/Fileman/get_file_content" \
-              --data-urlencode "dir=${DATA_DIR}" --data-urlencode "file=$1"
+              --data-urlencode "dir=${DATA_DIR}" --data-urlencode "file=${remote}" 2>/tmp/curl-error.txt)
+            if [ "$code" != "200" ]; then
+              printf '%s http=%s error=%s\n' "$remote" "$code" "$(tr '\n' ' ' < /tmp/curl-error.txt | cut -c1-240)" >> /tmp/fetch-errors.txt
+            fi
           }
-          get_file simorgh-agents.json > /tmp/agents-response.json
-          get_file simorgh-identity.json > /tmp/identity-response.json
-          get_file state.json > /tmp/state-response.json
+          get_file simorgh-agents.json /tmp/agents-response.json
+          get_file simorgh-identity.json /tmp/identity-response.json
+          get_file state.json /tmp/state-response.json
+          export FETCH_ERRORS="$(cat /tmp/fetch-errors.txt)"
           python3 - <<'PY'
           import json, os
           from pathlib import Path
           def content(path):
-              data=json.loads(Path(path).read_text())
-              return json.loads(str((data.get('data') or {}).get('content') or '{}'))
+              try:
+                  data=json.loads(Path(path).read_text())
+                  return json.loads(str((data.get('data') or {}).get('content') or '{}'))
+              except Exception as exc:
+                  return {'_error': f'{type(exc).__name__}: {exc}'}
           agents=content('/tmp/agents-response.json')
           identity=content('/tmp/identity-response.json')
           state=content('/tmp/state-response.json')
@@ -51,6 +61,7 @@ jobs:
           meetings=sorted((agents.get('meetings') or {}).values(), key=lambda m:str(m.get('created_at') or ''), reverse=True)
           commands=sorted((agents.get('commands') or {}).values(), key=lambda c:str(c.get('created_at') or ''), reverse=True)
           report={
+              'fetch_errors':os.environ.get('FETCH_ERRORS',''),
               'agents':agent_rows,
               'meetings':[{**{k:m.get(k) for k in ('id','title','type','meeting_kind','agent_ids','user_id','status','created_at','updated_at','conversation_id','agent_conversation_id')},'user':users.get(m.get('user_id')),'messages':m.get('messages',[])[-10:]} for m in meetings[:15]],
               'commands':[{k:c.get(k) for k in ('id','agent_id','type','content','payload','status','created_at','claimed_at','completed_at','response')} for c in commands[:50]],
