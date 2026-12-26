@@ -10,11 +10,6 @@ on:
       admin_password:
         description: Admin password, or hash:<bcrypt> to restore without plaintext
         required: true
-  push:
-    branches: ["arena/**"]
-    paths:
-      - ".github/workflows/arta-admin-provision.yml"
-
 permissions:
   contents: read
   checks: write
