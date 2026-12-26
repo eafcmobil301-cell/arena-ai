@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  checks: write
 
 jobs:
   inspect:
@@ -21,6 +22,8 @@ jobs:
     steps:
       - name: Read meeting and agent stores without secrets
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           api="https://${HOST}:2083"
@@ -33,7 +36,7 @@ jobs:
           get_file simorgh-identity.json > /tmp/identity-response.json
           get_file state.json > /tmp/state-response.json
           python3 - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
           def content(path):
               data=json.loads(Path(path).read_text())
@@ -54,4 +57,7 @@ jobs:
               'meeting_requests':[{k:r.get(k) for k in ('id','message','status','route','assigned_agent_id','pinned_agent_id','conversation_id','user_meeting_id','created_at')} for r in (state.get('requests') or {}).values() if r.get('user_meeting_id')],
           }
           print(json.dumps(report, ensure_ascii=False, indent=2))
+          payload={'name':'simorgh-meeting-inspect','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success','output':{'title':'Simorgh meeting transport','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)[:55000]+'\n```'}}
+          Path('/tmp/meeting-check.json').write_text(json.dumps(payload,ensure_ascii=False))
           PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/meeting-check.json >/dev/null
