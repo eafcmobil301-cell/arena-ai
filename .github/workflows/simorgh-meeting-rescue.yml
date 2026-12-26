@@ -68,3 +68,29 @@ jobs:
           echo
           test "$call_code" = "200"
           rm -f /tmp/meeting-rescue.php
+      - name: Publish secret-free rescue diagnostics
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def text(name):
+              path=Path(name)
+              return path.read_text(errors='replace')[:12000] if path.exists() else ''
+          report={
+              'save_response': text('/tmp/rescue-save.json'),
+              'rescue_response': text('/tmp/rescue-response.json'),
+          }
+          payload={
+              'name':'simorgh-meeting-rescue-debug',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success',
+              'output':{'title':'Meeting rescue diagnostics','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/rescue-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/rescue-check.json >/dev/null
