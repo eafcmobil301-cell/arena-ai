@@ -12,6 +12,9 @@ on:
         description: Real order to deliver directly
         required: true
         type: string
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/simorgh-agent-direct-order.yml"]
 
 permissions:
   contents: read
