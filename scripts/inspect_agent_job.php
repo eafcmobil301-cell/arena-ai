@@ -127,6 +127,9 @@ foreach ($agentStore['agents'] as $agentId => $agent) {
         $agentStatus = $row;
     }
 }
+$result = is_array($job['result'] ?? null) ? $job['result'] : [];
+$answer = (string) ($result['answer'] ?? '');
+$artifacts = is_array($result['artifacts'] ?? null) ? $result['artifacts'] : [];
 $report = [
     'ok' => ($request['status'] ?? '') === 'completed' && ($job['status'] ?? '') === 'completed',
     'request_id' => $requestId,
@@ -149,6 +152,9 @@ $report = [
         'job_assigned_agent_id' => $job['assigned_agent_id'] ?? null,
         'job_updated_at' => $job['updated_at'] ?? null,
         'job_has_result' => !empty($job['result']),
+        'job_answer_excerpt' => substr($answer, 0, 12000),
+        'job_artifact_count' => count($artifacts),
+        'job_artifact_names' => array_values(array_map(static fn($item) => is_array($item) ? (string) ($item['name'] ?? '') : '', $artifacts)),
     ],
     'assigned_agent' => $agentStatus,
     'relevant_agents' => $relevantAgents,
