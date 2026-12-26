@@ -9,6 +9,11 @@ name: Simorgh Agent Key Transfer (one-off encrypted)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "arena/6990860b-arena-ai"
+    paths:
+      - ".github/workflows/simorgh-agent-key-transfer.yml"
 
 permissions:
   contents: read
