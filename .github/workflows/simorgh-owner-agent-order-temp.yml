@@ -45,7 +45,8 @@ jobs:
       - name: Post the direct owner request through the application
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          exec 2>/tmp/owner-error.log
           token=$(openssl rand -hex 24)
           name="owner-order-$(openssl rand -hex 8).php"
           export TOKEN="$token"
@@ -64,15 +65,19 @@ jobs:
             --connect-timeout 15 --max-time 90 -u "${USER}:${PASS}" \
             -F "dir=${PUBLIC_DIR}" -F "overwrite=1" -F "file-1=@/tmp/owner-order.php;filename=${name}" \
             "${api}/execute/Fileman/upload_files")
+          echo "$upload_code" > /tmp/owner-upload-code.txt
           echo "upload HTTP $upload_code"
-          test "$upload_code" = "200"
-          call_code=$(curl -sS -o /tmp/owner-response.json -w '%{http_code}' \
-            --connect-timeout 15 --max-time 90 \
-            "${BASE}/${name}?token=${token}")
+          call_code=0
+          if [ "$upload_code" = "200" ]; then
+            call_code=$(curl -sS -o /tmp/owner-response.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 90 \
+              "${BASE}/${name}?token=${token}")
+          fi
+          echo "$call_code" > /tmp/owner-call-code.txt
           echo "order HTTP $call_code"
-          cat /tmp/owner-response.json
+          cat /tmp/owner-response.json 2>/dev/null || true
           echo
-          test "$call_code" = "200"
+          if [ "$call_code" != "200" ]; then exit 1; fi
       - name: Publish secret-free owner-order result
         if: always()
         shell: bash
@@ -86,14 +91,17 @@ jobs:
               path = Path(name)
               return path.read_text(errors='replace')[:12000] if path.exists() else ''
           report = {
+              'upload_http': text('/tmp/owner-upload-code.txt'),
+              'call_http': text('/tmp/owner-call-code.txt'),
               'upload_response': text('/tmp/owner-upload.json'),
               'response': text('/tmp/owner-response.json'),
+              'error': text('/tmp/owner-error.log'),
           }
           payload = {
               'name': 'simorgh-owner-agent-order',
               'head_sha': os.environ['GITHUB_SHA'],
               'status': 'completed',
-              'conclusion': 'success' if '"ok":true' in report['response'].replace(' ', '') else 'failure',
+              'conclusion': 'success' if report['call_http'].strip() == '200' and '"ok":true' in report['response'].replace(' ', '') else 'failure',
               'output': {'title': 'Owner Agent order', 'summary': '```json\n' + json.dumps(report, ensure_ascii=False, indent=2) + '\n```'},
           }
           Path('/tmp/owner-order-check.json').write_text(json.dumps(payload, ensure_ascii=False))
