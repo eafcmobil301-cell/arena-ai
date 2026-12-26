@@ -2,6 +2,12 @@ name: Simorgh relay debug temp
 
 on:
   workflow_dispatch:
+    inputs:
+      slot:
+        description: Fleet slot
+        required: true
+        default: "03"
+        type: string
   push:
     branches: ["arena/**"]
     paths: [".github/workflows/simorgh-relay-debug-temp.yml"]
@@ -22,10 +28,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIMORGH_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
-          SIMORGH_AGENT_ID: arena-github-agent-01
-          SIMORGH_AGENT_NAME: سیمرغ ایجنت GitHub ابزارمند
+          SIMORGH_AGENT_ID: ${{ format('arena-github-agent-{0}', inputs.slot) }}
+          SIMORGH_AGENT_NAME: ${{ format('سیمرغ ایجنت GitHub {0}', inputs.slot) }}
           SIMORGH_AGENT_CAPACITY: "1"
-          SIMORGH_AGENT_MANAGER: "true"
+          SIMORGH_AGENT_MANAGER: "false"
           SIMORGH_RELAY_POLL_SECONDS: "5"
         run: |
           set +e
@@ -35,5 +41,5 @@ jobs:
             sed -i "s|$SIMORGH_CPANEL_PASS|[redacted]|g" /tmp/relay-debug.log
           fi
           printf '\nrelay_exit=%s\n' "$rc" >> /tmp/relay-debug.log
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "SIMORGH-DEBUG-RELAY $GITHUB_RUN_ID" --body-file /tmp/relay-debug.log
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "SIMORGH-DEBUG-RELAY $GITHUB_RUN_ID slot ${{ inputs.slot }}" --body-file /tmp/relay-debug.log
           exit 0
