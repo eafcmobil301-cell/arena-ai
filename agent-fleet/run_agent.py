@@ -542,23 +542,25 @@ def main() -> None:
         "SIMORGH_PUBLIC_BASE": str(CONFIG["base_url"]),
         "GITHUB_REPOSITORY": repository,
     })
-    monitor = subprocess.Popen(
-        [
-            sys.executable, "-u", str(ROOT / "scripts" / "simorgh_agent_monitor.py"),
-            "--agent-id", agent_id,
-            "--agent-key-file", str(key_file),
-            "--interval", str(CONFIG.get("monitor_interval_seconds", 15)),
-        ],
-        cwd=str(ROOT),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        bufsize=1,
-    )
-    thread = threading.Thread(target=pump, args=(monitor.stdout,), daemon=True)
-    thread.start()
+    def launch_monitor() -> subprocess.Popen:
+        process = subprocess.Popen(
+            [
+                sys.executable, "-u", str(ROOT / "scripts" / "simorgh_agent_monitor.py"),
+                "--agent-id", agent_id,
+                "--agent-key-file", str(key_file),
+                "--interval", str(CONFIG.get("monitor_interval_seconds", 15)),
+            ],
+            cwd=str(ROOT),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+        threading.Thread(target=pump, args=(process.stdout,), daemon=True).start()
+        return process
 
+    monitor = launch_monitor()
     stopped = False
     stop_event = threading.Event()
     relay_lock = threading.Lock()
@@ -602,13 +604,31 @@ def main() -> None:
     }
     print("SIMORGH_FLEET_AGENT_READY " + json.dumps(ready, ensure_ascii=False), flush=True)
     exit_code = 0
+    restart_delay = 2
     try:
         while not stopped:
             monitor_rc = monitor.poll()
             if monitor_rc is not None:
                 print(f"SIMORGH_FLEET_MONITOR_EXITED rc={monitor_rc}", flush=True)
-                exit_code = monitor_rc or 1
-                break
+                # A transient Monitor failure must not take the slot offline.
+                # Keep the Relay alive and restore the Monitor until the
+                # operator explicitly stops this long-running Agent process.
+                if stop_event.wait(restart_delay):
+                    break
+                monitor = launch_monitor()
+                restart_delay = min(30, max(2, restart_delay * 2))
+                print(
+                    "SIMORGH_FLEET_MONITOR_RESTARTED "
+                    + json.dumps({
+                        "agent_id": agent_id,
+                        "monitor_pid": monitor.pid,
+                        "relay_run_id": relay_run_id,
+                        "next_restart_delay_seconds": restart_delay,
+                    }),
+                    flush=True,
+                )
+                continue
+            restart_delay = 2
             time.sleep(1)
     finally:
         stopped = True
