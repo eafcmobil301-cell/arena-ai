@@ -153,6 +153,8 @@ $report = [
         'job_updated_at' => $job['updated_at'] ?? null,
         'job_has_result' => !empty($job['result']),
         'job_answer_excerpt' => substr($answer, 0, 12000),
+        'job_result_keys' => array_keys($result),
+        'job_result_json_excerpt' => substr(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 16000),
         'job_artifact_count' => count($artifacts),
         'job_artifact_names' => array_values(array_map(static fn($item) => is_array($item) ? (string) ($item['name'] ?? '') : '', $artifacts)),
     ],
