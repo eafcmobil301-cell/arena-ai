@@ -33,7 +33,8 @@ def read_state() -> dict:
     query = urllib.parse.urlencode({"dir": DATA_DIR, "file": "state.json"})
     payload = cpanel("get_file_content?" + query)
     if payload.get("status") != 1:
-        raise RuntimeError("protected state read failed")
+        detail = payload.get("errors") or payload.get("messages") or payload.get("error") or "no error detail"
+        raise RuntimeError("protected state read failed: " + str(detail)[:500])
     return json.loads(str((payload.get("data") or {}).get("content") or "{}"))
 
 
