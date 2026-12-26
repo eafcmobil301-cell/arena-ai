@@ -943,6 +943,7 @@ async function openMeetings() {
     const select = $("meeting-agent-select");
     select.innerHTML = state.availableAgents.length ? state.availableAgents.map((agent) => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.name)} \xB7 ${agent.online ? "\u0622\u0646\u0644\u0627\u06CC\u0646" : "\u0622\u0641\u0644\u0627\u06CC\u0646"}</option>`).join("") : '<option value="">\u0627\u06CC\u062C\u0646\u062A\u06CC \u0645\u062A\u0635\u0644 \u0646\u06CC\u0633\u062A</option>';
     $("start-agent-meeting").disabled = !state.availableAgents.length;
+    $("start-group-meeting").disabled = !state.availableAgents.length;
   } catch (error) {
     toast(error.message);
   }
@@ -964,7 +965,8 @@ function renderMeetingRoom(meeting) {
   const root = $("meeting-room-messages");
   root.innerHTML = (meeting.messages || []).map((message) => {
     const role = message.role || "agent";
-    const label = role === "user" ? "\u0634\u0645\u0627" : role === "assistant" ? "\u0633\u06CC\u0645\u0631\u063A" : "\u0627\u06CC\u062C\u0646\u062A";
+    const agent = state.availableAgents.find((item) => item.id === message.agent_id);
+    const label = role === "user" ? "\u0634\u0645\u0627" : role === "assistant" ? "\u0633\u06CC\u0645\u0631\u063A" : (agent == null ? void 0 : agent.name) || "\u0627\u06CC\u062C\u0646\u062A";
     return `<div class="meeting-bubble ${escapeHtml(role)}"><small>${label} \xB7 ${timeLabel(message.created_at)}</small>${escapeHtml(message.content)}</div>`;
   }).join("") || '<div class="muted" style="text-align:center;margin:auto">\u0627\u0648\u0644\u06CC\u0646 \u067E\u06CC\u0627\u0645 \u062C\u0644\u0633\u0647 \u0631\u0627 \u0628\u0641\u0631\u0633\u062A.</div>';
   root.scrollTop = root.scrollHeight;
@@ -988,9 +990,9 @@ async function openUserMeeting(id) {
 }
 async function startUserMeeting(type) {
   const body = { type };
-  if (type === "agent") body.agent_id = $("meeting-agent-select").value;
-  else body.model = $("meeting-model-select").value;
-  if (type === "agent" && !body.agent_id) {
+  if (type === "agent" || type === "group") body.agent_id = $("meeting-agent-select").value;
+  if (type !== "agent") body.model = $("meeting-model-select").value;
+  if ((type === "agent" || type === "group") && !body.agent_id) {
     toast("\u0627\u06CC\u062C\u0646\u062A\u06CC \u0628\u0631\u0627\u06CC \u062C\u0644\u0633\u0647 \u0627\u0646\u062A\u062E\u0627\u0628 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.");
     return;
   }
@@ -1072,6 +1074,7 @@ $("notifications-button").addEventListener("click", () => {
 $("meeting-button").addEventListener("click", openMeetings);
 $("start-assistant-meeting").addEventListener("click", () => startUserMeeting("assistant"));
 $("start-agent-meeting").addEventListener("click", () => startUserMeeting("agent"));
+$("start-group-meeting").addEventListener("click", () => startUserMeeting("group"));
 $("back-to-meetings").addEventListener("click", closeMeetingRoom);
 $("meeting-list").addEventListener("click", (event) => {
   const item = event.target.closest("[data-meeting]");

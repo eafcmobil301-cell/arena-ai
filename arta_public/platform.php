@@ -906,7 +906,26 @@ function simorgh_append_assistant_message(string $requestId, string $answer, arr
     $request = $state['requests'][$requestId] ?? null;
     $meetingId = (string) ($request['user_meeting_id'] ?? '');
     if ($meetingId !== '') {
-        simorgh_meeting_add_message($meetingId, 'assistant', $answer, '', $requestId);
+        $agentId = (string) ($request['assigned_agent_id'] ?? '');
+        $isAgent = ($request['route'] ?? '') === 'assistant' && $agentId !== '';
+        simorgh_meeting_add_message(
+            $meetingId,
+            $isAgent ? 'agent' : 'assistant',
+            $answer,
+            $isAgent ? $agentId : '',
+            $requestId
+        );
+    }
+    $commandId = (string) ($request['command_id'] ?? '');
+    if ($commandId !== '') {
+        simorgh_store_mutate('agents', function (array &$store) use ($commandId, $answer): void {
+            if (empty($store['commands'][$commandId])) {
+                return;
+            }
+            $store['commands'][$commandId]['status'] = 'completed';
+            $store['commands'][$commandId]['response'] = $answer;
+            $store['commands'][$commandId]['completed_at'] = arta_now();
+        });
     }
 }
 
@@ -958,7 +977,7 @@ function simorgh_kick_worker(): void
     });
 }
 
-function simorgh_send_user_message(array $user, string $conversationId, string $content, array $fileIds = [], string $route = 'auto'): array
+function simorgh_send_user_message(array $user, string $conversationId, string $content, array $fileIds = [], string $route = 'auto', string $pinnedAgentId = ''): array
 {
     $conversation = simorgh_conversation_for_user($conversationId, (string) $user['id']);
     if (!$conversation) {
@@ -1037,6 +1056,7 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
             'job_id' => $jobId,
             'model' => $modelId,
             'assigned_agent_id' => $assignedAgentId,
+            'pinned_agent_id' => $pinnedAgentId,
             'claimed_by' => '',
             'route' => $route,
             'attempts' => 0,
@@ -1598,8 +1618,21 @@ function simorgh_bridge_dispatch_requests(): array
         foreach ($pendingIds as $requestId) {
             $request = $state['requests'][$requestId];
             $previous = (string) ($request['assigned_agent_id'] ?? '');
-            $preferred = array_values(array_filter([$previous]));
-            $target = simorgh_pick_least_busy_agent($online, $loads, $preferred);
+            $pinned = (string) ($request['pinned_agent_id'] ?? '');
+            $candidates = $online;
+            if ($pinned !== '') {
+                // A meeting with a named Agent must never be answered by a
+                // different Agent.  Wait for that Agent instead of silently
+                // routing the user's message elsewhere.
+                if (empty($online[$pinned])) {
+                    $request['dispatch_reason'] = 'waiting_for_pinned_agent';
+                    $state['requests'][$requestId] = $request;
+                    continue;
+                }
+                $candidates = [$pinned => $online[$pinned]];
+            }
+            $preferred = array_values(array_filter([$previous, $pinned]));
+            $target = simorgh_pick_least_busy_agent($candidates, $loads, $preferred);
             if ($target === '') {
                 $state['requests'][$requestId] = $request;
                 continue;
@@ -1607,7 +1640,7 @@ function simorgh_bridge_dispatch_requests(): array
             $request['assigned_agent_id'] = $target;
             $request['claimed_by'] = '';
             $request['assigned_at'] = arta_now();
-            $request['dispatch_reason'] = 'agent_manager_least_busy';
+            $request['dispatch_reason'] = $pinned !== '' ? 'pinned_agent' : 'agent_manager_least_busy';
             $state['requests'][$requestId] = $request;
             if ($previous !== $target) {
                 $assigned++;
@@ -1725,7 +1758,71 @@ function simorgh_agent_command(string $agentId, string $type, string $content, a
     simorgh_store_mutate('agents', function (array &$store) use ($command): void {
         $store['commands'][$command['id']] = $command;
     });
+    if (in_array($type, ['meeting', 'meeting_message', 'user_meeting_message'], true)) {
+        simorgh_bridge_transport_command($command);
+    }
     return $command;
+}
+
+function simorgh_bridge_transport_command(array $command): ?string
+{
+    $agentId = (string) ($command['agent_id'] ?? '');
+    $content = trim((string) ($command['content'] ?? ''));
+    if ($agentId === '' || $content === '') {
+        return null;
+    }
+    $agentStore = simorgh_store_read('agents');
+    $agent = $agentStore['agents'][$agentId] ?? null;
+    if (!$agent || empty($agent['bridge_enabled']) || !empty($agent['removed_at'])) {
+        return null;
+    }
+    $meetingId = (string) ($command['payload']['meeting_id'] ?? '');
+    $requestId = arta_id();
+    $jobId = arta_id();
+    $now = arta_now();
+    arta_mutate_state(function (array &$state) use ($requestId, $jobId, $agentId, $content, $meetingId, $command, $now): void {
+        $state['requests'][$requestId] = [
+            'id' => $requestId,
+            'message' => $content,
+            'status' => 'pending',
+            'created_at' => $now,
+            'claimed_at' => null,
+            'answered_at' => null,
+            'response' => null,
+            'route' => 'assistant',
+            'assigned_agent_id' => $agentId,
+            'pinned_agent_id' => $agentId,
+            'user_meeting_id' => $meetingId,
+            'command_id' => (string) ($command['id'] ?? ''),
+            'conversation_id' => '',
+            'context' => [],
+            'job_id' => $jobId,
+            'model' => 'simorgh-1',
+        ];
+        $state['jobs'][$jobId] = [
+            'id' => $jobId,
+            'request_id' => $requestId,
+            'kind' => 'agent-bridge',
+            'title' => 'جلسهٔ زندهٔ سیمرغ',
+            'status' => 'running',
+            'progress' => 0.08,
+            'message' => 'پیام جلسه به ایجنت منتقل شد.',
+            'created_at' => $now,
+            'updated_at' => $now,
+            'logs' => [],
+            'result' => null,
+            'error' => null,
+        ];
+    });
+    simorgh_store_mutate('agents', function (array &$store) use ($command, $requestId): void {
+        $id = (string) ($command['id'] ?? '');
+        if ($id === '' || empty($store['commands'][$id])) {
+            return;
+        }
+        $store['commands'][$id]['status'] = 'transported';
+        $store['commands'][$id]['transport_request_id'] = $requestId;
+    });
+    return $requestId;
 }
 
 function simorgh_agent_commands(string $agentId, bool $claim = false): array
@@ -1874,29 +1971,36 @@ function simorgh_meeting_add_message(string $meetingId, string $role, string $co
 
 function simorgh_create_user_meeting(array $user, string $type, string $agentId = '', string $modelId = 'simorgh-1'): array
 {
-    $type = $type === 'agent' ? 'agent' : 'assistant';
+    $type = in_array($type, ['assistant', 'agent', 'group'], true) ? $type : 'assistant';
+    $needsAgent = $type === 'agent' || $type === 'group';
     $agent = null;
-    if ($type === 'agent') {
+    if ($needsAgent) {
         $store = simorgh_store_read('agents');
         $agent = $store['agents'][$agentId] ?? null;
         if (!$agent || !empty($agent['removed_at'])) {
             arta_error('ایجنت انتخاب‌شده در دسترس نیست.', 404);
         }
-    } else {
+    }
+    if ($type !== 'agent') {
         simorgh_assert_model_access($user, $modelId);
     }
     $id = arta_id();
     $now = arta_now();
+    $agentName = (string) ($agent['name'] ?? $agentId);
+    $title = $type === 'group'
+        ? ('جلسهٔ سه‌نفره با سیمرغ و ' . $agentName)
+        : ($type === 'agent' ? ('جلسه با ' . $agentName) : 'جلسهٔ یک‌به‌یک با سیمرغ');
     $meeting = [
         'id' => $id,
         'user_id' => $user['id'],
         'scope' => 'user',
-        'title' => $type === 'agent' ? ('جلسه با ' . ($agent['name'] ?? $agentId)) : 'جلسهٔ یک‌به‌یک با سیمرغ',
-        'type' => $type === 'agent' ? 'single' : 'assistant',
+        'title' => $title,
+        'type' => $type === 'group' ? 'group' : ($type === 'agent' ? 'single' : 'assistant'),
         'meeting_kind' => $type,
-        'agent_ids' => $type === 'agent' ? [$agentId] : [],
-        'model' => $type === 'assistant' ? $modelId : null,
+        'agent_ids' => $needsAgent ? [$agentId] : [],
+        'model' => $type === 'agent' ? null : $modelId,
         'conversation_id' => null,
+        'agent_conversation_id' => null,
         'status' => 'active',
         'created_at' => $now,
         'updated_at' => $now,
@@ -1907,6 +2011,42 @@ function simorgh_create_user_meeting(array $user, string $type, string $agentId 
         $store['meetings'][$meeting['id']] = $meeting;
     });
     return $meeting;
+}
+
+function simorgh_user_meeting_conversation(array $user, string $meetingId, string $field, string $modelId, string $title): string
+{
+    $store = simorgh_store_read('agents');
+    $meeting = $store['meetings'][$meetingId] ?? null;
+    $existing = (string) ($meeting[$field] ?? '');
+    if ($existing !== '') {
+        return $existing;
+    }
+    $conversation = simorgh_create_conversation(
+        (string) $user['id'],
+        $modelId,
+        $title,
+        ['source' => 'meeting', 'meeting_id' => $meetingId, 'meeting_channel' => $field]
+    );
+    simorgh_store_mutate('agents', function (array &$store) use ($meetingId, $field, $conversation): void {
+        if (empty($store['meetings'][$meetingId])) {
+            return;
+        }
+        $store['meetings'][$meetingId][$field] = $conversation['id'];
+        $store['meetings'][$meetingId]['updated_at'] = arta_now();
+    });
+    return (string) $conversation['id'];
+}
+
+function simorgh_user_meeting_track_request(string $requestId, string $meetingId): void
+{
+    if ($requestId === '') {
+        return;
+    }
+    arta_mutate_state(function (array &$state) use ($requestId, $meetingId): void {
+        if (!empty($state['requests'][$requestId])) {
+            $state['requests'][$requestId]['user_meeting_id'] = $meetingId;
+        }
+    });
 }
 
 function simorgh_user_meeting_post(array $user, string $meetingId, string $content): array
@@ -1924,43 +2064,51 @@ function simorgh_user_meeting_post(array $user, string $meetingId, string $conte
         arta_error('این جلسه بسته شده است.');
     }
     $content = function_exists('mb_substr') ? mb_substr($content, 0, 8000) : substr($content, 0, 8000);
-    if (($meeting['meeting_kind'] ?? '') === 'agent') {
-        $agentId = (string) ($meeting['agent_ids'][0] ?? '');
-        if ($agentId === '') {
-            arta_error('ایجنت این جلسه مشخص نیست.');
-        }
-        $message = simorgh_meeting_add_message($meetingId, 'user', $content);
-        $command = simorgh_agent_command($agentId, 'user_meeting_message', $content, [
-            'meeting_id' => $meetingId,
-            'urgent' => true,
-            'user_name' => $user['name'] ?? '',
-        ]);
-        return ['message' => $message, 'command' => $command];
+    $kind = (string) ($meeting['meeting_kind'] ?? 'assistant');
+    $agentId = (string) ($meeting['agent_ids'][0] ?? '');
+    if (($kind === 'agent' || $kind === 'group') && $agentId === '') {
+        arta_error('ایجنت این جلسه مشخص نیست.');
     }
-    $conversationId = (string) ($meeting['conversation_id'] ?? '');
-    if ($conversationId === '') {
-        $conversation = simorgh_create_conversation(
-            (string) $user['id'],
-            (string) ($meeting['model'] ?? 'simorgh-1'),
-            (string) $meeting['title'],
-            ['source' => 'meeting', 'meeting_id' => $meetingId]
-        );
-        $conversationId = $conversation['id'];
-        simorgh_store_mutate('agents', function (array &$store) use ($meetingId, $conversationId): void {
-            $meeting = $store['meetings'][$meetingId];
-            $meeting['conversation_id'] = $conversationId;
-            $store['meetings'][$meetingId] = $meeting;
-        });
+    $model = (string) ($meeting['model'] ?? 'simorgh-1');
+    $title = (string) ($meeting['title'] ?? 'جلسهٔ سیمرغ');
+
+    if ($kind === 'agent') {
+        $conversationId = simorgh_user_meeting_conversation($user, $meetingId, 'agent_conversation_id', $model, $title);
+        $sent = simorgh_send_user_message($user, $conversationId, $content, [], 'assistant', $agentId);
+        $requestId = (string) ($sent['request_id'] ?? '');
+        simorgh_user_meeting_track_request($requestId, $meetingId);
+        $message = simorgh_meeting_add_message($meetingId, 'user', $content, '', $requestId);
+        return ['message' => $message, 'job' => $sent['job'] ?? null, 'request_id' => $requestId, 'usage' => $sent['usage'] ?? null];
     }
+
+    if ($kind === 'group') {
+        // The user speaks once in the room.  The same text is delivered to
+        // Simorgh's Worker and, as an isolated bridge Job, to the named Agent.
+        $conversationId = simorgh_user_meeting_conversation($user, $meetingId, 'conversation_id', $model, $title);
+        $assistant = simorgh_send_user_message($user, $conversationId, $content, [], 'worker');
+        $assistantRequestId = (string) ($assistant['request_id'] ?? '');
+        simorgh_user_meeting_track_request($assistantRequestId, $meetingId);
+
+        $agentConversationId = simorgh_user_meeting_conversation($user, $meetingId, 'agent_conversation_id', $model, $title . ' · ایجنت');
+        $sentAgent = simorgh_send_user_message($user, $agentConversationId, $content, [], 'assistant', $agentId);
+        $agentRequestId = (string) ($sentAgent['request_id'] ?? '');
+        simorgh_user_meeting_track_request($agentRequestId, $meetingId);
+
+        $message = simorgh_meeting_add_message($meetingId, 'user', $content, '', $assistantRequestId);
+        return [
+            'message' => $message,
+            'job' => $assistant['job'] ?? null,
+            'request_id' => $assistantRequestId,
+            'agent_request_id' => $agentRequestId,
+            'agent_job' => $sentAgent['job'] ?? null,
+            'usage' => $assistant['usage'] ?? null,
+        ];
+    }
+
+    $conversationId = simorgh_user_meeting_conversation($user, $meetingId, 'conversation_id', $model, $title);
     $sent = simorgh_send_user_message($user, $conversationId, $content, [], 'assistant');
     $requestId = (string) ($sent['request_id'] ?? '');
-    if ($requestId !== '') {
-        arta_mutate_state(function (array &$state) use ($requestId, $meetingId): void {
-            if (!empty($state['requests'][$requestId])) {
-                $state['requests'][$requestId]['user_meeting_id'] = $meetingId;
-            }
-        });
-    }
+    simorgh_user_meeting_track_request($requestId, $meetingId);
     $message = simorgh_meeting_add_message($meetingId, 'user', $content, '', $requestId);
     return ['message' => $message, 'job' => $sent['job'] ?? null, 'request_id' => $requestId, 'usage' => $sent['usage'] ?? null];
 }

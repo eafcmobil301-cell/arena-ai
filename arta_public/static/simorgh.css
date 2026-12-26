@@ -280,7 +280,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .secondary-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 15px; color: var(--text); background: var(--surface); cursor: pointer; font: inherit; font-size: 11px; }
 .secondary-button:hover { background: var(--surface-hover); border-color: var(--primary); }
 .meeting-modal-card { width: min(100%, 760px); }
-.meeting-start-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.meeting-start-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
 .meeting-start-card { display: grid; gap: 10px; border: 1px solid var(--border); background: var(--surface); border-radius: 16px; padding: 17px; }
 .meeting-start-card b { font-size: 13px; }
 .meeting-start-card small { color: var(--muted); font-size: 10px; }

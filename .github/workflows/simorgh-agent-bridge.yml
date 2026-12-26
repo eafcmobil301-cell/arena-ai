@@ -56,4 +56,5 @@ jobs:
           SIMORGH_AGENT_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && format('سیمرغ ایجنت GitHub {0}', inputs.slot) || 'سیمرغ ایجنت GitHub ابزارمند' }}
           SIMORGH_AGENT_CAPACITY: "1"
           SIMORGH_AGENT_MANAGER: ${{ github.event_name == 'workflow_dispatch' && inputs.slot != '' && inputs.slot != '01' && 'false' || 'true' }}
+          SIMORGH_RELAY_POLL_SECONDS: "5"
         run: python3 scripts/simorgh_agent_relay.py
