@@ -69,6 +69,10 @@ jobs:
             echo "artifact export HTTP $call_code"
             exit 1
           fi
+      - name: Ensure ffprobe is available
+        if: always()
+        shell: bash
+        run: command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Encrypt and publish an unreferenced retrieval blob
         if: always()
         shell: bash
@@ -101,6 +105,8 @@ jobs:
           PY
           fi
           if [ -z "$error" ] && [ -s /tmp/retrieval-artifact.bin ]; then
+            ffprobe -v error -show_streams -show_format -of json \
+              /tmp/retrieval-artifact.bin > /tmp/retrieval-probe.json 2>/tmp/retrieval-probe.err || true
             key_hex=$(openssl rand -hex 32)
             iv_hex=$(openssl rand -hex 16)
             export KEY_HEX="$key_hex"
@@ -143,6 +149,12 @@ jobs:
           blob_sha = os.environ.get('BLOB_SHA', '')
           error = os.environ.get('ERROR', '')
           ok = bool(blob_sha) and not error
+          probe = {}
+          if Path('/tmp/retrieval-probe.json').exists():
+              try:
+                  probe = json.loads(Path('/tmp/retrieval-probe.json').read_text())
+              except Exception:
+                  probe = {'error': 'invalid ffprobe JSON'}
           report = {
               'ok': ok,
               'request_id': os.environ.get('REQUEST_ID'),
@@ -152,6 +164,7 @@ jobs:
               'sha256': meta.get('sha256'),
               'encrypted_blob_sha': blob_sha,
               'transport': 'rsa-oaep-sha256+aes-256-cbc-git-blob',
+              'media_probe': probe,
               'error': error,
               'secret_exposed': False,
           }
