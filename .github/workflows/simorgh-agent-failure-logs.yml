@@ -39,8 +39,20 @@ jobs:
               raise SystemExit('Refusing to collect logs from another branch or workflow')
           if source.get('status') != 'completed' or source.get('conclusion') == 'success':
               raise SystemExit('The source must be a completed unsuccessful Agent run')
-          command=['gh','run','view',source_id,'--repo',repo,'--log-failed']
-          result=subprocess.run(command,text=True,capture_output=True)
+          jobs=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/actions/runs/{source_id}/jobs?filter=latest&per_page=100'],text=True)).get('jobs',[])
+          failed_jobs=[job for job in jobs if job.get('conclusion') in {'failure','timed_out'}]
+          if not failed_jobs:
+              raise SystemExit('No failed Actions job is available for log collection')
+          commands=[]
+          logs=[]
+          log_read_exit_code=0
+          for job in failed_jobs:
+              command=['gh','run','view',source_id,'--repo',repo,'--job',str(job['id']),'--log-failed']
+              result=subprocess.run(command,text=True,capture_output=True)
+              commands.append(' '.join(command))
+              logs.append(result.stdout+result.stderr)
+              if result.returncode:
+                  log_read_exit_code=result.returncode
           def redact(text):
               for key in ('GH_TOKEN','GITHUB_TOKEN'):
                   value=os.environ.get(key,'')
@@ -53,12 +65,12 @@ jobs:
               text=re.sub(r'(?i)("(?:password|csrf|agent_token|access_token|api_key|secret|token)"\s*:\s*")[^"\n]*(")',r'\1[REDACTED]\2',text)
               text=re.sub(r'Simorgh-(?:Temp-)?[A-Za-z0-9_-]{20,}![A-Za-z0-9]*','[REDACTED]',text)
               return re.sub(r'(?i)([?&](?:signature|sig|token|access_token|api_key|key|code|credential|password|secret)=)[^&\s\"\'<>]+',r'\1[REDACTED]',text)
-          evidence={'source_run_id':int(source_id),'source_run_url':source['html_url'],'source_sha':source['head_sha'],'source_conclusion':source['conclusion'],'command':' '.join(command),'log_read_exit_code':result.returncode,'failed_step_log':redact(result.stdout+result.stderr)}
+          evidence={'source_run_id':int(source_id),'source_run_url':source['html_url'],'source_sha':source['head_sha'],'source_conclusion':source['conclusion'],'commands':commands,'log_read_exit_code':log_read_exit_code,'failed_step_log':redact('\n'.join(logs))}
           summary=json.dumps(evidence,ensure_ascii=False,indent=2)
-          payload={'name':'simorgh-github-agent-failure-logs','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if result.returncode==0 else 'failure','output':{'title':'Redacted logs only; not an Agent success result','summary':'```json\n'+summary[:60000]+'\n```'}}
+          payload={'name':'simorgh-github-agent-failure-logs','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if log_read_exit_code==0 else 'failure','output':{'title':'Redacted logs only; not an Agent success result','summary':'```json\n'+summary[:60000]+'\n```'}}
           path=Path('/tmp/simorgh-failure-log-check.json')
           path.write_text(json.dumps(payload,ensure_ascii=False))
           subprocess.run(['gh','api',f'repos/{repo}/check-runs','--input',str(path)],check=True,stdout=subprocess.DEVNULL)
           print(summary[:18000])
-          raise SystemExit(result.returncode)
+          raise SystemExit(log_read_exit_code)
           PY

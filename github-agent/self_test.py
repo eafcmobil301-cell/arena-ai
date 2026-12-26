@@ -77,26 +77,27 @@ while time.time() < deadline:
         break
     time.sleep(2)
 report["job_status"] = job.get("status")
-save_report("verify_job")
 result = job.get("result") or {}
 answer = str(result.get("answer") or "")
 worker_id = str(result.get("worker_id") or "")
+report["checks"].update({
+    "worker_id": worker_id,
+    "answer": answer,
+    "answer_characters": len(answer),
+})
+save_report("verify_job")
 if job.get("status") != "completed" or not answer.strip():
     raise RuntimeError("GitHub Agent Job failed: " + json.dumps(job, ensure_ascii=False)[:2000])
-if worker_id != AGENT_ID:
-    raise RuntimeError(f"Expected {AGENT_ID}, but {worker_id} answered")
 save_report("verify_conversation")
 _, detail, _ = client.call(f"/api/conversations/{conversation_id}")
 messages = detail.get("messages") or []
 assistants = [m for m in messages if m.get("role") == "assistant" and m.get("request_id") == request_id]
 if len(assistants) != 1 or assistants[0].get("content") != answer:
     raise RuntimeError("Answer was not stored exactly once in the originating conversation")
-report["checks"].update({
-    "worker_id": worker_id,
-    "same_conversation": True,
-    "answer": answer,
-    "answer_characters": len(answer),
-})
+report["checks"]["same_conversation"] = True
+save_report("verify_worker")
+if worker_id != AGENT_ID:
+    raise RuntimeError(f"Expected {AGENT_ID}, but {worker_id} answered")
 report["ok"] = True
 save_report("completed")
 print(json.dumps(report, ensure_ascii=False, indent=2))
