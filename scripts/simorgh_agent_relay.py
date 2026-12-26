@@ -285,21 +285,18 @@ def main() -> None:
 
     while True:
         try:
-            # Only this Agent's own unanswered Jobs consume its capacity.
-            # Recovered issues for other Agents must never make this one look
-            # busy to the manager.
-            unanswered = len([
-                request_id for request_id in state["issues"]
-                if request_id not in state["answered"]
-                and state["issue_agents"].get(request_id, AGENT_ID) == AGENT_ID
-            ])
+            # Report capacity from the server's current assignment view, not
+            # from stale GitHub Issues.  A request may have been reassigned to
+            # another Agent after its Issue was published; counting that old
+            # Issue would make this Agent look permanently busy.
+            reported_active = max(0, int(state.get("active_jobs", 0) or 0))
             heartbeat = {
                 "agent_id": AGENT_ID,
                 "name": AGENT_NAME,
                 "capacity": AGENT_CAPACITY,
-                "active_jobs": min(unanswered, AGENT_CAPACITY),
+                "active_jobs": min(reported_active, AGENT_CAPACITY),
                 "bridge_enabled": True,
-                "version": "simorgh-bridge-relay-2",
+                "version": "simorgh-bridge-relay-3",
                 "metadata": {"transport": "github-issue-relay", "manager": AGENT_MANAGER},
             }
             if AGENT_MANAGER:
@@ -317,6 +314,12 @@ def main() -> None:
                 state["heartbeat_logged"] = True
                 save_state(state)
             inbox = bridge("/api/agent-bridge/inbox?agent_id=" + urllib.parse.quote(AGENT_ID), agent_key)
+            pending = inbox.get("requests") or []
+            # The inbox is the authoritative set of pending Jobs currently
+            # assigned to this Agent.  Store it for the next heartbeat so the
+            # dispatcher sees real capacity even after reassignments.
+            state["active_jobs"] = min(len(pending), AGENT_CAPACITY)
+            save_state(state)
 
             # Recover issue numbers before publishing any pending request.
             # A restarted runner must reuse an open issue, not create a
@@ -339,7 +342,6 @@ def main() -> None:
                         state["issue_agents"][recovered_id] = recovered_agent or AGENT_ID
                         save_state(state)
 
-            pending = inbox.get("requests") or []
             for item in pending:
                 request_id = str(item.get("id") or "")
                 if not request_id or request_id in state["issues"]:

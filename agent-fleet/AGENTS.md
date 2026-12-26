@@ -242,6 +242,7 @@ python3 scripts/simorgh_agent_reply.py \
 - `slot ... already has active Relay`: slot اشغال است؛ slot دیگر بگیر یا فقط اگر نشست قبلی خودت بود `--replace` بزن.
 - `current branch is ...`: برنچ اشتباه است؛ روی برنچ اعلام‌شده checkout کن.
 - `SIMORGH_MONITOR_ERROR`: خطا را گزارش کن؛ با Monitor دوم یا Agent ID جعلی آن را پنهان نکن.
+- Agent در پنل busy می‌ماند ولی Job فعالی ندارد: Relay تازه `active_jobs` را از inbox سمت سرور می‌گیرد، نه از Issueهای قدیمی. اگر Issue حمل‌ونقلِ یک Job که به Agent دیگری منتقل شده هنوز باز است، آن را به‌عنوان transport کهنه ببند؛ Job یا Conversation را حذف نکن.
 - اگر ابزار لازم واقعاً در محیطت نیست، صادقانه اعلام کن؛ خروجی یا اتصال جعلی نساز.
 
 ## گزارش handoff مورد انتظار از Worker
