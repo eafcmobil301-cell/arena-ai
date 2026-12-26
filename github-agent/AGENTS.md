@@ -17,6 +17,20 @@ Connector و Pollinations فقط مسیر پشتیبان برای پاسخ مت�
 - تا دستور تازه نیامده متوقف نشو؛ پایش Bridge را به‌صورت فرایند دائمی/پس‌زمینه نگه دار.
 - پاسخ PDF/Word/Excel/PowerPoint را در این مرحله آزمایش نکن.
 
+## پیش‌نیاز: کلید همگام با هاست
+
+پایشگر و پاسخ‌دهنده به کلید محلی `arta_studio/data/public-bridge/agent-key` نیاز دارند. این فایل هرگز نباید commit شود. اگر از قبل در workspace موجود بود، از همان استفاده کن. اگر نبود، آن را از artifact محافظت‌شدهٔ آخرین استقرار موفق میزبان بگیر:
+
+```bash
+mkdir -p arta_studio/data/public-bridge /tmp/simorgh-key
+run_id=$(gh run list --workflow simorgh-host-deploy.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run download "$run_id" -n simorgh-agent-key -D /tmp/simorgh-key
+cp /tmp/simorgh-key/agent-key arta_studio/data/public-bridge/agent-key
+chmod 600 arta_studio/data/public-bridge/agent-key
+```
+
+اگر artifact در دسترس نبود، کلید را در chat نخواه و چیزی جعل نکن؛ وضعیت را گزارش کن.
+
 ## ۱) فعال‌سازی پل
 
 روی شاخهٔ همین نشست کار کن و Relay را یک بار فعال کن:
