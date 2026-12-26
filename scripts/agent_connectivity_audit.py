@@ -150,6 +150,36 @@ def main() -> None:
         ],
         "tests": [],
     }
+    if MODE == "activity":
+        state = cpanel_read("state.json")
+        jobs = sorted((state.get("jobs") or {}).values(), key=lambda j: str(j.get("created_at") or ""), reverse=True)[:12]
+        requests = state.get("requests") or {}
+        report["recent_jobs"] = []
+        for job in jobs:
+            request = requests.get(str(job.get("request_id") or ""), {})
+            result = job.get("result") or {}
+            report["recent_jobs"].append({
+                "job_id": job.get("id"),
+                "request_id": job.get("request_id"),
+                "conversation_id": request.get("conversation_id"),
+                "status": job.get("status"),
+                "created_at": job.get("created_at"),
+                "updated_at": job.get("updated_at"),
+                "assigned_agent_id": request.get("assigned_agent_id"),
+                "claimed_by": request.get("claimed_by"),
+                "worker_id": (job.get("result") or {}).get("worker_id"),
+                "answer": str(result.get("answer") or "")[:1500],
+                "error": job.get("error"),
+            })
+        report["ok"] = True
+        OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2))
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return
+    if MODE == "status":
+        report["ok"] = bool(online_agents)
+        OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2))
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return
     for agent in online_agents:
         try:
             report["tests"].append(test_agent(agent))
