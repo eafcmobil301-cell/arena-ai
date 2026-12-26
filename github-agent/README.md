@@ -46,7 +46,8 @@ Relay هیچ پاسخ یا نتیجه‌ای نمی‌سازد. Worker متنی 
 
 - برنامه: https://unlimited313.site/arta-studio/
 - مدیریت: https://unlimited313.site/arta-studio/admin.html
-- APK: https://unlimited313.site/arta-studio/static/downloads/Simorgh-Studio.apk
+- APK (GoFile): https://gofile.io/d/dLY1K6Be
+- دانلود مستقیم APK: https://unlimited313.site/arta-studio/static/downloads/Simorgh-Studio.apk
 - مخزن و PR: https://github.com/eafcmobil301-cell/arena-ai/pull/31
 
 ## امنیت

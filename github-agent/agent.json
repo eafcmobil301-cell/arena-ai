@@ -9,6 +9,13 @@
   "reply": "scripts/simorgh_agent_reply.py",
   "artifact_release_tag": "simorgh-agent-artifacts",
   "request_route": "assistant",
+  "links": {
+    "app": "https://unlimited313.site/arta-studio/",
+    "admin": "https://unlimited313.site/arta-studio/admin.html",
+    "apk_gofile": "https://gofile.io/d/dLY1K6Be",
+    "apk_direct": "https://unlimited313.site/arta-studio/static/downloads/Simorgh-Studio.apk",
+    "github_pr": "https://github.com/eafcmobil301-cell/arena-ai/pull/31"
+  },
   "text_worker_fallback": {
     "connector": "arta_worker/connector.php",
     "workflow": "simorgh-github-agent.yml"
