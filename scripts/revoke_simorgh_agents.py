@@ -40,7 +40,7 @@ def cpanel_read(name: str) -> dict:
     with urllib.request.urlopen(request, timeout=60) as response:
         payload = json.loads(response.read().decode("utf-8"))
     if payload.get("status") != 1:
-        raise RuntimeError(f"read {name} failed")
+        raise RuntimeError(f"read {name} failed: {str(payload)[:300]}")
     content = str((payload.get("data") or {}).get("content") or "")
     return json.loads(content) if content else {}
 
@@ -67,12 +67,9 @@ def main() -> None:
         raise SystemExit("REVOKE_AGENT_IDS is empty")
 
     store = cpanel_read("simorgh-agents.json")
-    state = cpanel_read("state.json")
     agents = store.setdefault("agents", {})
     commands = store.setdefault("commands", {})
     revoked = store.setdefault("revoked_agents", {})
-    requests = state.setdefault("requests", {})
-    jobs = state.setdefault("jobs", {})
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     report = {
@@ -80,8 +77,6 @@ def main() -> None:
         "targets": {},
         "agents_before": len(agents),
         "commands_removed": 0,
-        "requests_failed": 0,
-        "jobs_failed": 0,
         "secret_exposed": False,
     }
     for agent_id in TARGETS:
@@ -114,46 +109,10 @@ def main() -> None:
             if str((command or {}).get("agent_id") or "") in TARGETS:
                 commands.pop(command_id, None)
                 report["commands_removed"] += 1
-        for request_id, request in list(requests.items()):
-            if not isinstance(request, dict):
-                continue
-            owned = {
-                str(request.get("assigned_agent_id") or ""),
-                str(request.get("pinned_agent_id") or ""),
-                str(request.get("claimed_by") or ""),
-            }
-            if not owned.intersection(TARGETS):
-                continue
-            if str(request.get("status") or "") not in {"pending", "claimed"}:
-                continue
-            request["status"] = "failed"
-            request["error"] = "Agent permanently removed by operator"
-            request["answered_at"] = now
-            request["failed_at"] = now
-            request["assigned_agent_id"] = ""
-            request["claimed_by"] = ""
-            request["lease_expires_at"] = None
-            requests[request_id] = request
-            report["requests_failed"] += 1
-            job_id = str(request.get("job_id") or "")
-            job = jobs.get(job_id)
-            if isinstance(job, dict) and str(job.get("status") or "") not in {"completed", "failed"}:
-                job["status"] = "failed"
-                job["progress"] = 1
-                job["stage"] = "failed"
-                job["message"] = "Agent permanently removed by operator"
-                job["error"] = "Agent permanently removed by operator"
-                job["updated_at"] = now
-                jobs[job_id] = job
-                report["jobs_failed"] += 1
-
         store["agents"] = agents
         store["commands"] = commands
         store["revoked_agents"] = revoked
-        state["requests"] = requests
-        state["jobs"] = jobs
         cpanel_save("simorgh-agents.json", store)
-        cpanel_save("state.json", state)
         verify = cpanel_read("simorgh-agents.json")
         report["verified"] = all(
             target not in (verify.get("agents") or {})
