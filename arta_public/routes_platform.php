@@ -1226,8 +1226,7 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
             'version' => $body['version'] ?? 'manual',
             'is_manager' => !empty($body['is_manager']) || !empty($body['manager']),
             'bridge_enabled' => !empty($body['bridge_enabled']),
-            'restore_removed' => true,
-        ]);
+        ], true);
         $token = simorgh_agent_issue_token((string) $agent['id']);
         simorgh_admin_audit('agent_create', ['agent_id' => $agent['id'], 'manager' => simorgh_agent_is_manager($agent)]);
         arta_json(['agent' => $agent, 'agent_token' => $token, 'message' => 'توکن ایجنت فقط یک بار نمایش داده می‌شود.'], 201);

@@ -1217,7 +1217,7 @@ function simorgh_agent_login_admin(string $agentId, string $token): array
     return ['csrf' => $csrf, 'agent_id' => $agentId, 'username' => 'agent:' . $agentId];
 }
 
-function simorgh_agent_register(array $payload): array
+function simorgh_agent_register(array $payload, bool $allowRestore = false): array
 {
     $agentId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($payload['agent_id'] ?? ''));
     if ($agentId === '') {
@@ -1267,9 +1267,7 @@ function simorgh_agent_register(array $payload): array
             $agent['bridge_enabled'] = false;
         }
         $agent['last_heartbeat'] = $now;
-        if (!empty($payload['restore_removed'])) {
-            $agent['removed_at'] = null;
-        } elseif (!array_key_exists('removed_at', $agent)) {
+        if ($allowRestore || !array_key_exists('removed_at', $agent)) {
             $agent['removed_at'] = null;
         }
         $store['agents'][$agentId] = $agent;

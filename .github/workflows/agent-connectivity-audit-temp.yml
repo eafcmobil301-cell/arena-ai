@@ -5,7 +5,7 @@ on:
       mode:
         description: status only or real job test
         type: choice
-        options: [status, activity, test, revoke-inspect, revoke, verify]
+        options: [status, activity, test]
         default: status
   push:
     branches: ["arena/**"]
@@ -17,7 +17,6 @@ permissions:
   checks: write
 jobs:
   audit:
-    if: ${{ !startsWith(inputs.mode, 'revoke') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -50,47 +49,4 @@ jobs:
         with:
           name: simorgh-agent-connectivity-audit
           path: /tmp/agent-connectivity-audit.json
-          if-no-files-found: warn
-
-  revoke-agents:
-    if: ${{ startsWith(inputs.mode, 'revoke') || inputs.mode == 'verify' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
-      REVOKE_MODE: ${{ inputs.mode == 'revoke' && 'revoke' || inputs.mode == 'verify' && 'verify' || 'inspect' }}
-      REVOKE_AGENT_IDS: arena-github-agent-03,arena-github-agent-04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Inspect or permanently revoke Agents 03 and 04
-        run: python3 scripts/revoke_simorgh_agents.py
-      - name: Publish secret-free report
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 - <<'PY2'
-          import json, os
-          from pathlib import Path
-          path=Path('/tmp/simorgh-agent-revoke-report.json')
-          report=json.loads(path.read_text()) if path.exists() else {'ok': False, 'error': 'report missing'}
-          payload={
-              'name': 'simorgh-agent-revoke-report',
-              'head_sha': os.environ['GITHUB_SHA'],
-              'status': 'completed',
-              'conclusion': 'success' if report.get('verified', True) and not report.get('error') else 'failure',
-              'output': {
-                  'title': 'Agent revocation report',
-                  'summary': '```json\n'+json.dumps(report, ensure_ascii=False, indent=2)[:50000]+'\n```',
-              },
-          }
-          Path('/tmp/revoke-check.json').write_text(json.dumps(payload))
-          PY2
-          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/revoke-check.json >/dev/null
-      - name: Upload secret-free report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: simorgh-agent-revoke-report
-          path: /tmp/simorgh-agent-revoke-report.json
           if-no-files-found: warn
