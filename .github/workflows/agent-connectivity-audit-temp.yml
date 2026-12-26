@@ -5,7 +5,7 @@ on:
       mode:
         description: status only or real job test
         type: choice
-        options: [status, test]
+        options: [status, activity, test]
         default: status
   push:
     branches: ["arena/**"]
