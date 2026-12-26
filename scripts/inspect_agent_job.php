@@ -95,6 +95,27 @@ if ($repair && ($request['status'] ?? '') === 'completed' && ($job['status'] ?? 
 $state = arta_read_state();
 $request = $state['requests'][$requestId] ?? $request;
 $job = $state['jobs'][$jobId] ?? $job;
+$assignedAgent = (string) ($request['assigned_agent_id'] ?? '');
+$agentStatus = null;
+if ($assignedAgent !== '') {
+    $agentStore = simorgh_store_read('agents');
+    $agent = $agentStore['agents'][$assignedAgent] ?? null;
+    if (is_array($agent)) {
+        $heartbeat = (string) ($agent['last_heartbeat'] ?? '');
+        $heartbeatTs = strtotime($heartbeat) ?: 0;
+        $online = $heartbeatTs > 0 && (time() - $heartbeatTs) <= SIMORGH_AGENT_HEARTBEAT_TTL;
+        $agentStatus = [
+            'id' => $assignedAgent,
+            'online' => $online,
+            'bridge_enabled' => !empty($agent['bridge_enabled']),
+            'last_heartbeat' => $heartbeat,
+            'heartbeat_age_seconds' => $heartbeatTs > 0 ? time() - $heartbeatTs : null,
+            'capacity' => $agent['capacity'] ?? null,
+            'active_jobs' => $agent['active_jobs'] ?? null,
+            'version' => $agent['version'] ?? null,
+        ];
+    }
+}
 $report = [
     'ok' => ($request['status'] ?? '') === 'completed' && ($job['status'] ?? '') === 'completed',
     'request_id' => $requestId,
@@ -103,11 +124,22 @@ $report = [
     'repaired' => $changed,
     'after' => [
         'request_status' => $request['status'] ?? null,
+        'request_assigned_agent_id' => $request['assigned_agent_id'] ?? null,
+        'request_pinned_agent_id' => $request['pinned_agent_id'] ?? null,
+        'request_conversation_id' => $request['conversation_id'] ?? null,
+        'request_user_meeting_id' => $request['user_meeting_id'] ?? null,
+        'request_created_at' => $request['created_at'] ?? null,
+        'request_updated_at' => $request['updated_at'] ?? null,
         'job_status' => $job['status'] ?? null,
         'job_progress' => $job['progress'] ?? null,
         'job_stage' => $job['stage'] ?? null,
+        'job_message' => $job['message'] ?? null,
+        'job_error' => $job['error'] ?? null,
+        'job_assigned_agent_id' => $job['assigned_agent_id'] ?? null,
+        'job_updated_at' => $job['updated_at'] ?? null,
         'job_has_result' => !empty($job['result']),
     ],
+    'assigned_agent' => $agentStatus,
     'secret_exposed' => false,
 ];
 @unlink(__FILE__);
