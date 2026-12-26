@@ -1,0 +1,153 @@
+name: Simorgh Meeting Rescue
+
+on:
+  workflow_dispatch:
+    inputs:
+      meeting_id:
+        description: Meeting id to rescue
+        required: true
+        default: "5c351f502851f63d"
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/simorgh-meeting-rescue.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rescue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      PUBLIC_DIR: /home/unsite/public_html/arta-studio
+      BASE: https://unlimited313.site/arta-studio
+      MEETING_ID: ${{ inputs.meeting_id || '5c351f502851f63d' }}
+    steps:
+      - name: Convert pending meeting commands to real bridge requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          token=$(openssl rand -hex 24)
+          name="meeting-rescue-$(openssl rand -hex 8).php"
+          export TOKEN="$token" NAME="$name"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          token=os.environ['TOKEN']
+          meeting=os.environ['MEETING_ID']
+          php=r'''<?php
+declare(strict_types=1);
+          require_once __DIR__ . '/bootstrap.php';
+          if (!hash_equals('__TOKEN__', (string) ($_GET['token'] ?? ''))) {
+              http_response_code(403);
+              exit('forbidden');
+          }
+          $meetingId = '__MEETING__';
+          $targets = ['arena-github-agent-01', 'arena-github-agent-02'];
+          $agentStore = simorgh_store_read('agents');
+          $commands = array_values($agentStore['commands'] ?? []);
+          usort($commands, fn($a, $b) => strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? '')));
+          $selected = [];
+          foreach ($commands as $command) {
+              $agentId = (string) ($command['agent_id'] ?? '');
+              if (isset($selected[$agentId]) || !in_array($agentId, $targets, true)) {
+                  continue;
+              }
+              if (($command['status'] ?? '') !== 'pending' || ($command['payload']['meeting_id'] ?? '') !== $meetingId) {
+                  continue;
+              }
+              if (!in_array((string) ($command['type'] ?? ''), ['meeting', 'meeting_message'], true)) {
+                  continue;
+              }
+              $selected[$agentId] = $command;
+          }
+          $created = [];
+          arta_mutate_state(function (array &$state) use ($selected, $meetingId, &$created): void {
+              foreach ($state['requests'] as $request) {
+                  if (($request['rescued_command_id'] ?? '') !== '') {
+                      $created[$request['rescued_command_id']] = $request['id'];
+                  }
+              }
+              foreach ($selected as $agentId => $command) {
+                  $commandId = (string) $command['id'];
+                  if (isset($created[$commandId])) {
+                      continue;
+                  }
+                  $requestId = arta_id();
+                  $jobId = arta_id();
+                  $now = arta_now();
+                  $state['requests'][$requestId] = [
+                      'id' => $requestId,
+                      'message' => (string) ($command['content'] ?? ''),
+                      'status' => 'pending',
+                      'created_at' => $now,
+                      'claimed_at' => null,
+                      'answered_at' => null,
+                      'response' => null,
+                      'route' => 'assistant',
+                      'assigned_agent_id' => $agentId,
+                      'pinned_agent_id' => $agentId,
+                      'user_meeting_id' => $meetingId,
+                      'rescued_command_id' => $commandId,
+                      'conversation_id' => '',
+                      'context' => [],
+                      'job_id' => $jobId,
+                      'model' => 'simorgh-1',
+                  ];
+                  $state['jobs'][$jobId] = [
+                      'id' => $jobId,
+                      'request_id' => $requestId,
+                      'kind' => 'agent-bridge',
+                      'title' => 'جلسهٔ زندهٔ سیمرغ',
+                      'status' => 'running',
+                      'progress' => 0.08,
+                      'message' => 'پیام جلسه به ایجنت منتقل شد.',
+                      'created_at' => $now,
+                      'updated_at' => $now,
+                      'logs' => [],
+                      'result' => null,
+                      'error' => null,
+                  ];
+                  $created[$commandId] = $requestId;
+              }
+          });
+          if ($selected) {
+              simorgh_store_mutate('agents', function (array &$store) use ($selected, $created): void {
+                  foreach ($selected as $command) {
+                      $id = (string) $command['id'];
+                      if (empty($store['commands'][$id])) {
+                          continue;
+                      }
+                      $store['commands'][$id]['status'] = 'completed';
+                      $store['commands'][$id]['completed_at'] = arta_now();
+                      $store['commands'][$id]['transport_request_id'] = $created[$id] ?? null;
+                  }
+              });
+          }
+          @unlink(__FILE__);
+          header('Content-Type: application/json; charset=utf-8');
+          echo json_encode(['meeting_id' => $meetingId, 'request_ids' => $created], JSON_UNESCAPED_UNICODE);
+          '''
+          php=php.replace('__TOKEN__', token).replace('__MEETING__', meeting)
+          Path('/tmp/meeting-rescue.php').write_text(php)
+          PY
+          api="https://${HOST}:2083"
+          save_code=$(curl -sS -o /tmp/rescue-save.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 60 -u "${USER}:${PASS}" \
+            --get "${api}/execute/Fileman/save_file_content" \
+            --data-urlencode "dir=${PUBLIC_DIR}" \
+            --data-urlencode "file=${name}" \
+            --data-urlencode "content@/tmp/meeting-rescue.php")
+          echo "upload HTTP $save_code"
+          test "$save_code" = "200"
+          call_code=$(curl -sS -o /tmp/rescue-response.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 "${BASE}/${name}?token=${token}")
+          echo "rescue HTTP $call_code"
+          cat /tmp/rescue-response.json
+          echo
+          test "$call_code" = "200"
+          rm -f /tmp/meeting-rescue.php
