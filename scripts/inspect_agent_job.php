@@ -96,24 +96,35 @@ $state = arta_read_state();
 $request = $state['requests'][$requestId] ?? $request;
 $job = $state['jobs'][$jobId] ?? $job;
 $assignedAgent = (string) ($request['assigned_agent_id'] ?? '');
+$agentStore = simorgh_store_read('agents');
 $agentStatus = null;
-if ($assignedAgent !== '') {
-    $agentStore = simorgh_store_read('agents');
-    $agent = $agentStore['agents'][$assignedAgent] ?? null;
-    if (is_array($agent)) {
-        $heartbeat = (string) ($agent['last_heartbeat'] ?? '');
-        $heartbeatTs = strtotime($heartbeat) ?: 0;
-        $online = $heartbeatTs > 0 && (time() - $heartbeatTs) <= SIMORGH_AGENT_HEARTBEAT_TTL;
-        $agentStatus = [
-            'id' => $assignedAgent,
-            'online' => $online,
-            'bridge_enabled' => !empty($agent['bridge_enabled']),
-            'last_heartbeat' => $heartbeat,
-            'heartbeat_age_seconds' => $heartbeatTs > 0 ? time() - $heartbeatTs : null,
-            'capacity' => $agent['capacity'] ?? null,
-            'active_jobs' => $agent['active_jobs'] ?? null,
-            'version' => $agent['version'] ?? null,
-        ];
+$relevantAgents = [];
+foreach ($agentStore['agents'] as $agentId => $agent) {
+    if (!is_array($agent)) {
+        continue;
+    }
+    $heartbeat = (string) ($agent['last_heartbeat'] ?? '');
+    $heartbeatTs = strtotime($heartbeat) ?: 0;
+    $online = $heartbeatTs > 0 && (time() - $heartbeatTs) <= SIMORGH_AGENT_HEARTBEAT_TTL;
+    if ($assignedAgent !== '' && $agentId !== $assignedAgent) {
+        continue;
+    }
+    if ($assignedAgent === '' && !in_array((string) $agentId, ['arena-github-agent-03', 'arena-github-agent-04'], true)) {
+        continue;
+    }
+    $row = [
+        'id' => (string) $agentId,
+        'online' => $online,
+        'bridge_enabled' => !empty($agent['bridge_enabled']),
+        'last_heartbeat' => $heartbeat,
+        'heartbeat_age_seconds' => $heartbeatTs > 0 ? time() - $heartbeatTs : null,
+        'capacity' => $agent['capacity'] ?? null,
+        'active_jobs' => $agent['active_jobs'] ?? null,
+        'version' => $agent['version'] ?? null,
+    ];
+    $relevantAgents[] = $row;
+    if ((string) $agentId === $assignedAgent) {
+        $agentStatus = $row;
     }
 }
 $report = [
@@ -140,6 +151,7 @@ $report = [
         'job_has_result' => !empty($job['result']),
     ],
     'assigned_agent' => $agentStatus,
+    'relevant_agents' => $relevantAgents,
     'secret_exposed' => false,
 ];
 @unlink(__FILE__);
