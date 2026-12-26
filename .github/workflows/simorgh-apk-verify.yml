@@ -138,18 +138,20 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -camera-back none
           script: |
-            exec > /tmp/emulator-script.log 2>&1
             set -x
+            : > /tmp/emulator-script.log
             adb wait-for-device
-            adb install -r arta_studio/static/downloads/Simorgh-Studio.apk
-            adb shell pm list packages | grep ai.arena.arta
-            adb shell monkey -p ai.arena.arta -c android.intent.category.LAUNCHER 1
+            adb install -r arta_studio/static/downloads/Simorgh-Studio.apk 2>&1 | tee -a /tmp/emulator-script.log
+            adb shell pm list packages | grep ai.arena.arta | tee -a /tmp/emulator-script.log
+            adb shell monkey -p ai.arena.arta -c android.intent.category.LAUNCHER 1 2>&1 | tee -a /tmp/emulator-script.log
             sleep 10
             pid=$(adb shell pidof ai.arena.arta | tr -d '\r' || true)
-            echo "APP_PID=$pid"
+            adb shell ps -A > /tmp/simorgh-ps.txt 2>/dev/null || true
+            echo "APP_PID=$pid" | tee -a /tmp/emulator-script.log
+            grep 'ai.arena.arta' /tmp/simorgh-ps.txt | tee -a /tmp/emulator-script.log || true
             adb logcat -d > /tmp/simorgh-android-logcat.txt || true
             adb exec-out screencap -p > /tmp/simorgh-android-launch.png || true
-            test -n "$pid"
+            test -n "$pid" || grep -q 'ai.arena.arta' /tmp/simorgh-ps.txt
       - name: Publish Android install evidence
         if: always()
         env:
@@ -167,6 +169,7 @@ jobs:
               'note': 'Installed and launched on an Android 9 emulator; a physical phone was not available.',
               'emulator_log': Path('/tmp/emulator-script.log').read_text(errors='replace')[-6000:] if Path('/tmp/emulator-script.log').exists() else '',
               'logcat_tail': Path('/tmp/simorgh-android-logcat.txt').read_text(errors='replace')[-6000:] if Path('/tmp/simorgh-android-logcat.txt').exists() else '',
+              'process_table': Path('/tmp/simorgh-ps.txt').read_text(errors='replace')[-2500:] if Path('/tmp/simorgh-ps.txt').exists() else '',
           }
           payload={'name':'simorgh-android-install','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if ok else 'failure','output':{'title':'Android APK install and launch','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'}}
           Path('/tmp/android-check.json').write_text(json.dumps(payload,ensure_ascii=False))
