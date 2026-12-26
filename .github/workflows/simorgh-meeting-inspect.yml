@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
   checks: write
-  issues: write
 
 jobs:
   inspect:
@@ -26,32 +25,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set +e -uo pipefail
+          set -euo pipefail
           api="https://${HOST}:2083"
-          : > /tmp/fetch-errors.txt
           get_file() {
-            local remote="$1" destination="$2" code
-            code=$(curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
-              -o "$destination" -w '%{http_code}' \
+            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
               --get "${api}/execute/Fileman/get_file_content" \
-              --data-urlencode "dir=${DATA_DIR}" --data-urlencode "file=${remote}" 2>/tmp/curl-error.txt)
-            if [ "$code" != "200" ]; then
-              printf '%s http=%s error=%s\n' "$remote" "$code" "$(tr '\n' ' ' < /tmp/curl-error.txt | cut -c1-240)" >> /tmp/fetch-errors.txt
-            fi
+              --data-urlencode "dir=${DATA_DIR}" --data-urlencode "file=$1"
           }
-          get_file simorgh-agents.json /tmp/agents-response.json
-          get_file simorgh-identity.json /tmp/identity-response.json
-          get_file state.json /tmp/state-response.json
-          export FETCH_ERRORS="$(cat /tmp/fetch-errors.txt)"
-          python3 - <<'PY' 2>/tmp/python-error.txt
+          get_file simorgh-agents.json > /tmp/agents-response.json
+          get_file simorgh-identity.json > /tmp/identity-response.json
+          get_file state.json > /tmp/state-response.json
+          python3 - <<'PY'
           import json, os
           from pathlib import Path
           def content(path):
-              try:
-                  data=json.loads(Path(path).read_text())
-                  return json.loads(str((data.get('data') or {}).get('content') or '{}'))
-              except Exception as exc:
-                  return {'_error': f'{type(exc).__name__}: {exc}'}
+              data=json.loads(Path(path).read_text())
+              return json.loads(str((data.get('data') or {}).get('content') or '{}'))
           agents=content('/tmp/agents-response.json')
           identity=content('/tmp/identity-response.json')
           state=content('/tmp/state-response.json')
@@ -62,7 +51,6 @@ jobs:
           meetings=sorted((agents.get('meetings') or {}).values(), key=lambda m:str(m.get('created_at') or ''), reverse=True)
           commands=sorted((agents.get('commands') or {}).values(), key=lambda c:str(c.get('created_at') or ''), reverse=True)
           report={
-              'fetch_errors':os.environ.get('FETCH_ERRORS',''),
               'agents':agent_rows,
               'meetings':[{**{k:m.get(k) for k in ('id','title','type','meeting_kind','agent_ids','user_id','status','created_at','updated_at','conversation_id','agent_conversation_id')},'user':users.get(m.get('user_id')),'messages':m.get('messages',[])[-10:]} for m in meetings[:15]],
               'commands':[{k:c.get(k) for k in ('id','agent_id','type','content','payload','status','created_at','claimed_at','completed_at','response')} for c in commands[:50]],
@@ -72,23 +60,4 @@ jobs:
           payload={'name':'simorgh-meeting-inspect','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success','output':{'title':'Simorgh meeting transport','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)[:55000]+'\n```'}}
           Path('/tmp/meeting-check.json').write_text(json.dumps(payload,ensure_ascii=False))
           PY
-          python_rc=$?
-          if [ ! -f /tmp/meeting-check.json ]; then
-            export PYTHON_RC="$python_rc"
-            python3 - <<'PY2'
-          import json, os
-          from pathlib import Path
-          error=Path('/tmp/python-error.txt').read_text(errors='replace')[-4000:]
-          report={'python_rc':os.environ.get('PYTHON_RC'),'fetch_errors':os.environ.get('FETCH_ERRORS',''),'python_error':error}
-          payload={'name':'simorgh-meeting-inspect','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'failure','output':{'title':'Simorgh meeting transport diagnostic','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)[:55000]+'\n```'}}
-          Path('/tmp/meeting-check.json').write_text(json.dumps(payload,ensure_ascii=False))
-          PY2
-          fi
-          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/meeting-check.json >/dev/null 2>&1 || true
-          python3 - <<'PY3'
-          import json
-          from pathlib import Path
-          payload=json.loads(Path('/tmp/meeting-check.json').read_text())
-          Path('/tmp/meeting-report.md').write_text(str((payload.get('output') or {}).get('summary') or payload))
-          PY3
-          gh issue create --repo "${GITHUB_REPOSITORY}" --title "SIMORGH-DIAG-${GITHUB_RUN_ID}" --body-file /tmp/meeting-report.md >/dev/null
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/meeting-check.json >/dev/null
