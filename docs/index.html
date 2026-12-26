@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
+<meta name="theme-color" content="#2b0b2e" />
+<meta name="description" content="آزمون آنلاین ۲۰ سؤالی چهارگزینه‌ای از درس ۱ تا ۶ پیام‌های آسمان پایه نهم، همراه با کارنامه و پاسخ‌های تشریحی." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="آزمون پیام‌های آسمان نهم · درس ۱ تا ۶" />
+<meta property="og:description" content="۲۰ سؤال چهارگزینه‌ای + کارنامه‌ی فوری. آماده‌ای شروع کنیم؟ 🌸" />
+<title>آزمون پیام‌های آسمان نهم | درس ۱ تا ۶</title>
+<style>
+  :root{
+    --bg1:#26081f;
+    --bg2:#43103a;
+    --bg3:#7c1f4d;
+    --rose:#ff7eb6;
+    --rose-2:#ff4f96;
+    --gold:#ffd166;
+    --ink:#fff7fb;
+    --muted:#f0d7e6;
+    --line:rgba(255,255,255,.14);
+    --glass:rgba(255,255,255,.065);
+    --ok:#4ade80;
+    --bad:#ff6b81;
+    --radius:24px;
+    --shadow:0 24px 60px -24px rgba(0,0,0,.75);
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    min-height:100vh;
+    font-family:"Vazirmatn","Vazir","IRANSans","IRANYekan","Sahel","Segoe UI",Tahoma,system-ui,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 700px at 85% -10%, #a4285f 0%, transparent 60%),
+      radial-gradient(900px 600px at 5% 110%, #5b1d74 0%, transparent 60%),
+      linear-gradient(160deg,var(--bg1),var(--bg2) 45%,var(--bg3) 130%);
+    background-attachment:fixed;
+    line-height:1.9;
+    overflow-x:hidden;
+  }
+
+  /* ---------- background decoration ---------- */
+  .bg{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+  .blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5;animation:float 16s ease-in-out infinite}
+  .blob.b1{width:340px;height:340px;background:#ff5fa2;top:-90px;right:-60px}
+  .blob.b2{width:300px;height:300px;background:#8b5cf6;bottom:-100px;left:-70px;animation-delay:-6s}
+  .blob.b3{width:220px;height:220px;background:#ffd166;top:45%;left:60%;opacity:.18;animation-delay:-10s}
+  @keyframes float{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-18px,26px,0) scale(1.08)}}
+
+  .petal{position:absolute;top:-40px;font-size:18px;opacity:.5;animation:fall linear infinite;will-change:transform}
+  @keyframes fall{
+    0%{transform:translateY(-10vh) rotate(0deg)}
+    100%{transform:translateY(112vh) rotate(320deg)}
+  }
+
+  /* ---------- layout ---------- */
+  .wrap{
+    position:relative;z-index:1;
+    width:100%;max-width:760px;
+    margin:0 auto;
+    padding:28px 18px 56px;
+    min-height:100vh;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .screen{display:none;width:100%}
+  .screen.active{display:block;animation:pop .45s cubic-bezier(.2,.9,.25,1.05) both}
+  @keyframes pop{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+
+  .card{
+    background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.04));
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    padding:28px 22px;
+  }
+
+  /* ---------- start screen ---------- */
+  .hero{text-align:center;position:relative;overflow:hidden}
+  .hero::after{
+    content:"";position:absolute;inset:auto -30% -60% -30%;height:180px;
+    background:radial-gradient(closest-side,rgba(255,126,182,.35),transparent);
+    filter:blur(20px);pointer-events:none;
+  }
+  .heart-wrap{font-size:56px;line-height:1;margin-bottom:10px;filter:drop-shadow(0 10px 22px rgba(255,79,150,.55))}
+  .beat{display:inline-block;animation:beat 1.6s ease-in-out infinite}
+  @keyframes beat{0%,100%{transform:scale(1)}18%{transform:scale(1.16)}36%{transform:scale(.98)}54%{transform:scale(1.1)}}
+
+  .kicker{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:13px;color:#ffe3f1;
+    background:rgba(255,255,255,.08);
+    border:1px solid var(--line);
+    padding:6px 14px;border-radius:999px;margin-bottom:16px;
+  }
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 12px var(--gold)}
+
+  h1{
+    font-size:clamp(26px,7vw,40px);
+    line-height:1.5;margin:6px 0 4px;
+    background:linear-gradient(100deg,#fff 10%,var(--rose) 45%,var(--gold) 95%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    font-weight:800;letter-spacing:-.4px;
+  }
+  .sub{color:var(--muted);font-size:15px;margin:10px auto 0;max-width:30rem}
+
+  .chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:22px 0 4px}
+  .chip{
+    font-size:13px;color:#ffeaf5;
+    background:rgba(255,255,255,.07);
+    border:1px solid var(--line);
+    padding:8px 14px;border-radius:14px;
+  }
+  .chip b{color:var(--gold);font-weight:700}
+
+  .actions{display:flex;flex-direction:column;gap:12px;margin-top:26px}
+  .btn{
+    appearance:none;border:0;cursor:pointer;
+    font-family:inherit;font-size:17px;font-weight:700;
+    padding:16px 22px;border-radius:18px;
+    transition:transform .16s ease,box-shadow .22s ease,opacity .2s ease,background .2s;
+    display:inline-flex;align-items:center;justify-content:center;gap:10px;
+    line-height:1.6;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn-primary{
+    color:#3a0119;
+    background:linear-gradient(120deg,var(--rose),var(--gold));
+    box-shadow:0 16px 34px -14px rgba(255,79,150,.9),inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .btn-primary:hover{box-shadow:0 20px 44px -14px rgba(255,79,150,1)}
+  .btn-ghost{
+    color:#ffdcec;background:rgba(255,255,255,.06);
+    border:1px solid var(--line);
+  }
+  .btn-ghost:hover{background:rgba(255,255,255,.11)}
+  .btn[disabled]{opacity:.42;cursor:not-allowed;box-shadow:none;filter:grayscale(.25)}
+
+  .not-yet{
+    margin-top:16px;font-size:14px;color:#ffd9ea;
+    background:rgba(255,126,182,.12);
+    border:1px dashed rgba(255,126,182,.5);
+    border-radius:16px;padding:12px 16px;
+    display:none;
+  }
+  .not-yet.show{display:block;animation:pop .35s ease both}
+
+  /* ---------- quiz ---------- */
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .badge{
+    font-size:12.5px;color:#ffe4f1;
+    background:rgba(255,126,182,.16);
+    border:1px solid rgba(255,126,182,.42);
+    padding:6px 12px;border-radius:999px;white-space:nowrap;
+  }
+  .timer{
+    font-size:13px;color:var(--muted);
+    background:rgba(0,0,0,.22);border:1px solid var(--line);
+    padding:6px 12px;border-radius:999px;
+    font-variant-numeric:tabular-nums;
+    display:flex;align-items:center;gap:6px;
+  }
+  .bar{height:9px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-bottom:20px}
+  .bar > i{
+    display:block;height:100%;width:5%;border-radius:99px;
+    background:linear-gradient(90deg,var(--gold),var(--rose-2));
+    transition:width .35s cubic-bezier(.4,0,.2,1);
+  }
+  .qcount{font-size:13px;color:var(--muted);margin-bottom:8px}
+  .qtext{font-size:clamp(17px,4.4vw,21px);font-weight:700;line-height:1.85;margin:0 0 20px}
+  .options{display:flex;flex-direction:column;gap:11px;margin:0 0 22px;padding:0;list-style:none}
+  .opt{
+    width:100%;text-align:right;cursor:pointer;
+    display:flex;align-items:center;gap:12px;
+    font-family:inherit;font-size:15.5px;color:#fff2f8;line-height:1.8;
+    background:rgba(255,255,255,.05);
+    border:1px solid var(--line);
+    border-radius:16px;padding:14px 15px;
+    transition:background .18s,border-color .18s,transform .14s,box-shadow .18s;
+  }
+  .opt:hover{background:rgba(255,255,255,.1);transform:translateY(-1px)}
+  .opt .letter{
+    flex:0 0 auto;width:30px;height:30px;border-radius:10px;
+    display:grid;place-items:center;font-size:13px;font-weight:800;
+    color:#ffd9ea;background:rgba(255,255,255,.08);
+    border:1px solid var(--line);transition:all .18s;
+  }
+  .opt[aria-pressed="true"]{
+    background:linear-gradient(100deg,rgba(255,126,182,.3),rgba(255,209,102,.16));
+    border-color:rgba(255,158,199,.95);
+    box-shadow:0 14px 30px -18px rgba(255,79,150,.95),inset 0 0 0 1px rgba(255,255,255,.12);
+  }
+  .opt[aria-pressed="true"] .letter{background:linear-gradient(120deg,var(--rose),var(--gold));color:#3a0119;border-color:transparent}
+
+  .nav{display:flex;gap:10px;align-items:center}
+  .nav .btn{flex:1;font-size:16px;padding:14px 18px}
+  .nav .btn.prev{flex:0 0 auto;min-width:104px;font-size:14px;padding:14px 16px}
+  .hint{font-size:12.5px;color:rgba(255,229,242,.65);text-align:center;margin-top:14px}
+
+  /* ---------- result ---------- */
+  .result-head{text-align:center;margin-bottom:8px}
+  .ring{
+    --p:0;
+    width:172px;height:172px;border-radius:50%;margin:6px auto 6px;
+    display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--gold) calc(var(--p)*1%),rgba(255,255,255,.11) 0);
+    box-shadow:0 20px 50px -26px rgba(255,79,150,.95);
+    animation:pop .5s cubic-bezier(.2,.9,.25,1.05) both;
+  }
+  .ring::before{
+    content:"";position:absolute;inset:11px;border-radius:50%;
+    background:linear-gradient(180deg,#2f0c26,#1e0619);
+    border:1px solid rgba(255,255,255,.09);
+  }
+  .ring-inner{position:relative;text-align:center;line-height:1.4}
+  .ring-inner .score{font-size:38px;font-weight:800;letter-spacing:-1px}
+  .ring-inner .outof{font-size:13px;color:var(--muted)}
+  .pct{font-size:15px;color:var(--gold);font-weight:700;margin-top:2px}
+  .verdict{font-size:clamp(19px,5vw,24px);font-weight:800;margin:14px 0 2px}
+  .verdict-msg{color:var(--muted);font-size:14.5px;margin:0 auto;max-width:28rem}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0 18px}
+  .stat{
+    background:rgba(255,255,255,.055);border:1px solid var(--line);
+    border-radius:16px;padding:12px 8px;text-align:center;
+  }
+  .stat .n{font-size:20px;font-weight:800;line-height:1.5}
+  .stat .l{font-size:11.5px;color:var(--muted)}
+  .stat.ok .n{color:var(--ok)}
+  .stat.bad .n{color:var(--bad)}
+  .stat.time .n{color:var(--gold)}
+
+  .review-title{display:flex;align-items:center;gap:10px;margin:26px 0 12px;font-size:16px;font-weight:800}
+  .review-title span{flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .rev{
+    background:rgba(255,255,255,.045);
+    border:1px solid var(--line);
+    border-inline-start:4px solid var(--line);
+    border-radius:16px;padding:14px 16px;margin-bottom:10px;
+  }
+  .rev.correct{border-inline-start-color:var(--ok)}
+  .rev.wrong{border-inline-start-color:var(--bad)}
+  .rev .rq{font-size:14.5px;font-weight:700;line-height:1.85;margin-bottom:8px}
+  .rev .rq em{font-style:normal;color:var(--gold);font-size:12px;margin-inline-end:6px}
+  .line{display:flex;gap:8px;font-size:13.5px;align-items:flex-start;margin-top:5px;color:#ffe7f2}
+  .line .k{flex:0 0 auto;opacity:.75}
+  .line.ok{color:#c9f7d8}
+  .line.bad{color:#ffd0d7}
+  .note{
+    margin-top:10px;font-size:12.8px;color:#ffe4c9;
+    background:rgba(255,209,102,.09);
+    border:1px dashed rgba(255,209,102,.35);
+    border-radius:12px;padding:9px 12px;
+  }
+  .end-actions{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+
+  .foot{text-align:center;font-size:12px;color:rgba(255,229,242,.5);margin-top:18px}
+
+  .confetti{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+  .confetti i{position:absolute;width:9px;height:14px;border-radius:2px;animation:conf linear forwards}
+  @keyframes conf{
+    0%{transform:translate3d(0,-10vh,0) rotate(0deg);opacity:1}
+    100%{transform:translate3d(var(--dx),110vh,0) rotate(720deg);opacity:0}
+  }
+
+  @media (max-width:420px){
+    .card{padding:22px 16px;border-radius:20px}
+    .nav{flex-wrap:wrap}
+    .nav .btn.prev{order:2;flex:1 0 100%}
+    .stats{grid-template-columns:repeat(3,1fr);gap:8px}
+    .ring{width:150px;height:150px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+  <div class="blob b3"></div>
+  <div id="petals"></div>
+</div>
+
+<main class="wrap">
+
+  <!-- ================= START ================= -->
+  <section class="screen active" id="screen-start" aria-labelledby="t1">
+    <div class="card hero">
+      <div class="heart-wrap"><span class="beat">🌸</span></div>
+      <div class="kicker"><i class="dot"></i> آزمون آنلاین · پیام‌های آسمان نهم</div>
+      <h1 id="t1">آماده‌ای دختر خوشگله؟</h1>
+      <p class="sub">۲۰ سؤال چهارگزینه‌ای از درس ۱ تا ۶ کتاب. هر سؤال یک جواب درست دارد؛ آخرش هم نتیجه و کارنامه‌ات را می‌بینی. نفس عمیق بکش و شروع کن 💗</p>
+
+      <div class="chips">
+        <div class="chip"><b>۲۰</b> سؤال تستی</div>
+        <div class="chip"><b>۴</b> گزینه برای هر سؤال</div>
+        <div class="chip">درس <b>۱ تا ۶</b></div>
+        <div class="chip">زمان آزاد</div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="btn-yes">آره، بزن بریم 💖</button>
+        <button class="btn btn-ghost" id="btn-no">نه، هنوز آماده نیستم</button>
+      </div>
+
+      <div class="not-yet" id="not-yet">
+        اشکالی نداره عزیزم 🌷 یه نفس بگیر، یه لیوان آب بخور، هر وقت آماده شدی دکمه‌ی بالا رو بزن. من همین‌جام!
+      </div>
+
+      <p class="foot">ساخته‌شده برای تمرین و مرور درس‌های ۱ تا ۶ · موفق باشی ✨</p>
+    </div>
+  </section>
+
+  <!-- ================= QUIZ ================= -->
+  <section class="screen" id="screen-quiz" aria-live="polite">
+    <div class="card">
+      <div class="topbar">
+        <div class="badge" id="q-badge">درس ۱</div>
+        <div class="timer">⏱ <span id="q-timer">۰۰:۰۰</span></div>
+      </div>
+      <div class="bar"><i id="q-bar"></i></div>
+      <div class="qcount" id="q-count">سؤال ۱ از ۲۰</div>
+      <h2 class="qtext" id="q-text">…</h2>
+      <div class="options" id="q-options"></div>
+      <div class="nav">
+        <button class="btn btn-primary" id="btn-next">سؤال بعدی ←</button>
+        <button class="btn btn-ghost prev" id="btn-prev" disabled>→ قبلی</button>
+      </div>
+      <p class="hint" id="q-hint">یکی از گزینه‌ها را انتخاب کن.</p>
+    </div>
+  </section>
+
+  <!-- ================= RESULT ================= -->
+  <section class="screen" id="screen-result">
+    <div class="card">
+      <div class="result-head">
+        <div class="kicker" style="margin-bottom:14px"><i class="dot"></i> کارنامه‌ی آزمون</div>
+        <div class="ring" id="ring">
+          <div class="ring-inner">
+            <div class="score" id="r-score">۰</div>
+            <div class="outof">از ۲۰</div>
+            <div class="pct" id="r-pct">۰٪</div>
+          </div>
+        </div>
+        <div class="verdict" id="r-verdict">—</div>
+        <p class="verdict-msg" id="r-msg">—</p>
+      </div>
+
+      <div class="stats">
+        <div class="stat ok"><div class="n" id="s-ok">۰</div><div class="l">درست</div></div>
+        <div class="stat bad"><div class="n" id="s-bad">۰</div><div class="l">غلط</div></div>
+        <div class="stat time"><div class="n" id="s-time">۰۰:۰۰</div><div class="l">زمان</div></div>
+      </div>
+
+      <div class="end-actions">
+        <button class="btn btn-primary" id="btn-restart">آزمون دوباره 🔁</button>
+        <button class="btn btn-ghost" id="btn-to-review">دیدن پاسخ‌های درست ↓</button>
+      </div>
+
+      <div class="review-title" id="review-anchor">مرور سؤال‌ها <span></span></div>
+      <div id="review-list"></div>
+      <p class="foot">هر سؤالی که غلط زدی، یک بار توضیحش را بخوان؛ دفعه‌ی بعد عالی می‌شوی 💪</p>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- data ---------------- */
+  var QUESTIONS = [
+    {
+      lesson: "درس ۱ · تو را چگونه بشناسم؟",
+      q: "دو راه اصلی شناخت صفات خداوند کدام‌اند؟",
+      options: [
+        "پرسیدن از اطرافیان و تقلید از باورهای مردم",
+        "تفکر در کتاب آسمانی و تفکر در کتاب خلقت",
+        "خواندن کتاب‌های داستانی و رمان",
+        "توجه به خواب‌ها و پیش‌گویی‌ها"
+      ],
+      answer: 1,
+      note: "بهترین راه، مراجعه به سخن خود خداوند (کتاب آسمانی) است؛ راه دیگر دقت و تفکر در نشانه‌های جهان آفرینش («کتاب خلقت»)."
+    },
+    {
+      lesson: "درس ۱ · تو را چگونه بشناسم؟",
+      q: "«تسبیح» خداوند به چه معناست؟",
+      options: [
+        "ستایش کردن خداوند به خاطر نعمت‌هایش",
+        "درخواست روزی و برکت از خداوند",
+        "پاک و منزّه دانستن خداوند از هر نقص و عیب",
+        "شکرگزاری در برابر سختی‌ها"
+      ],
+      answer: 2,
+      note: "«حمد» یعنی ستایش، و «تسبیح» یعنی خدا را از هر نقص و عیبی که در مخلوقات هست پاک و منزّه بدانیم."
+    },
+    {
+      lesson: "درس ۱ · تو را چگونه بشناسم؟",
+      q: "کدام‌یک از صفات زیر را نمی‌توان به خداوند نسبت داد؟",
+      options: ["علم", "قدرت", "رحمت", "جهل"],
+      answer: 3,
+      note: "صفاتی که از نقص و محدودیت مخلوقات سرچشمه می‌گیرند (جهل، ظلم، ضعف، جسم داشتن) در خدای کامل و بی‌نقص نیست."
+    },
+    {
+      lesson: "درس ۲ · در پناه ایمان",
+      q: "در کتاب، «ایمان» چگونه تعریف شده است؟",
+      options: [
+        "انجام دادن همه‌ی واجبات و ترک همه‌ی مکروهات",
+        "دانستن احکام دین و حفظ کردن آن‌ها",
+        "اعتماد و باور قلبی کامل به یک حقیقت؛ باوری که شوق عمل به آن را در انسان ایجاد می‌کند",
+        "امید داشتن به بخشش خداوند بدون انجام عمل"
+      ],
+      answer: 2,
+      note: "شناخت مانند چراغ است و راه را نشان می‌دهد، اما ایمان است که انگیزه و حرکت به سمت عمل را ایجاد می‌کند."
+    },
+    {
+      lesson: "درس ۲ · در پناه ایمان",
+      q: "حضرت علی (ع) درباره‌ی رابطه‌ی ایمان و عمل چه می‌فرماید؟",
+      options: [
+        "ایمان و عمل دو برادر همراه و دو دوست جدایی‌ناپذیرند",
+        "ایمان به‌تنهایی کافی است و عمل نقشی ندارد",
+        "عمل اصل است و ایمان ارزشی ندارد",
+        "ایمان و عمل هیچ ارتباطی با یکدیگر ندارند"
+      ],
+      answer: 0,
+      note: "میان ایمان و عمل رابطه‌ای دوسویه است؛ هر عمل نیک ایمان را قوی‌تر می‌کند و هر گناه، نور ایمان را ضعیف می‌کند."
+    },
+    {
+      lesson: "درس ۲ · در پناه ایمان",
+      q: "از دیدگاه امام صادق (ع) چه چیزی ایمان را در دل پایدار می‌کند؟",
+      options: [
+        "هم‌نشینی با انسان‌های هوسران",
+        "دوری از گناهان",
+        "جمع کردن مال و ثروت",
+        "بحث و جدل فراوان درباره‌ی دین"
+      ],
+      answer: 1,
+      note: "امام صادق (ع): آنچه ایمان را در دل پایدار می‌کند، دوری از گناهان است. (امام علی (ع) هم همنشینی با هوسرانان را مایه‌ی از بین رفتن ایمان می‌داند.)"
+    },
+    {
+      lesson: "درس ۳ · راهنمایان الهی",
+      q: "کدام مورد از ویژگی‌های مهم پیامبران الهی نیست؟",
+      options: [
+        "تسلیم در برابر فرمان خداوند",
+        "استقامت و پایداری در راه خدا",
+        "مبارزه با عقاید باطل و خرافات",
+        "پیروی از خواسته‌های مردم برای جلب رضایت آنان"
+      ],
+      answer: 3,
+      note: "پیامبران در برابر امر خدا تسلیم بودند، در راه او استقامت می‌کردند و با هر عقیده‌ای که ریشه در دستور خدا نداشت مبارزه می‌کردند؛ نه اینکه دنبال خوشایند مردم بروند."
+    },
+    {
+      lesson: "درس ۳ · راهنمایان الهی",
+      q: "چرا پیامبران در راه انجام دستورات خداوند استقامت فراوانی می‌کردند؟",
+      options: [
+        "چون از قدرت حاکمان می‌ترسیدند",
+        "چون می‌خواستند به حکومت و مقام دنیایی برسند",
+        "چون مطمئن بودند ایمان و استقامت، کلید دست یافتن به وعده‌های بزرگ الهی است",
+        "چون از سرانجام کار خود هیچ اطلاعی نداشتند"
+      ],
+      answer: 2,
+      note: "اطمینان به وعده‌های الهی، پشتوانه‌ی پایداری پیامبران بود؛ در ادامه هم فرشتگان بر آنان نازل می‌شدند که نترسید و غمگین نباشید."
+    },
+    {
+      lesson: "درس ۳ · راهنمایان الهی",
+      q: "به فرموده‌ی کتاب، علت اصلی گرایش بعضی مردم به خرافات (مثل نحس بودن عدد ۱۳) چیست؟",
+      options: [
+        "کم‌رنگ شدن ایمان به خدا",
+        "پیشرفت علم و دانش",
+        "زیاد خواندن قرآن",
+        "کمبود خواب و خستگی"
+      ],
+      answer: 0,
+      note: "هرچه ایمان به خدا در انسان کم‌رنگ‌تر شود، میل به خرافات بیشتر می‌شود؛ با تقویت ایمان می‌فهمیم کلید حل مشکلات در پیروی از خداست."
+    },
+    {
+      lesson: "درس ۴ · خورشید پنهان",
+      q: "دوران غیبت صغری چند سال طول کشید؟",
+      options: ["۴۰ سال", "۶۹ سال", "۳۱۳ سال", "۱۲۰۰ سال"],
+      answer: 1,
+      note: "غیبت کوتاه‌مدت (صغری) ۶۹ سال بود؛ پس از آن و با پایان یافتن نیابت نواب خاص، غیبت کبری آغاز شد."
+    },
+    {
+      lesson: "درس ۴ · خورشید پنهان",
+      q: "در دوران غیبت صغری، امام زمان (عج) از طریق چند نفر با مردم در ارتباط بودند؟",
+      options: ["۲ نفر", "۳ نفر", "۴ نفر", "۱۴ نفر"],
+      answer: 2,
+      note: "چهار نفر از یاران بسیار مورد اعتماد امام (نوّاب اربعه / نوّاب خاص) یکی پس از دیگری واسطه‌ی ارتباط مردم با امام بودند."
+    },
+    {
+      lesson: "درس ۴ · خورشید پنهان",
+      q: "دو شرط مهم از شرایط ظهور حضرت مهدی (عج) کدام است؟",
+      options: [
+        "تعیین تاریخ دقیق ظهور توسط کارشناسان و آمادگی دولت‌ها",
+        "فراگیر شدن جنگ و ویرانی زمین",
+        "افزایش جمعیت جهان و ساخته شدن مسجدهای بیشتر",
+        "آمادگی مردم جهان برای همراهی با قیام امام و وجود یاران باوفا"
+      ],
+      answer: 3,
+      note: "زمان ظهور را فقط خدا می‌داند؛ آنچه در کتاب بیان شده، فراهم شدن دو شرط است: آمادگی مردم و وجود یاران وفادار."
+    },
+    {
+      lesson: "درس ۴ · خورشید پنهان",
+      q: "درباره‌ی کسی که برای ظهور امام زمان (عج) وقت تعیین می‌کند یا ادعا می‌کند ایشان را ملاقات کرده است، چه گفته شده؟",
+      options: [
+        "راستگو و قابل اعتماد است",
+        "دروغگوست",
+        "باید از او پیروی کرد",
+        "اگر عالم دین باشد، درست می‌گوید"
+      ],
+      answer: 1,
+      note: "بر اساس احادیث اهل‌بیت (ع)، هرکس برای ظهور وقتی معین کند یا ادعای ملاقات با امام را بکند، دروغگوست."
+    },
+    {
+      lesson: "درس ۵ · رهبری در دوران غیبت",
+      q: "«ولایت فقیه» یعنی چه؟",
+      options: [
+        "پاسخ‌گویی فقیهان به پرسش‌های دینی مردم",
+        "انتخاب مرجع تقلید توسط مردم",
+        "رهبری و هدایت جامعه توسط فقیه جامع‌الشرایط",
+        "گردآوری خمس و زکات توسط فقیهان"
+      ],
+      answer: 2,
+      note: "به رهبری و هدایت مردم جامعه توسط فقیه جامع‌الشرایط، «ولایت فقیه» گفته می‌شود."
+    },
+    {
+      lesson: "درس ۵ · رهبری در دوران غیبت",
+      q: "تفاوت ولی فقیه با سایر فقیهان چیست؟",
+      options: [
+        "ولی فقیه فقط به مسائل عبادی می‌پردازد",
+        "ولی فقیه علاوه بر پاسخ‌گویی به مسائل دینی، رهبری جامعه را نیز بر عهده دارد",
+        "سایر فقیهان رهبری جامعه را بر عهده دارند",
+        "هیچ تفاوتی میان آن‌ها نیست"
+      ],
+      answer: 1,
+      note: "همه‌ی فقیهان پاسخ‌گوی مسائل دینی‌اند؛ اما رهبری جامعه و پاسداری از اجرای احکام الهی، وظیفه‌ی ولی فقیه است."
+    },
+    {
+      lesson: "درس ۵ · رهبری در دوران غیبت",
+      q: "از دیدگاه امام صادق (ع)، مراجعه به حاکمان ظالم و بی‌دین برای حل اختلاف چه حکمی دارد؟",
+      options: [
+        "برای حل سریع‌تر اختلاف‌ها لازم است",
+        "فقط در مسائل مالی جایز است",
+        "دقیقاً همانند مراجعه به فقیهان است",
+        "مراجعه به طاغوت است و جایز نیست"
+      ],
+      answer: 3,
+      note: "امام صادق (ع) فرمود کسی که با حکم این حاکمان چیزی به دست آورد، در حقیقت به طاغوت مراجعه کرده و خداوند از آن نهی کرده است."
+    },
+    {
+      lesson: "درس ۶ · وضو، غسل و تیمّم",
+      q: "وضو گرفتن با کدام آب صحیح است؟",
+      options: [
+        "گلاب",
+        "آب میوه",
+        "آب بسیار گل‌آلود که دیگر به آن آب گفته نمی‌شود",
+        "آب مُطلق مانند آب رودخانه و آب لوله‌کشی"
+      ],
+      answer: 3,
+      note: "وضو فقط با آب مطلق صحیح است؛ گلاب و آب میوه «آب مضاف» هستند و وضو با آن‌ها باطل است."
+    },
+    {
+      lesson: "درس ۶ · وضو، غسل و تیمّم",
+      q: "ترتیب صحیح کارهای وضو کدام است؟",
+      options: [
+        "نیت، شستن صورت، دست راست، دست چپ، مسح سر، مسح پاها",
+        "نیت، مسح سر، شستن صورت، شستن دست‌ها، مسح پاها",
+        "شستن دست‌ها، نیت، شستن صورت، مسح پاها، مسح سر",
+        "نیت، مسح پاها، شستن صورت، شستن دست‌ها، مسح سر"
+      ],
+      answer: 0,
+      note: "اگر این ترتیب به هم بخورد، وضو باطل می‌شود؛ موالات (پشت سر هم انجام دادن) هم شرط است."
+    },
+    {
+      lesson: "درس ۶ · وضو، غسل و تیمّم",
+      q: "مراحل «غسل ترتیبی» به ترتیب کدام است؟",
+      options: [
+        "نیت، شستن نیمه‌ی چپ بدن، سر و گردن، نیمه‌ی راست بدن",
+        "نیت، شستن سر و گردن، نیمه‌ی راست بدن، نیمه‌ی چپ بدن",
+        "نیت، شستن نیمه‌ی راست بدن، نیمه‌ی چپ بدن، سر و گردن",
+        "نیت و فرو بردن یک‌باره‌ی تمام بدن در آب"
+      ],
+      answer: 1,
+      note: "ترتیب غسل ترتیبی: نیت ← سر و گردن ← نیمه‌ی راست بدن ← نیمه‌ی چپ بدن. (گزینه‌ی چهارم، غسل ارتماسی است.)"
+    },
+    {
+      lesson: "درس ۶ · وضو، غسل و تیمّم",
+      q: "تیمّم بر کدام مورد صحیح است؟",
+      options: ["آرد", "سیمان", "خاک پاک", "گلاب"],
+      answer: 2,
+      note: "تیمّم بر خاک پاک (و شن، ریگ، کلوخ و سنگ غیرقیمتی) صحیح است؛ بر آرد، سیمان و گلاب صحیح نیست."
+    }
+  ];
+
+  var TOTAL = QUESTIONS.length;
+
+  /* ---------------- helpers ---------------- */
+  var FA_DIGITS = ["۰","۱","۲","۳","۴","۵","۶","۷","۸","۹"];
+  function fa(n){ return String(n).replace(/\d/g, function(d){ return FA_DIGITS[+d]; }); }
+  function fa2(n){ return (n < 10 ? "۰" : "") + fa(n); }
+  function fmtTime(sec){ var m = Math.floor(sec/60), s = sec%60; return fa2(m) + ":" + fa2(s); }
+  function el(id){ return document.getElementById(id); }
+  var LETTERS = ["الف","ب","ج","د"];
+
+  /* ---------------- petals ---------------- */
+  (function petals(){
+    var host = el("petals");
+    var chars = ["🌸","✨","💗","🌷","⭐"];
+    for (var i=0;i<14;i++){
+      var s = document.createElement("span");
+      s.className = "petal";
+      s.textContent = chars[i % chars.length];
+      s.style.left = (Math.random()*100).toFixed(2) + "%";
+      s.style.fontSize = (12 + Math.random()*14).toFixed(0) + "px";
+      s.style.animationDuration = (11 + Math.random()*13).toFixed(1) + "s";
+      s.style.animationDelay = (-Math.random()*20).toFixed(1) + "s";
+      s.style.opacity = (0.25 + Math.random()*0.4).toFixed(2);
+      host.appendChild(s);
+    }
+  })();
+
+  /* ---------------- state ---------------- */
+  var answers = new Array(TOTAL).fill(null);
+  var current = 0;
+  var seconds = 0;
+  var timerId = null;
+  var started = false;
+
+  function show(id){
+    ["screen-start","screen-quiz","screen-result"].forEach(function(s){
+      el(s).classList.toggle("active", s === id);
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* ---------------- quiz flow ---------------- */
+  function startTimer(){
+    if (timerId) clearInterval(timerId);
+    seconds = 0;
+    el("q-timer").textContent = fmtTime(0);
+    timerId = setInterval(function(){
+      seconds++;
+      el("q-timer").textContent = fmtTime(seconds);
+    }, 1000);
+  }
+
+  function render(){
+    var item = QUESTIONS[current];
+
+    el("q-badge").textContent = item.lesson;
+    el("q-count").textContent = "سؤال " + fa(current+1) + " از " + fa(TOTAL);
+    el("q-bar").style.width = (((current+1)/TOTAL)*100).toFixed(1) + "%";
+    el("q-text").textContent = item.q;
+
+    var box = el("q-options");
+    box.innerHTML = "";
+    item.options.forEach(function(text, idx){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "opt";
+      b.setAttribute("aria-pressed", answers[current] === idx ? "true" : "false");
+      b.dataset.idx = idx;
+      b.innerHTML = '<span class="letter">' + LETTERS[idx] + '</span><span class="txt"></span>';
+      b.querySelector(".txt").textContent = text;
+      b.addEventListener("click", function(){ pick(idx); });
+      box.appendChild(b);
+    });
+
+    el("btn-prev").disabled = current === 0;
+    el("btn-prev").textContent = "→ سؤال قبلی";
+    el("btn-next").textContent = (current === TOTAL-1) ? "دیدن نتیجه 🎯" : "سؤال بعدی ←";
+    el("btn-next").disabled = answers[current] === null;
+    el("q-hint").textContent = (answers[current] === null)
+      ? "یکی از گزینه‌ها را انتخاب کن."
+      : "پاسخ ثبت شد؛ اگر می‌خواهی تغییرش بده و بعد برو جلو.";
+
+    // small entrance animation for question text
+    el("q-text").style.animation = "none";
+    void el("q-text").offsetWidth;
+    el("q-text").style.animation = "pop .35s ease both";
+  }
+
+  function pick(idx){
+    answers[current] = idx;
+    var opts = el("q-options").children;
+    for (var i=0;i<opts.length;i++){
+      opts[i].setAttribute("aria-pressed", String(i === idx));
+    }
+    el("btn-next").disabled = false;
+    el("q-hint").textContent = "پاسخ ثبت شد؛ اگر می‌خواهی تغییرش بده و بعد برو جلو.";
+  }
+
+  function next(){
+    if (answers[current] === null) return;
+    if (current < TOTAL-1){
+      current++;
+      render();
+    } else {
+      finish();
+    }
+  }
+
+  function prev(){
+    if (current > 0){ current--; render(); }
+  }
+
+  /* ---------------- finish / result ---------------- */
+  function finish(){
+    if (timerId){ clearInterval(timerId); timerId = null; }
+
+    var correct = 0;
+    for (var i=0;i<TOTAL;i++){
+      if (answers[i] === QUESTIONS[i].answer) correct++;
+    }
+    var pct = Math.round((correct/TOTAL)*100);
+
+    el("r-score").textContent = fa(correct);
+    el("r-pct").textContent = fa(pct) + "٪";
+    el("s-ok").textContent = fa(correct);
+    el("s-bad").textContent = fa(TOTAL - correct);
+    el("s-time").textContent = fmtTime(seconds);
+
+    var ring = el("ring");
+    ring.style.setProperty("--p", 0);
+    (function animateRing(){
+      var t0 = null, dur = 950;
+      function step(ts){
+        if (t0 === null) t0 = ts;
+        var k = Math.min(1, (ts - t0) / dur);
+        var eased = 1 - Math.pow(1 - k, 3);
+        ring.style.setProperty("--p", (pct * eased).toFixed(2));
+        if (k < 1) requestAnimationFrame(step);
+      }
+      setTimeout(function(){ requestAnimationFrame(step); }, 140);
+    })();
+
+    var verdict, msg;
+    if (pct === 100){
+      verdict = "بی‌نقص! 🌟";
+      msg = "همه‌ی ۲۰ سؤال را درست زدی! معلوم است درس‌ها را خوب خوانده‌ای. آفرین به این دختر باهوش 💗";
+    } else if (pct >= 85){
+      verdict = "فوق‌العاده بود! 💫";
+      msg = "خیلی خوب بود؛ فقط چند سؤال مانده تا کامل. بخش «مرور سؤال‌ها» را یک نگاه بینداز، همان‌ها یادت می‌ماند.";
+    } else if (pct >= 65){
+      verdict = "خوب بود! 🌷";
+      msg = "پایه‌ات خوب است. توضیح سؤال‌هایی که غلط زدی را بخوان؛ دفعه‌ی بعد راحت به بالای ۹۰ می‌رسی.";
+    } else if (pct >= 40){
+      verdict = "قابل قبول، ولی جای پیشرفت هست 🌱";
+      msg = "نگران نباش، این آزمون برای یادگیری است نه قضاوت. یک دور درس‌های ۱ تا ۶ را مرور کن و دوباره امتحان بده.";
+    } else {
+      verdict = "ناامید نشو 💪";
+      msg = "این بار کم بود، اما هر کسی از یک جایی شروع می‌کند. جواب‌های درست را ببین و یک بار دیگر با حوصله بزن؛ مطمئنم بهتر می‌شوی.";
+    }
+    el("r-verdict").textContent = verdict;
+    el("r-msg").textContent = msg;
+
+    renderReview();
+    show("screen-result");
+
+    if (pct >= 65) confetti();
+  }
+
+  function renderReview(){
+    var list = el("review-list");
+    list.innerHTML = "";
+    QUESTIONS.forEach(function(item, i){
+      var user = answers[i];
+      var ok = user === item.answer;
+
+      var wrap = document.createElement("div");
+      wrap.className = "rev " + (ok ? "correct" : "wrong");
+
+      var qdiv = document.createElement("div");
+      qdiv.className = "rq";
+      var em = document.createElement("em");
+      em.textContent = fa(i+1) + ".";
+      qdiv.appendChild(em);
+      qdiv.appendChild(document.createTextNode(item.q));
+      wrap.appendChild(qdiv);
+
+      if (!ok){
+        var bad = document.createElement("div");
+        bad.className = "line bad";
+        bad.innerHTML = '<span class="k">پاسخ تو:</span><span></span>';
+        bad.lastChild.textContent = (user === null ? "بدون پاسخ" : item.options[user]);
+        wrap.appendChild(bad);
+      }
+
+      var good = document.createElement("div");
+      good.className = "line ok";
+      good.innerHTML = '<span class="k">' + (ok ? "پاسخ درست تو:" : "پاسخ درست:") + '</span><span></span>';
+      good.lastChild.textContent = item.options[item.answer];
+      wrap.appendChild(good);
+
+      var note = document.createElement("div");
+      note.className = "note";
+      note.textContent = item.note;
+      wrap.appendChild(note);
+
+      list.appendChild(wrap);
+    });
+  }
+
+  function confetti(){
+    var host = document.createElement("div");
+    host.className = "confetti";
+    var colors = ["#ff7eb6","#ffd166","#a78bfa","#4ade80","#ff4f96","#ffffff"];
+    for (var i=0;i<70;i++){
+      var p = document.createElement("i");
+      p.style.left = (Math.random()*100).toFixed(2) + "vw";
+      p.style.background = colors[i % colors.length];
+      p.style.setProperty("--dx", ((Math.random()*2-1)*22).toFixed(1) + "vw");
+      p.style.animationDuration = (2.2 + Math.random()*2.4).toFixed(2) + "s";
+      p.style.animationDelay = (Math.random()*0.9).toFixed(2) + "s";
+      p.style.transform = "translateY(-10vh)";
+      host.appendChild(p);
+    }
+    document.body.appendChild(host);
+    setTimeout(function(){ host.remove(); }, 6500);
+  }
+
+  /* ---------------- wiring ---------------- */
+  el("btn-yes").addEventListener("click", function(){
+    if (!started){ started = true; startTimer(); }
+    current = 0;
+    render();
+    show("screen-quiz");
+  });
+
+  el("btn-no").addEventListener("click", function(){
+    var box = el("not-yet");
+    box.classList.remove("show");
+    void box.offsetWidth;
+    box.classList.add("show");
+  });
+
+  el("btn-next").addEventListener("click", next);
+  el("btn-prev").addEventListener("click", prev);
+
+  el("btn-restart").addEventListener("click", function(){
+    answers = new Array(TOTAL).fill(null);
+    current = 0;
+    started = true;
+    startTimer();
+    render();
+    show("screen-quiz");
+  });
+
+  el("btn-to-review").addEventListener("click", function(){
+    var a = el("review-anchor");
+    var y = a.getBoundingClientRect().top + window.pageYOffset - 16;
+    window.scrollTo({ top: y, behavior: "smooth" });
+  });
+
+  // keyboard: 1..4 choose, arrows navigate
+  document.addEventListener("keydown", function(e){
+    if (!el("screen-quiz").classList.contains("active")) return;
+    if (e.key >= "1" && e.key <= "4"){
+      var idx = (+e.key) - 1;
+      if (idx < QUESTIONS[current].options.length){ pick(idx); }
+    } else if (e.key === "ArrowLeft" || e.key === "Enter"){
+      next();
+    } else if (e.key === "ArrowRight"){
+      prev();
+    }
+  });
+})();
+</script>
+</body>
+</html>
