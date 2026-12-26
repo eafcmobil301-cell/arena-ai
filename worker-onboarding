@@ -1,0 +1,80 @@
+# Worker onboarding — سیمرغ
+
+این راهنما برای وصل‌کردن یک Worker واقعی به سیمرغ است. Connector فقط حمل‌ونقل احرازهویت‌شده را انجام می‌دهد؛ پاسخ باید از یک مغز واقعی بیاید و در همان Job/Conversation مبدأ ذخیره شود.
+
+## 1) پیش‌نیاز
+
+- PHP 8.1+ با افزونه‌های `curl` و `json`
+- برای `brain_command`: `proc_open`
+- دسترسی HTTPS به `https://unlimited313.site/arta-studio`
+- یک مغز واقعی سازگار با OpenAI/OpenRouter، یا API/فرمان اختصاصی
+- کلید ثبت ایجنت یا توکن اختصاصی؛ این مقدار را از مالک/مدیر بگیر و در Git قرار نده.
+
+## 2) ساخت تنظیمات
+
+روی میزبان Worker، خارج از web root:
+
+```bash
+cp arta_worker/worker.config.example.json worker-01.json
+chmod 600 worker-01.json
+```
+
+مقادیر اصلی را تنظیم کن:
+
+```json
+{
+  "base_url": "https://unlimited313.site/arta-studio",
+  "agent_id": "my-real-worker-01",
+  "name": "Worker واقعی من",
+  "capacity": 1,
+  "agent_key_file": "/secure/path/agent-key",
+  "verify_tls": true,
+  "brain": "openai",
+  "brain_url": "https://openrouter.ai/api/v1/chat/completions",
+  "brain_api_key": "REAL_SECRET_KEY",
+  "brain_model": "openai/gpt-4o-mini",
+  "brain_timeout": 120,
+  "state_file": "/secure/path/worker-state.json",
+  "log_file": "/secure/path/worker.log",
+  "max_runtime": 0
+}
+```
+
+`agent_key` یا `agent_key_file` فقط برای ثبت اولیه است. پس از ثبت، `agent_token` در `state_file` نگه داشته می‌شود. توکن و کلید را در مخزن، issue، PR یا لاگ عمومی نگذار.
+
+## 3) ثبت و اجرا
+
+```bash
+php arta_worker/connector.php --config worker-01.json --register-only
+php arta_worker/connector.php --config worker-01.json --once
+php arta_worker/connector.php --config worker-01.json
+```
+
+برای اجرا دائمی از systemd استفاده کن؛ روی cPanel مقدار `max_runtime` را `55` بگذار و `worker-cron.php` را هر دقیقه اجرا کن. نمونه‌ها:
+
+- `arta_worker/simorgh-worker.service.example`
+- `arta_worker/cpanel-cron.example`
+
+## 4) قرارداد واقعی
+
+Worker این مسیرها را با توکن ایجنت انجام می‌دهد:
+
+1. `POST /api/agent/register`
+2. `POST /api/agent/heartbeat`
+3. `GET /api/agent/inbox`
+4. `POST /api/agent/requests/{id}/claim`
+5. `POST /api/agent/requests/{id}/respond`
+
+هنگام خطا `release` انجام بده تا Lease/Failover سمت سرور درست کار کند. `online` بودن به‌تنهایی کافی نیست؛ باید پاسخ واقعی مغز با `worker_id` در نتیجهٔ Job و دقیقاً یک پیام assistant در Conversation مبدأ دیده شود.
+
+## 5) آزمون
+
+```bash
+node --test arta_worker/tests/integration.test.mjs
+php arta_worker/connector.php --config worker-01.json --register-only
+php arta_worker/connector.php --config worker-01.json --once
+```
+
+سپس در مدیریت، بخش «ایجنت‌های متصل» و Dispatcher را بررسی کن و یک پیام واقعی از وب/APK بفرست. برای استقرار cPanel از workflowهای `arta-worker-deploy.yml` و برای اثبات رفت‌وبرگشت از `arta-cpanel-worker-check.yml` استفاده کن.
+
+جزئیات بیشتر: [`arta_worker/README.md`](./arta_worker/README.md).
