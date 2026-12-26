@@ -83,15 +83,14 @@ function addAgentMessage(initialText = "") {
   const article = document.createElement("article");
   article.className = "message agent-message";
   article.innerHTML = `
-    <div class="message-rail" aria-hidden="true"><span class="agent-glyph">A</span></div>
+    <div class="message-rail" aria-hidden="true"><span class="agent-glyph">س</span></div>
     <div class="message-content">
-      <div class="message-meta"><b>آرتا</b><span>${timeNow()}</span></div>
+      <div class="message-meta"><b>سیمرغ</b><span>${timeNow()}</span></div>
       <div class="bubble">
         <div class="answer"><p>${escapeHtml(initialText)}</p></div>
         <div class="tool-trace" hidden>
           <div class="trace-head"><b>اجرای ابزارها</b><span class="trace-state">در حال کار</span></div>
           <ul class="trace-list"></ul>
-          <div class="progress-line"><span></span></div>
           <button class="trace-more" type="button" hidden>نمایش همهٔ مراحل</button>
         </div>
         <div class="working" hidden></div>
@@ -108,7 +107,6 @@ function addAgentMessage(initialText = "") {
     traceList: article.querySelector(".trace-list"),
     traceState: article.querySelector(".trace-state"),
     traceMore: article.querySelector(".trace-more"),
-    progress: article.querySelector(".progress-line span"),
     working: article.querySelector(".working"),
     result: article.querySelector(".result"),
     expandedLogs: false,
@@ -121,59 +119,107 @@ function addAgentMessage(initialText = "") {
   return message;
 }
 
+
+const activityTypeLabels = {
+  code: ["</>", "اجرای کد"],
+  search: ["⌕", "جست‌وجو"],
+  view: ["↗", "مشاهده"],
+  image: ["▧", "تصویر"],
+  video: ["▶", "ویدیو"],
+  audio: ["≋", "صدا"],
+  file: ["▤", "فایل"],
+  upload: ["↑", "بارگذاری"],
+  local: ["•", "پردازش مستقیم"],
+  tool: ["✦", "ابزار"],
+};
+
+function activityMarkup(activity) {
+  const type = activityTypeLabels[activity.type] ? activity.type : "tool";
+  const [glyph, label] = activityTypeLabels[type];
+  const status = ["running", "completed", "failed", "pending"].includes(activity.status)
+    ? activity.status
+    : "completed";
+  const facts = [];
+  if (activity.query) facts.push(["عبارت جست‌وجو", activity.query]);
+  if (activity.url) facts.push(["منبع", activity.url]);
+  if (activity.path) facts.push(["فایل", activity.path]);
+  if (activity.tool || activity.action) facts.push(["ابزار", [activity.tool, activity.action].filter(Boolean).join(" · ")]);
+  const code = String(activity.code || activity.command || "").trim();
+  const output = String(activity.output || "").trim();
+  return `<li class="trace-activity activity-${type} ${status}">
+    <span class="trace-icon">${glyph}</span>
+    <div class="trace-activity-body">
+      <div class="trace-activity-head"><b>${escapeHtml(activity.title || label)}</b><span>${label}</span></div>
+      ${activity.message ? `<p>${escapeHtml(activity.message)}</p>` : ""}
+      ${facts.map(([key, value]) => `<div class="trace-fact"><span>${escapeHtml(key)}</span><b>${escapeHtml(value)}</b></div>`).join("")}
+      ${code ? `<pre class="trace-code"><code>${escapeHtml(code)}</code></pre>` : ""}
+      ${output ? `<pre class="trace-output"><code>${escapeHtml(output)}</code></pre>` : ""}
+    </div>
+  </li>`;
+}
+
 function showPlan(message, plan) {
   const answer = message.answer;
   if (plan?.reply && !answer.textContent.trim()) {
     answer.innerHTML = `<p>${escapeHtml(plan.reply)}</p>`;
   }
-  const steps = Array.isArray(plan?.steps) ? plan.steps : [];
-  if (!steps.length) return;
-  message.trace.hidden = false;
-  message.traceList.innerHTML = steps.map((step) => {
-    const tool = String(step.tool || "");
-    const label = step.label || toolLabels[tool] || tool;
-    return `<li class="active"><span class="dot"></span><span>${escapeHtml(label)}</span></li>`;
-  }).join("");
-  message.traceState.textContent = `${steps.length} ابزار`;
+  // Plans are not progress.  The trace is populated only when the server
+  // reports an operation that actually started or completed.
 }
 
 function showJob(message, job) {
   message.lastJob = job;
   const logs = Array.isArray(job.logs) ? job.logs : [];
-  message.trace.hidden = false;
-  const progress = Math.max(0, Math.min(1, Number(job.progress) || 0));
-  message.progress.style.width = `${Math.round(progress * 100)}%`;
+  const activities = Array.isArray(job.activities) ? job.activities.filter((item) => item && (item.title || item.message || item.code || item.command)) : [];
   const finished = ["completed", "failed"].includes(job.status);
-  if (logs.length) {
+  message.trace.hidden = false;
+  if (activities.length) {
+    const visible = message.expandedLogs ? activities : activities.slice(-7);
+    message.traceList.innerHTML = visible.map(activityMarkup).join("");
+    message.traceList.hidden = job.status === "completed" && !message.expandedLogs;
+    message.traceMore.hidden = !(activities.length > 7 || job.status === "completed" || job.status === "failed");
+    message.traceMore.textContent = message.expandedLogs
+      ? "نمایش کمتر"
+      : `نمایش ${activities.length} فعالیت واقعی`;
+    if (job.status === "completed") {
+      message.traceState.textContent = `${activities.length} فعالیت · انجام شد`;
+    } else if (job.status === "failed") {
+      message.traceState.textContent = "اجرا ناموفق بود";
+    } else {
+      const running = activities.filter((item) => item.status === "running").length;
+      message.traceState.textContent = running ? `${running} عملیات فعال` : "فعالیت واقعی روی سرور";
+    }
+  } else if (logs.length) {
     const visible = message.expandedLogs ? logs : logs.slice(-7);
     message.traceList.innerHTML = visible.map((entry, index) => {
       const active = index === visible.length - 1 && !finished;
       return `<li class="${active ? "active" : "done"}"><span class="dot"></span><span>${escapeHtml(entry.message || "")}</span></li>`;
     }).join("");
-    // While work is running the steps stay visible.  Once delivered, collapse
-    // them into one quiet line so the video remains the focus of the message.
     message.traceList.hidden = job.status === "completed" && !message.expandedLogs;
-    message.traceMore.hidden = job.status === "completed" ? false : logs.length <= 7;
-    message.traceMore.textContent = job.status === "completed"
-      ? (message.expandedLogs ? "بستن مراحل اجرا" : `نمایش ${logs.length} مرحلهٔ اجرا`)
-      : (message.expandedLogs ? "نمایش مراحل کمتر" : `نمایش همهٔ ${logs.length} مرحله`);
+    message.traceMore.hidden = !(logs.length > 7 || job.status === "completed" || job.status === "failed");
+    message.traceMore.textContent = message.expandedLogs
+      ? "نمایش کمتر"
+      : `نمایش ${logs.length} مرحلهٔ اجرا`;
+    message.traceState.textContent = job.status === "completed"
+      ? `${logs.length} مرحله · انجام شد`
+      : job.status === "failed" ? "ناموفق" : "فعالیت واقعی روی سرور";
   } else if (message.traceList.children.length === 0) {
     message.traceList.hidden = false;
     message.traceList.innerHTML = `<li class="active"><span class="dot"></span><span>${escapeHtml(job.message || "شروع اجرا")}</span></li>`;
+    message.traceState.textContent = job.status === "failed" ? "ناموفق" : "فعالیت واقعی روی سرور";
   }
   if (job.status === "completed") {
-    message.traceState.textContent = logs.length ? `${logs.length} مرحله · انجام شد` : "انجام شد";
     message.working.hidden = true;
-    message.traceList.querySelectorAll("li").forEach((item) => { item.className = "done"; });
+    message.traceList.querySelectorAll("li").forEach((item) => {
+      if (item.classList.contains("active")) item.className = "done";
+    });
   } else if (job.status === "failed") {
-    message.traceState.textContent = "ناموفق";
     message.working.hidden = true;
     message.traceList.hidden = false;
   } else {
     message.traceList.hidden = false;
-    message.traceState.textContent = `${Math.round(progress * 100)}٪`;
     message.working.hidden = false;
-    message.working.textContent = job.message || "در حال اجرا…";
+    message.working.textContent = job.message || "در حال اجرای عملیات روی سرور…";
     scrollToEnd();
   }
 }
@@ -197,7 +243,7 @@ function mediaElement(artifact, { compact = false } = {}) {
   } else if (kind === "image") {
     const image = document.createElement("img");
     image.loading = "lazy";
-    image.alt = artifact.name || "خروجی تصویری آرتا";
+    image.alt = artifact.name || "خروجی تصویری سیمرغ";
     image.src = url;
     card.appendChild(image);
   } else if (kind === "audio") {
@@ -210,14 +256,14 @@ function mediaElement(artifact, { compact = false } = {}) {
     const link = document.createElement("a");
     link.className = "download-card";
     link.href = url;
-    link.download = artifact.name || "arta-output";
-    link.innerHTML = `<b>${escapeHtml(artifact.name || "خروجی آرتا")}</b><span>دانلود</span>`;
+    link.download = artifact.name || "simorgh-output";
+    link.innerHTML = `<b>${escapeHtml(artifact.name || "خروجی سیمرغ")}</b><span>دانلود</span>`;
     return link;
   }
   if (!compact || kind === "video" || kind === "image") {
     const caption = document.createElement("div");
     caption.className = "media-caption";
-    caption.innerHTML = `<span>${escapeHtml(artifact.name || "خروجی آرتا")}</span><div class="media-actions"><a href="${escapeHtml(url)}" target="_blank" rel="noopener">باز کردن</a><a href="${escapeHtml(url)}" download>دانلود</a></div>`;
+    caption.innerHTML = `<span>${escapeHtml(artifact.name || "خروجی سیمرغ")}</span><div class="media-actions"><a href="${escapeHtml(url)}" target="_blank" rel="noopener">باز کردن</a><a href="${escapeHtml(url)}" download>دانلود</a></div>`;
     card.appendChild(caption);
   }
   return card;
@@ -381,7 +427,7 @@ async function downloadMediaItem(item, button, container) {
       body: JSON.stringify({
         url,
         media_type: item.kind || item.media_type || "image",
-        title: item.title || "ARTA media",
+        title: item.title || "Simorgh media",
       }),
     });
     const payload = await response.json().catch(() => ({}));
@@ -500,7 +546,7 @@ function renderResult(message, result, { nested = false, openResearch = false } 
     const excerpt = result.music.start !== undefined
       ? ` · بازهٔ ${Number(result.music.start).toFixed(1)} تا ${Number(result.music.end).toFixed(1)} ثانیه`
       : "";
-    music.textContent = `موسیقی: ${result.music.source === "user-provided" ? "منبع انتخاب‌شده" : "قطعهٔ اورجینال ARTA"}${excerpt}`;
+    music.textContent = `موسیقی: ${result.music.source === "user-provided" ? "منبع انتخاب‌شده" : "قطعهٔ اورجینال سیمرغ"}${excerpt}`;
     container.appendChild(music);
   }
   const rendered = new Set();
@@ -567,7 +613,7 @@ function showError(message, text) {
 
 async function pollJob(jobId, message) {
   for (let attempt = 0; attempt < 1800; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, attempt < 5 ? 450 : 850));
+    await new Promise((resolve) => setTimeout(resolve, attempt < 8 ? 250 : attempt < 24 ? 500 : 850));
     const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" });
     if (!response.ok) throw new Error("وضعیت اجرا از سرور دریافت نشد.");
     const job = (await response.json()).job;
@@ -629,7 +675,7 @@ async function submitCommand(rawText) {
   addUserMessage(text);
   input.value = "";
   input.style.height = "42px";
-  const message = addAgentMessage("در حال فهم دستور و انتخاب ابزارها…");
+  const message = addAgentMessage("دستور برای اجرا به سرور سیمرغ ارسال شد.");
   try {
     const response = await fetch("/api/agent/command", {
       method: "POST",
@@ -643,8 +689,15 @@ async function submitCommand(rawText) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.detail || "دستور برای اجرا پذیرفته نشد.");
     if (payload.plan) showPlan(message, payload.plan);
-    if (payload.reply && message.answer.querySelector("p")?.textContent === "در حال فهم دستور و انتخاب ابزارها…") {
+    if (payload.reply && message.answer.querySelector("p")?.textContent === "دستور برای اجرا به سرور سیمرغ ارسال شد.") {
       message.answer.innerHTML = `<p>${escapeHtml(payload.reply)}</p>`;
+    }
+    if (payload.fast_path) {
+      showJob(message, {
+        status: "completed",
+        activities: Array.isArray(payload.activities) ? payload.activities : [],
+        logs: [],
+      });
     }
     if (payload.job) {
       showJob(message, payload.job);
@@ -654,7 +707,7 @@ async function submitCommand(rawText) {
     }
   } catch (error) {
     if (!message.trace.hidden) message.traceState.textContent = "متوقف شد";
-    showError(message, error.message || "خطای ارتباط با آرتا.");
+    showError(message, error.message || "خطای ارتباط با سیمرغ.");
   } finally {
     busy = false;
     sendButton.disabled = false;

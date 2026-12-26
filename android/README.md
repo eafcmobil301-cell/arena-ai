@@ -1,6 +1,6 @@
-# ARTA Studio for Android
+# سیمرغ برای Android
 
-This is a small native Android WebView shell for the live ARTA Studio server. It is deliberately not a second local agent: chat requests use the same ARTA server and Agent Bridge as the web preview, so the phone and desktop share the same conversation backend.
+This is a small native Android WebView shell for the live Simorgh server. It is deliberately not a second local agent: chat requests use the same Simorgh server and Agent Bridge as the web preview, so the phone and desktop share the same conversation backend.
 
 Features:
 
@@ -35,4 +35,4 @@ Then run:
 python android/build_apk.py --toolchain /path/to/toolchain
 ```
 
-The signed APK is written to `arta_studio/static/downloads/ARTA-Studio.apk`. The build script generates a private signing key under `arta_studio/data/android-signing/` on first use. Keep that key: Android requires the same signature to install future updates.
+The signed APK is written to `arta_studio/static/downloads/Simorgh-Studio.apk`. The build script generates a private signing key under `arta_studio/data/android-signing/` on first use. Keep that key: Android requires the same signature to install future updates.

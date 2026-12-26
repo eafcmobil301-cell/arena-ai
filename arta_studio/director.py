@@ -1,4 +1,4 @@
-"""Autonomous multi-scene video director for ARTA Studio.
+"""Autonomous multi-scene video director for Simorgh Studio.
 
 Turns one high-level sentence into a storyboard, animated scenes, transitions,
 typography and an original soundtrack.  It is intentionally offline and does
@@ -72,13 +72,13 @@ def _scene(
 
 def capabilities_storyboard() -> list[dict]:
     return [
-        _scene("hero", "آرتا", "از یک جمله، تا یک ویدیوی کامل", eyebrow="AUTONOMOUS CREATIVE AGENT", icon="spark", palette="violet", duration=3.8),
+        _scene("hero", "سیمرغ", "از یک جمله، تا یک ویدیوی کامل", eyebrow="AUTONOMOUS CREATIVE AGENT", icon="spark", palette="violet", duration=3.8),
         _scene("feature", "می‌فهمم", "فارسی · English · فرمان صوتی", eyebrow="01 / UNDERSTAND", icon="mic", palette="ocean", duration=3.0),
         _scene("cards", "می‌سازم و ادیت می‌کنم", "از ایده تا خروجی قابل انتشار", eyebrow="02 / CREATE", bullets=["موشن چندصحنه‌ای", "برش و زیرنویس", "ری‌فریم و حذف سکوت"], icon="layers", palette="violet", duration=3.8),
         _scene("feature", "می‌شنوم", "ریتم، بلندی، سکوت و رنگ صدا", eyebrow="03 / LISTEN", icon="wave", palette="ocean", duration=3.0),
         _scene("feature", "تصویر و لوگو می‌سازم", "پوستر · کاور · SVG و PNG", eyebrow="04 / DESIGN", icon="image", palette="sunset", duration=3.0),
         _scene("terminal", "ابزارها را به کار می‌گیرم", "Search · Music · FFmpeg · GitHub", eyebrow="05 / CONNECT", bullets=["search.web", "music.mix", "github.import"], icon="code", palette="gold", duration=3.6),
-        _scene("outro", "یک دستور بده.", "ARTA STUDIO · LOCAL-FIRST", eyebrow="ساخته‌شده با آرتا", icon="logo", palette="violet", duration=3.4),
+        _scene("outro", "یک دستور بده.", "SIMORGH STUDIO · LOCAL-FIRST", eyebrow="ساخته‌شده با سیمرغ", icon="logo", palette="violet", duration=3.4),
     ]
 
 
@@ -165,7 +165,7 @@ def _motion_storyboard(
     research: dict,
     seed: int,
 ) -> list[dict]:
-    topic = clean_text(subject or research.get("query") or "آرتا")[:90]
+    topic = clean_text(subject or research.get("query") or "سیمرغ")[:90]
     title = clean_text(headline or topic)[:90]
     support = clean_text(subtitle or "")[:160]
     images = [item for item in (research.get("images") or []) if item.get("path")]
@@ -183,7 +183,7 @@ def _motion_storyboard(
                 support or topic,
                 design=design,
                 category=category,
-                eyebrow=("ARTA / KINETIC TYPE", "02 / FORM & MOTION", "ARTA STUDIO")[index],
+                eyebrow=("SIMORGH / KINETIC TYPE", "02 / FORM & MOTION", "SIMORGH STUDIO")[index],
                 duration=duration,
                 image=image if index == 1 else None,
                 style=(seed + index * 2) % 5,
@@ -226,11 +226,11 @@ def _research_storyboard(
         frames.extend(fallback_titles(topic))
 
     capability_request = any(
-        word in prompt for word in ("قابلیت", "خودت", "خودتو", "خودش", "خودشو", "آرتا")
+        word in prompt for word in ("قابلیت", "خودت", "خودتو", "خودش", "خودشو", "آرتا", "سیمرغ")
     ) and any(word in prompt for word in ("معرفی", "قابلیت", "خودت", "خودتو"))
     if capability_request:
         scenes = capabilities_storyboard()
-        capability_design = design_for("ARTA capabilities", "tech", topic_seed)
+        capability_design = design_for("Simorgh capabilities", "tech", topic_seed)
         for index, scene in enumerate(scenes):
             scene["design"] = capability_design
             scene["visual_system"] = capability_design.get("name")
@@ -331,7 +331,7 @@ def _research_storyboard(
             str(brief.get("lead") or topic),
             design=design,
             category=category,
-            eyebrow=str(brief.get("eyebrow") or "ARTA / RESEARCH & DESIGN"),
+            eyebrow=str(brief.get("eyebrow") or "SIMORGH / RESEARCH & DESIGN"),
             duration=(3.1, 3.5, 2.8, 3.9)[(composition + seed) % 4],
             image=hero_image,
             video=video_assets[0] if video_assets else None,
@@ -385,7 +385,7 @@ def _research_storyboard(
             )
         )
 
-    source_note = f"{len(sources)} منبع · {design.get('name')}" if sources else str(design.get("name") or "ARTA STUDIO")
+    source_note = f"{len(sources)} منبع · {design.get('name')}" if sources else str(design.get("name") or "SIMORGH STUDIO")
     scenes.append(
         _designed_scene(
             "outro",
@@ -393,7 +393,7 @@ def _research_storyboard(
             source_note,
             design=design,
             category=category,
-            eyebrow="RESEARCHED & DIRECTED BY ARTA" if sources else "DIRECTED BY ARTA",
+            eyebrow="RESEARCHED & DIRECTED BY SIMORGH" if sources else "DIRECTED BY SIMORGH",
             duration=(2.7, 3.2, 2.4, 3.6)[(composition + seed) % 4],
             style=(seed + len(scenes)) % 5,
             variant=(composition + seed + len(scenes) * 3) % 12,
@@ -441,7 +441,7 @@ def build_storyboard(
                     scene["duration"] *= correction
         return scenes
     capability_request = any(
-        word in lowered for word in ("قابلیت", "خودت", "خودتو", "خودش", "خودشو", "آرتا", "arta")
+        word in lowered for word in ("قابلیت", "خودت", "خودتو", "خودش", "خودشو", "آرتا", "سیمرغ", "arta", "simorgh")
     ) and any(word in lowered for word in ("معرفی", "قابلیت", "خودت", "خودتو", "خودش", "خودشو"))
     if capability_request:
         scenes = capabilities_storyboard()
@@ -456,7 +456,7 @@ def build_storyboard(
                 "hero",
                 title,
                 brand,
-                eyebrow="ARTA / BRAND FILM",
+                eyebrow="SIMORGH / BRAND FILM",
                 icon="spark",
                 palette="violet",
                 duration=3.6,
@@ -493,7 +493,7 @@ def build_storyboard(
                 "outro",
                 title,
                 brand,
-                eyebrow="ARTA STUDIO",
+                eyebrow="SIMORGH STUDIO",
                 icon="logo",
                 palette="violet",
                 duration=3.2,
@@ -508,7 +508,7 @@ def build_storyboard(
         if not content:
             content = [topic]
         scenes = [
-            _scene("hero", topic, "یک روایت کوتاه، ساخته‌شده از دستور تو", eyebrow="ARTA / AUTO-DIRECTED", icon="spark", palette="violet", duration=3.6),
+            _scene("hero", topic, "یک روایت کوتاه، ساخته‌شده از دستور تو", eyebrow="SIMORGH / AUTO-DIRECTED", icon="spark", palette="violet", duration=3.6),
         ]
         palettes = ["ocean", "sunset", "gold", "violet"]
         layouts = ["feature", "cards", "feature", "terminal"]
@@ -529,7 +529,7 @@ def build_storyboard(
                 )
             )
         scenes.append(
-            _scene("outro", "ساخته‌شده با آرتا", "یک دستور دیگر هم بده", eyebrow="ARTA STUDIO", icon="logo", palette="violet", duration=3.0)
+            _scene("outro", "ساخته‌شده با سیمرغ", "یک دستور دیگر هم بده", eyebrow="SIMORGH STUDIO", icon="logo", palette="violet", duration=3.0)
         )
     if total_duration:
         total_duration = min(45.0, max(8.0, float(total_duration)))
@@ -607,7 +607,7 @@ def _topic_category(text: str) -> str:
         ("space", ("فضا", "سیاره", "کهکشان", "space", "planet", "galaxy", "star")),
         ("music", ("موسیقی", "آهنگ", "موزیک", "music", "song")),
         ("book", ("کتاب", "ادبیات", "book", "literature", "study")),
-        ("tech", ("فناوری", "تکنولوژی", "هوش مصنوعی", "technology", "artificial intelligence", "arta", "آرتا")),
+        ("tech", ("فناوری", "تکنولوژی", "هوش مصنوعی", "technology", "artificial intelligence", "arta", "آرتا", "simorgh", "سیمرغ")),
         ("nature", ("طبیعت", "گل", "گیاه", "nature", "flower", "garden")),
         ("bread", ("نان‌پزی", "نان پزی", "خمیرترش", "خمیر ترش", "sourdough", "bread baking")),
         ("food", ("غذا", "رستوران", "food", "restaurant", "آشپزی")),
@@ -1274,7 +1274,7 @@ def _render_scene(
     top = int(height * 0.065)
 
     brand_font = load_font(max(11, int(width * 0.014)), "medium")
-    draw.text((margin, top), "ARTA / DIRECTOR", font=brand_font, fill=(255, 255, 255, 150))
+    draw.text((margin, top), "SIMORGH / DIRECTOR", font=brand_font, fill=(255, 255, 255, 150))
     counter = f"{scene_index + 1:02d} — {scene_count:02d}"
     counter_box = draw.textbbox((0, 0), counter, font=brand_font)
     draw.text((width - margin - (counter_box[2] - counter_box[0]), top), counter, font=brand_font, fill=(255, 255, 255, 130))
@@ -1797,8 +1797,8 @@ def create_directed_video(
     duration = cursor
     total_frames = int(duration * fps)
 
-    music_path = TMP_DIR / f"arta-director-{output_path.stem}.wav"
-    music_info: dict = {"source": "ARTA Original", "generated": True}
+    music_path = TMP_DIR / f"simorgh-director-{output_path.stem}.wav"
+    music_info: dict = {"source": "Simorgh Original", "generated": True}
     if sound:
         from .search_service import detect_mood
 
@@ -1810,9 +1810,9 @@ def create_directed_video(
         if not explicit_mood:
             mood = ("calm", "ambient", "epic", "energy")[seed % 4]
         generate_music(music_path, mood=mood, duration=min(90, duration + 1), seed=seed % 100000)
-        music_info = {"source": "ARTA Original", "generated": True, "mood": mood}
+        music_info = {"source": "Simorgh Original", "generated": True, "mood": mood}
         if music_source and Path(music_source).is_file():
-            excerpt_path = TMP_DIR / f"arta-director-{output_path.stem}-excerpt.wav"
+            excerpt_path = TMP_DIR / f"simorgh-director-{output_path.stem}-excerpt.wav"
             source_start = max(0.0, float(music_start or 0.0))
             requested_end = float(music_end) if music_end is not None else None
             source_duration = max(0.5, duration + 0.3)

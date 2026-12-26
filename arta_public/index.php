@@ -143,7 +143,7 @@ try {
                     'created_at' => $now,
                     'updated_at' => $now,
                     'logs' => [
-                        ['at' => $now, 'message' => 'پیام کاربر در پل عمومی آرتا ثبت شد'],
+                        ['at' => $now, 'message' => 'پیام کاربر در پل عمومی سیمرغ ثبت شد'],
                     ],
                     'result' => null,
                     'error' => null,
@@ -300,7 +300,7 @@ try {
             $conversationId = (string) ($request['conversation_id'] ?? '');
             $request['messages'] = $conversationId !== '' ? simorgh_conversation_messages($conversationId) : [];
             $request['history'] = is_array($request['context'] ?? null) ? $request['context'] : [];
-            return $request;
+            return simorgh_agent_enrich_request($request);
         }, $pending);
         arta_json(['requests' => $pending, 'agent_id' => $agentId, 'dispatch' => $dispatch]);
     }
@@ -317,7 +317,7 @@ try {
             $conversationId = (string) ($request['conversation_id'] ?? '');
             $request['messages'] = $conversationId !== '' ? simorgh_conversation_messages($conversationId) : [];
             $request['history'] = is_array($request['context'] ?? null) ? $request['context'] : [];
-            arta_json(['request' => $request]);
+            arta_json(['request' => simorgh_agent_enrich_request($request)]);
         }
         arta_error('روش درخواست پشتیبانی نمی‌شود.', 405);
     }
@@ -360,6 +360,7 @@ try {
         $conversationId = (string) ($request['conversation_id'] ?? '');
         $request['messages'] = $conversationId !== '' ? simorgh_conversation_messages($conversationId) : [];
         $request['history'] = is_array($request['context'] ?? null) ? $request['context'] : [];
+        $request = simorgh_agent_enrich_request($request);
         simorgh_admin_audit('agent_bridge_request_claim', ['agent_id' => $agentId, 'request_id' => $requestId]);
         arta_json(['request' => $request]);
     }
@@ -408,6 +409,9 @@ try {
         }
         if (empty($result['stages']) && !empty($request['stages']) && is_array($request['stages'])) {
             $result['stages'] = $request['stages'];
+        }
+        if (empty($result['activities']) && !empty($request['activities']) && is_array($request['activities'])) {
+            $result['activities'] = $request['activities'];
         }
         if (empty($result['preview']) && !empty($request['preview_result']) && is_array($request['preview_result'])) {
             $result['preview'] = $request['preview_result'];
@@ -553,7 +557,7 @@ try {
                 'created_at' => $now,
                 'updated_at' => $now,
                 'logs' => [
-                    ['at' => $now, 'message' => 'پیام کاربر در پل عمومی آرتا ثبت شد'],
+                    ['at' => $now, 'message' => 'پیام کاربر در پل عمومی سیمرغ ثبت شد'],
                 ],
                 'result' => null,
                 'error' => null,
@@ -816,8 +820,8 @@ try {
         arta_json(['items' => []]);
     }
 
-    arta_error('این مسیر در پل عمومی آرتا فعال نیست.', 404);
+    arta_error('این مسیر در پل عمومی سیمرغ فعال نیست.', 404);
 } catch (Throwable $error) {
-    error_log('ARTA public bridge: ' . $error->getMessage());
-    arta_error('خطای داخلی پل آرتا.', 500);
+    error_log('Simorgh public bridge: ' . $error->getMessage());
+    arta_error('خطای داخلی پل سیمرغ.', 500);
 }

@@ -15,7 +15,7 @@ from typing import Iterable
 
 from .music_synth import MOODS
 
-USER_AGENT = "ARTA-Studio/1.0 (+local creative agent)"
+USER_AGENT = "Simorgh-Studio/1.0 (+local creative agent)"
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".opus"}
 
 
@@ -587,7 +587,7 @@ def search_music(query: str, catalog: Iterable[dict], local_audio: Iterable[dict
         for word in re.split(r"\s+", lowered):
             if len(word) > 1 and word in haystack:
                 score += 2
-        scored.append((score, {**item, "source": "ARTA Original", "kind": "music", "local": True}))
+        scored.append((score, {**item, "source": "Simorgh Original", "kind": "music", "local": True}))
     for item in local_audio:
         if item.get("path") in catalog_paths:
             continue

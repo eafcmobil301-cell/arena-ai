@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import mimetypes
 import os
 import re
@@ -61,22 +62,22 @@ def _bridge_authorized(request: Request) -> None:
 async def lifespan(_: FastAPI):
     """Create a demo clip and an original music library on a fresh install."""
     if not any(item.get("source") == "demo" for item in files.list(100)):
-        demo_path = OUTPUT_DIR / "arta-demo.mp4"
+        demo_path = OUTPUT_DIR / "simorgh-demo.mp4"
         if not demo_path.exists():
             create_motion_video(
                 demo_path,
-                title="آرتا",
+                title="سیمرغ",
                 subtitle="برای تست، یک دستور بده.",
                 aspect="16:9",
                 duration=6,
                 palette="violet",
                 sound=True,
             )
-        files.add(demo_path, name="ARTA-demo.mp4", kind="video", source="demo")
+        files.add(demo_path, name="Simorgh-demo.mp4", kind="video", source="demo")
     known_paths = {record["path"] for record in files.records()}
     for item in seed_music_library(MUSIC_DIR):
         if item["path"] not in known_paths:
-            files.add(Path(item["path"]), name=f"ARTA-{item['mood']}.wav", kind="audio", source="music-library")
+            files.add(Path(item["path"]), name=f"Simorgh-{item['mood']}.wav", kind="audio", source="music-library")
     yield
 
 
@@ -103,13 +104,131 @@ class CommandRequest(BaseModel):
     subtitle_file_id: str | None = None
 
 
+FAST_OPTION_LINES = "\n".join([
+    "• گفت‌وگو، نوشتن، ترجمه و خلاصه‌سازی",
+    "• پژوهش وب و گردآوری منابع",
+    "• ساخت تصویر، لوگو، ویدیو، صدا و موسیقی",
+    "• برنامه‌نویسی، اجرای کد و ساخت پروژه",
+    "• ساخت اپلیکیشن با پیش‌نمایش و خروجی ZIP",
+    "• تحلیل داده، Excel، PDF، Word و PowerPoint",
+    "• ویرایش ویدیو، زیرنویس و خروجی شبکه‌های اجتماعی",
+])
+
+
+def _fast_number(value: str) -> str:
+    return value.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+
+
+def _safe_arithmetic(expression: str) -> float | None:
+    if len(expression) > 100 or not re.fullmatch(r"[0-9+\-*/().\s]+", expression):
+        return None
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return None
+
+    def evaluate(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return evaluate(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            value = evaluate(node.operand)
+            return value if isinstance(node.op, ast.UAdd) else -value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+            left, right = evaluate(node.left), evaluate(node.right)
+            if isinstance(node.op, ast.Add):
+                return left + right
+            if isinstance(node.op, ast.Sub):
+                return left - right
+            if isinstance(node.op, ast.Mult):
+                return left * right
+            if abs(right) < 1e-15:
+                raise ValueError("division by zero")
+            return left / right
+        raise ValueError("unsupported expression")
+
+    try:
+        result = evaluate(tree)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return result if result == result and abs(result) != float("inf") else None
+
+
+def fast_local_answer(message: str) -> str | None:
+    """Deterministic answers for short requests; never calls an external model."""
+    original = message.strip()
+    if not original or len(original) > 500:
+        return None
+    normalized = original.replace("\u200c", " ").replace("ي", "ی").replace("ك", "ک")
+    normalized = re.sub(r"[\u064b-\u065f\u0670]", "", normalized)
+    normalized = re.sub(r"\s+", " ", normalized).strip().lower()
+    # Small talk is short and unambiguous; punctuation and half-spaces should
+    # not force it through the slow agent path.
+    smalltalk = re.sub(r"[^\w\s]", " ", normalized)
+    smalltalk = re.sub(r"\s+", " ", smalltalk).strip()
+    compact = smalltalk.replace(" ", "")
+    greetings = (
+        "سلام", "سلام علیکم", "سلامعلیکم", "درود", "درود بر تو", "وقت بخیر",
+        "صبح بخیر", "عصر بخیر", "شب بخیر", "hello", "hi", "hey",
+        "good morning", "good evening",
+    )
+    if smalltalk in greetings or compact in {"سلامعلیکم", "hello", "hi", "hey"}:
+        return "سلام! من سیمرغم. چطور می‌تونم کمکت کنم؟"
+    wellbeing = r"(?:چطور(?:ی|ید)?|چطوری|خوبی|خوبین|چطوره|حالت(?:ون)? (?:چطوره|چطوری|خوبه)|how are you|how are you doing|how is it going)"
+    greeting_prefix = r"(?:(?:سلام|سلام علیکم|درود|وقت بخیر|hello|hi|hey)\s+)?"
+    if re.fullmatch(rf"{greeting_prefix}{wellbeing}", smalltalk):
+        return "خوبم، ممنون! آماده‌ام برای گفت‌وگو، پاسخ سریع و انجام کار با ابزارها. تو چطوری؟"
+    intro_patterns = (
+        r"(?:از\s+)?(?:خودت|خودتون|خودتو)(?:\s+رو)?\s*.{0,30}(?:بگو|بگین|معرفی|کی هستی|کیستی|چیستی|چی هستی)",
+        r"(?:سیمرغ|تو)\s*.{0,28}(?:معرفی|کی هستی|کیستی|چیستی|چیه|چی هستی|who are you|introduce yourself|about you)",
+        r"(?:معرفی(?: خود)?|درباره\s+خودت|about you|who are you|introduce yourself|کی هستی|کیستی|چیستی)",
+    )
+    if any(re.fullmatch(pattern, smalltalk) for pattern in intro_patterns):
+        return f"من سیمرغم؛ دستیار هوشمند فارسی برای پاسخ، پژوهش و انجام کار با ابزارهای واقعی.\n\n{FAST_OPTION_LINES}\n\nکافیه بگی چی لازم داری؛ مراحل واقعی اجرا و فایل خروجی همین‌جا نمایش داده می‌شود."
+    option_patterns = (
+        r"(?:راهنما|help|menu|options|tools|ابزارها|امکانات|قابلیت(?:ها|ات)?|گزینه(?:ها|‌ها)?|what can you do)",
+        r"چه\s*کار(?:هایی|ها|ی)?\s*(?:بلدی|می\s*(?:تونی|توانی)|می\s*کنم)|چکار\s*(?:بلدی|می\s*(?:تونی|توانی)|می\s*کنم)|چی\s*بلدی",
+        r"(?:چه|کدام|چیا)\s+(?:ابزار|ابزارها|ابزارهایی|امکانات|قابلیت|قابلیت‌ها|گزینه|گزینه‌ها)\s*(?:داری|دارید|هست|هستند|می\s*(?:تونی|توانی)|بلدی)?",
+        r"(?:فهرست|لیست|همه|تمامی)\s+(?:گزینه|ابزار|قابلیت|امکانات)",
+    )
+    if any(re.fullmatch(pattern, smalltalk) for pattern in option_patterns):
+        return f"گزینه‌های سیمرغ:\n{FAST_OPTION_LINES}\n\nاز دکمهٔ «ابزارها» کنار کادر پیام هم می‌توانی مستقیماً یکی را انتخاب کنی."
+
+    candidate = normalized.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    candidate = candidate.replace("×", "*").replace("x", "*").replace("X", "*").replace("÷", "/").replace("،", "")
+    candidate = candidate.replace("＝", "=").replace("=", "")
+    candidate = re.sub(r"^(?:لطفا\s+)?(?:محاسبه(?:\s+کن)?|حساب\s*کن|حاصل|چقدر\s*(?:می\s*)?شود|چند\s*(?:می\s*)?شود|what is|calculate|compute|how much is)\s*", "", candidate)
+    candidate = re.sub(r"(?:ضرب\s*در|ضربدر)", "*", candidate)
+    candidate = re.sub(r"(?:تقسیم\s*بر|تقسیم)", "/", candidate)
+    candidate = re.sub(r"(?:به\s*علاوه|بعلاوه|به\s*اضافه)", "+", candidate)
+    candidate = re.sub(r"(?:منهای|منها)", "-", candidate)
+    candidate = re.sub(r"[؟?]+$", "", candidate)
+    candidate = re.sub(
+        r"(?:\s*(?:برابر\s*(?:است|می\s*شود|میشه)?|می\s*شود|میشه|چند|چقدر))+\s*$",
+        "",
+        candidate,
+    ).strip()
+    candidate = re.sub(r"[؟?]+$", "", candidate).strip()
+    if not candidate or not re.search(r"\d", candidate) or not re.search(r"[+\-*/]", candidate):
+        return None
+    result = _safe_arithmetic(candidate)
+    if result is None:
+        return None
+    rounded = round(result, 10)
+    plain = f"{rounded:.10f}".rstrip("0").rstrip(".") or "0"
+    if plain == "-0":
+        plain = "0"
+    return f"{_fast_number(candidate)} = {_fast_number(plain)}"
+
+
 class BridgeResponse(BaseModel):
     answer: str = Field(min_length=1, max_length=30000)
     result: dict = Field(default_factory=dict)
 
 
 class MotionRequest(BaseModel):
-    title: str = Field(default="آرتا", min_length=1, max_length=160)
+    title: str = Field(default="سیمرغ", min_length=1, max_length=160)
     subtitle: str = Field(default="", max_length=300)
     aspect: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1|4:5)$")
     duration: float = Field(default=4.0, ge=2.0, le=12.0)
@@ -136,7 +255,7 @@ class ImageRequest(BaseModel):
 
 
 class LogoRequest(BaseModel):
-    name: str = Field(default="ARTA", min_length=1, max_length=60)
+    name: str = Field(default="Simorgh", min_length=1, max_length=60)
     slogan: str = Field(default="", max_length=90)
     palette: str = Field(default="violet", pattern=r"^(violet|ocean|sunset|gold)$")
     symbol: str = Field(default="spark", pattern=r"^(spark|play|code|wave|hex)$")
@@ -355,7 +474,7 @@ async def tools() -> dict:
                 "category": "Brand",
                 "status": "active",
                 "description": "ساخت هم‌زمان لوگو، قفل‌بندی، پوستر و ویدیوی اینترو برای برند.",
-                "example": "برای برند «آرتا» کیت برند کامل بساز",
+                "example": "برای برند «سیمرغ» کیت برند کامل بساز",
             },
             {
                 "id": "social.pack",
@@ -375,7 +494,7 @@ async def tools() -> dict:
             },
             {
                 "id": "agent.planner",
-                "name": "مغز برنامه‌ریز آرتا",
+                "name": "مغز برنامه‌ریز سیمرغ",
                 "category": "Agent",
                 "status": "active" if (__import__("arta_studio.brain", fromlist=["brain_status"]).brain_status().get("configured")) else "local",
                 "description": "اتصال اختیاری به OpenAI/OpenRouter/Gemini/GitHub Models برای فهم موضوع و کارگردانی؛ مسیر قطعی محلی همیشه فعال است.",
@@ -396,7 +515,7 @@ async def tools() -> dict:
             },
             {
                 "id": "motion.render",
-                "name": "ARTA Motion Renderer",
+                "name": "Simorgh Motion Renderer",
                 "category": "Motion",
                 "status": "active",
                 "description": "تایپوگرافی متحرک فارسی، ذرات، گرید، گرادیان و موسیقی متنی داخلی.",
@@ -406,7 +525,7 @@ async def tools() -> dict:
                 "name": "Browser Speech",
                 "category": "Voice",
                 "status": "browser",
-                "description": "تبدیل گفتار فارسی به دستور با Web Speech API در Chrome/Edge؛ بدون آپلود صدا به ARTA.",
+                "description": "تبدیل گفتار فارسی به دستور با Web Speech API در Chrome/Edge؛ بدون آپلود صدا به Simorgh.",
             },
             {
                 "id": "audio.listen",
@@ -624,6 +743,16 @@ async def agent_bridge_claim(request_id: str, request: Request) -> dict:
         raise HTTPException(status_code=404, detail="درخواست پیدا نشد.")
 
 
+@app.post("/api/agent-bridge/requests/{request_id}/progress")
+async def agent_bridge_progress(request_id: str, request: Request, payload: dict) -> dict:
+    _bridge_authorized(request)
+    try:
+        item = bridge.record_progress(request_id, payload)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="درخواست پیدا نشد.")
+    return {"request": item}
+
+
 @app.post("/api/agent-bridge/requests/{request_id}/respond")
 async def agent_bridge_respond(
     request_id: str,
@@ -642,6 +771,20 @@ async def agent_bridge_respond(
 
 @app.post("/api/agent/command")
 async def agent_command(payload: CommandRequest) -> dict:
+    fast = fast_local_answer(payload.message) if not payload.file_id else None
+    if fast is not None:
+        return {
+            "plan": {"intent": "fast", "reply": fast, "steps": []},
+            "reply": fast,
+            "fast_path": True,
+            "activities": [{
+                "id": uuid.uuid4().hex[:16],
+                "type": "local",
+                "title": "پاسخ مستقیم سیمرغ",
+                "message": "بدون صف و بدون تماس با سرویس بیرونی، روی همین سرور انجام شد.",
+                "status": "completed",
+            }],
+        }
     media_record = files.get(payload.file_id) if payload.file_id else None
     media_info = probe_media(Path(media_record["path"])) if media_record else {}
     if media_record:
@@ -988,10 +1131,10 @@ def _resolve_tool_worker(
         worker = jobs.run_srt_export(text, float(options.get("duration") or 30.0))
         title = "ساخت SRT"
     elif tool == "brand.kit":
-        name = str(options.get("name") or "ARTA").strip()[:60]
+        name = str(options.get("name") or "Simorgh").strip()[:60]
         worker = jobs.run_brand_kit(
             {
-                "name": name or "ARTA",
+                "name": name or "Simorgh",
                 "slogan": str(options.get("slogan") or "")[:90],
                 "palette": str(options.get("palette") or "violet"),
                 "symbol": str(options.get("symbol") or "spark"),
@@ -1054,7 +1197,7 @@ async def logo_generate(payload: LogoRequest) -> dict:
 @app.post("/api/demo")
 async def demo() -> dict:
     motion_options = {
-        "title": "آرتا",
+        "title": "سیمرغ",
         "subtitle": "ویدیوی آزمایشی برای تست دستورها و ابزارهای استودیو",
         "aspect": "16:9",
         "duration": 6.0,
@@ -1083,7 +1226,7 @@ async def get_job_plan(job_id: str) -> FileResponse:
     path = DATA_DIR / "outputs" / f"{job_id}-plan.json"
     if not path.exists():
         raise HTTPException(status_code=404, detail="فایل برنامه برای این Job وجود ندارد.")
-    return FileResponse(path, media_type="application/json", filename=f"arta-{job_id}-plan.json")
+    return FileResponse(path, media_type="application/json", filename=f"simorgh-{job_id}-plan.json")
 
 
 @app.post("/api/github/import")

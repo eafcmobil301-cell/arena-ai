@@ -1,4 +1,4 @@
-"""Run ARTA Studio: python -m arta_studio"""
+"""Run Simorgh Studio: python -m arta_studio"""
 
 from __future__ import annotations
 

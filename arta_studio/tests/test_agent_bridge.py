@@ -53,3 +53,45 @@ def test_brain_status_only_uses_bridge_when_enabled(tmp_path: Path, monkeypatch)
     status = brain.brain_status()
     assert status["configured"] is True
     assert status["provider"] == "arena-agent-bridge"
+
+def test_agent_bridge_merges_real_activity_updates(tmp_path: Path, monkeypatch):
+    import arta_studio.agent_bridge as module
+
+    monkeypatch.setattr(module, "DATA_DIR", tmp_path)
+    bridge = module.AgentBridge()
+    request = bridge.create("یک خروجی واقعی بساز", file_id=None)
+
+    running = bridge.record_progress(
+        request["id"],
+        {
+            "activity": {
+                "id": "render-1",
+                "type": "code",
+                "status": "running",
+                "title": "FFmpeg",
+                "message": "رندر واقعی روی سرور",
+                "command": "ffmpeg -i input.mp4 output.mp4",
+            },
+            "message": "رندر واقعی روی سرور",
+            "stage": "coding",
+        },
+    )
+    assert running["progress_stage"] == "coding"
+    assert running["activities"][0]["status"] == "running"
+
+    completed = bridge.record_progress(
+        request["id"],
+        {
+            "activity": {
+                "id": "render-1",
+                "type": "code",
+                "status": "completed",
+                "output": "exit 0",
+            }
+        },
+    )
+    activities = completed["activities"]
+    assert len(activities) == 1
+    assert activities[0]["status"] == "completed"
+    assert activities[0]["command"] == "ffmpeg -i input.mp4 output.mp4"
+    assert activities[0]["output"] == "exit 0"

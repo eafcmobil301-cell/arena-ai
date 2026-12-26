@@ -1,8 +1,8 @@
-"""Local request bridge between ARTA's chat and the connected Arena agent.
+"""Local request bridge between Simorgh's chat and the connected Arena agent.
 
 The bridge is intentionally explicit: a heartbeat marks the agent online,
 requests are claimed before they are answered, and every response is tied to
-the original request.  When the agent goes away, ARTA can fall back to its
+the original request.  When the agent goes away, Simorgh can fall back to its
 normal local planner instead of leaving the user waiting.
 """
 
@@ -96,6 +96,13 @@ class AgentBridge:
             "claimed_at": None,
             "answered_at": None,
             "response": None,
+            "execution_contract": (
+                "Use real tools only. Report each actual operation to "
+                f"/api/agent-bridge/requests/{request_id}/progress with "
+                "activity={id,type,status,title,message,code|command,query,url,path,output}. "
+                "Reuse the same activity id for running/completed updates. "
+                "Never invent thinking, progress, sources, files, or results."
+            ),
         }
         with self.lock:
             payload = self._read()
@@ -145,6 +152,68 @@ class AgentBridge:
             item["answered_at"] = utc_now()
             item["response"] = {"answer": answer[:30000], "result": result or {}}
             self._write(payload)
+            return item
+
+    def record_progress(self, request_id: str, payload: dict) -> dict:
+        """Store real operation updates sent by the connected Agent.
+
+        Activities are merged by id so an operation can transition from
+        running to completed without appearing twice.
+        """
+        with self.lock:
+            state = self._read()
+            item = state["requests"].get(request_id)
+            if not item:
+                raise KeyError(request_id)
+            incoming = []
+            raw = payload.get("activities")
+            if isinstance(raw, list):
+                incoming.extend(raw)
+            activity = payload.get("activity")
+            if isinstance(activity, dict):
+                incoming.append(activity)
+            elif isinstance(activity, str):
+                incoming.append({"type": activity})
+            if not incoming and any(payload.get(key) for key in ("code", "command", "query", "url", "path", "output")):
+                incoming.append(payload)
+            activities = item.get("activities") if isinstance(item.get("activities"), list) else []
+            positions = {
+                str(entry.get("id")): index
+                for index, entry in enumerate(activities)
+                if isinstance(entry, dict) and entry.get("id")
+            }
+            for candidate in incoming:
+                if not isinstance(candidate, dict):
+                    continue
+                activity_id = str(candidate.get("id") or "").strip()
+                if not activity_id:
+                    activity_id = uuid.uuid4().hex[:16]
+                record = {
+                    "id": activity_id,
+                    "at": utc_now(),
+                    **{key: value for key, value in candidate.items() if key != "id"},
+                }
+                if activity_id in positions:
+                    index = positions[activity_id]
+                    activities[index] = {**activities[index], **record}
+                else:
+                    positions[activity_id] = len(activities)
+                    activities.append(record)
+            item["activities"] = activities[-120:]
+            if isinstance(payload.get("progress"), (int, float)):
+                item["progress"] = max(0.0, min(0.99, float(payload["progress"])))
+            message = str(payload.get("message") or "").strip()
+            if not message and incoming:
+                latest = incoming[-1]
+                message = str(latest.get("message") or latest.get("title") or "").strip()
+            if message:
+                item["progress_message"] = message[:500]
+            stage = str(payload.get("stage") or "").strip()
+            if stage:
+                item["progress_stage"] = stage[:40]
+            item["progress_updated_at"] = utc_now()
+            state["requests"][request_id] = item
+            self._write(state)
             return item
 
     def status(self) -> dict:

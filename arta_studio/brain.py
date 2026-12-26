@@ -168,14 +168,14 @@ def _clean(value: Any, limit: int) -> str:
 def creative_direction(prompt: str, *, language_hint: str = "fa") -> dict | None:
     """Ask the configured brain for a validated creative brief.
 
-    Failure is non-fatal: ARTA falls back to its deterministic director and
+    Failure is non-fatal: Simorgh falls back to its deterministic director and
     exposes the provider failure in the job log rather than fabricating success.
     """
     provider = _provider()
     if not provider:
         return None
     system = (
-        "You are ARTA's research and creative director. Return one JSON object only. "
+        "You are Simorgh's research and creative director. Return one JSON object only. "
         "Understand Persian and English. Do not invent facts. Use concise factual "
         "scene copy, English visual search queries for stock media, and a distinct "
         "visual direction for the subject. Never request code execution."

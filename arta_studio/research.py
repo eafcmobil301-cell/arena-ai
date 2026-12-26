@@ -23,6 +23,7 @@ from PIL import Image, ImageOps
 
 from .config import OUTPUT_DIR, PACKAGE_DIR
 from .creative_brief import subject_brief, topic_category
+from .media import _emit_activity
 from .text_utils import clean_text
 from .search_service import (
     USER_AGENT,
@@ -188,7 +189,7 @@ def _download_assets(results: list[dict], limit: int) -> list[dict]:
             break
 
     def download(item: dict) -> dict | None:
-        filename = f"arta-research-{uuid.uuid4().hex[:12]}.jpg"
+        filename = f"simorgh-research-{uuid.uuid4().hex[:12]}.jpg"
         destination = OUTPUT_DIR / filename
         try:
             _safe_download_image(str(item.get("url")), destination)
@@ -263,7 +264,7 @@ CATEGORY_VISUAL_QUERIES = {
 def local_reference_assets(topic: str, category: str, limit: int = 4) -> list[dict]:
     """Return curated, clearly labelled assets when live search is unavailable.
 
-    These files are research references shipped with ARTA.  They are never
+    These files are research references shipped with Simorgh.  They are never
     counted as Google results; live Google attempts and their failures remain
     visible in the research payload.
     """
@@ -313,11 +314,11 @@ def local_reference_assets(topic: str, category: str, limit: int = 4) -> list[di
                 score,
                 tag_hits,
                 {
-                    "title": item.get("title") or "ARTA research reference",
+                    "title": item.get("title") or "Simorgh research reference",
                     "url": item.get("source_url"),
                     "page_url": item.get("source_url"),
                     "source_url": item.get("source_url"),
-                    "source": item.get("source") or "ARTA research library",
+                    "source": item.get("source") or "Simorgh research library",
                     "license": item.get("license") or "check-source-license",
                     "kind": "image",
                     "path": str(path),
@@ -360,7 +361,7 @@ def research_video(
     records exactly which sources were available.  Wikipedia/Wikimedia are
     complementary sources, not a substitute presented as Google.
     """
-    capability = any(word in prompt for word in ("خودت", "قابلیت", "آرتا")) and "معرفی" in prompt
+    capability = any(word in prompt for word in ("خودت", "قابلیت", "آرتا", "سیمرغ")) and "معرفی" in prompt
     brain = None
     if not capability:
         try:
@@ -371,7 +372,7 @@ def research_video(
             brain = None
     brain_usable = bool(brain and not brain.get("error") and (brain.get("subject") or brain.get("scenes")))
     if capability:
-        topic = "آرتا و قابلیت‌های Agent خلاق"
+        topic = "سیمرغ و قابلیت‌های Agent خلاق"
         research_query = "autonomous creative video agent tools"
         visual_query = "artificial intelligence video editing motion graphics"
     else:
@@ -383,6 +384,24 @@ def research_video(
         if brain_usable and brain.get("visual_queries"):
             visual_query = str(brain["visual_queries"][0])[:180]
     category = topic_category(f"{topic} {prompt}")
+    web_activity_id = uuid.uuid4().hex[:16]
+    image_activity_id = uuid.uuid4().hex[:16]
+    _emit_activity(
+        activity_id=web_activity_id,
+        type="search",
+        title="جست‌وجوی منابع موضوع",
+        message=f"جست‌وجوی «{research_query}»",
+        query=research_query,
+        status="running",
+    )
+    _emit_activity(
+        activity_id=image_activity_id,
+        type="search",
+        title="جست‌وجوی تصاویر مرجع",
+        message=f"جست‌وجوی تصاویر «{visual_query}»",
+        query=visual_query,
+        status="running",
+    )
     if status:
         status(f"جست‌وجوی Google برای «{research_query}» و گردآوری داده‌های موضوع…")
 
@@ -446,6 +465,32 @@ def research_video(
             # Public Google image URLs have no licence filter.  Keep them as
             # references and use open/reusable assets for the actual render.
             images = fallback_images
+
+    web_result_count = len(web.get("results") or [])
+    _emit_activity(
+        activity_id=web_activity_id,
+        status="completed",
+        output=(
+            f"{web_result_count} نتیجه از {web.get('provider') or 'منابع وب'}"
+            + (f"؛ {web.get('error')}" if web.get("error") else "")
+        ),
+    )
+    image_result_count = len(images.get("results") or [])
+    _emit_activity(
+        activity_id=image_activity_id,
+        status="completed",
+        output=f"{image_result_count} تصویر مرجع از {images.get('provider') or 'منابع تصویری'}",
+    )
+    for index, item in enumerate((wiki.get("results") or [])[:4]):
+        url = str(item.get("url") or "")
+        if url.startswith("https://"):
+            _emit_activity(
+                type="view",
+                title="بررسی منبع دانشنامه‌ای",
+                message=str(item.get("title") or "ویکی‌پدیا")[:180],
+                url=url,
+                status="completed",
+            )
 
     # Keyless Google results are real web results, but do not have a license
     # filter for images.  Only their text/video references are used.
@@ -514,6 +559,18 @@ def research_video(
     except Exception as exc:
         stock = {"images": [], "videos": [], "image_results": [], "video_results": [], "error": str(exc)[:200]}
 
+    for item in downloaded:
+        source_url = str(item.get("source_url") or item.get("page_url") or "")
+        if source_url.startswith("https://"):
+            _emit_activity(
+                type="view",
+                title="دریافت و بررسی تصویر مرجع",
+                message=str(item.get("title") or "تصویر مرجع")[:180],
+                url=source_url,
+                path=str(item.get("path") or ""),
+                status="completed",
+            )
+
     local_library_used = False
     if not downloaded:
         library_assets = local_reference_assets(topic, category, max_images)
@@ -523,7 +580,7 @@ def research_video(
             if status:
                 status(
                     f"جست‌وجوی مستقیم در دسترس نبود؛ {len(downloaded)} تصویر مرجع موضوعی "
-                    "از کتابخانهٔ شفاف ARTA برای صحنه‌ها انتخاب شد."
+                    "از کتابخانهٔ شفاف سیمرغ برای صحنه‌ها انتخاب شد."
                 )
 
     web_facts = [
@@ -537,10 +594,10 @@ def research_video(
         brief = {
             **brief,
             "category": "tech",
-            "eyebrow": "ARTA / AUTONOMOUS CREATIVE AGENT",
+            "eyebrow": "SIMORGH / AUTONOMOUS CREATIVE AGENT",
             "lead": "از یک دستور تا خروجی واقعی",
             "facts": [
-                "آرتا دستور فارسی و انگلیسی را به برنامه‌ای از ابزارهای قابل مشاهده تبدیل می‌کند.",
+                "سیمرغ دستور فارسی و انگلیسی را به برنامه‌ای از ابزارهای قابل مشاهده تبدیل می‌کند.",
                 "پژوهش، طراحی صحنه، تایپوگرافی، موسیقی و رندر در یک اجرای خودکار انجام می‌شوند.",
                 "خروجی نهایی داخل همان پیام ساخته می‌شود و ابزارها و منابع آن قابل بررسی‌اند.",
             ],
@@ -648,7 +705,7 @@ def research_video(
         provider_parts.append("Wikipedia")
     if downloaded:
         provider_parts.append(
-            "ARTA research library"
+            "Simorgh research library"
             if local_library_used
             else str(images.get("provider") or "image references")
         )
@@ -657,13 +714,13 @@ def research_video(
     if brain_usable:
         provider_parts.append(f"{brain.get('provider')} · {brain.get('model')}")
     if local_notes_used:
-        provider_parts.append("ARTA capability notes" if capability else "ARTA editorial notes")
+        provider_parts.append("Simorgh capability notes" if capability else "Simorgh editorial notes")
     provider = " + ".join(dict.fromkeys(provider_parts))
     if not provider:
         if capability:
-            provider = "ARTA capability notes"
+            provider = "Simorgh capability notes"
         elif local_notes_used:
-            provider = "ARTA editorial notes"
+            provider = "Simorgh editorial notes"
         else:
             provider = "no external results"
 
@@ -684,7 +741,7 @@ def research_video(
         note = "جست‌وجوی Google نتیجهٔ قابل استفاده نداشت؛ وضعیت منابع جایگزین در همین کارت مشخص است."
     if local_library_used:
         suffix = (
-            "تصاویر این اجرا از کتابخانهٔ مرجع موضوعی ARTA (منابع Wikimedia Commons)"
+            "تصاویر این اجرا از کتابخانهٔ مرجع موضوعی سیمرغ (منابع Wikimedia Commons)"
             " استفاده شده‌اند؛ این تصاویر نتیجهٔ جست‌وجوی زندهٔ Google نیستند."
         )
         note = f"{note} {suffix}" if note else suffix
@@ -732,7 +789,7 @@ def research_video(
             if brain
             else {"provider": "local-deterministic", "used": False}
         ),
-        "image_provider": "ARTA research library" if local_library_used else images.get("provider"),
+        "image_provider": "Simorgh research library" if local_library_used else images.get("provider"),
         "local_library_used": local_library_used,
         "web_result_count": len(web.get("results") or []),
         "google_configured": google_configured,

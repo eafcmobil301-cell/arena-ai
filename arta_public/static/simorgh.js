@@ -35,7 +35,10 @@ const state = {
   busy: false,
   attached: [],
   polling: null,
-  typingSignature: ""
+  worklogSignature: "",
+  agentOptions: [],
+  selectedTool: "",
+  toolCategory: "\u0647\u0645\u0647"
 };
 let toastTimer = null;
 function escapeHtml(value) {
@@ -179,6 +182,7 @@ async function loadBootstrap() {
   state.conversations = data.conversations || [];
   state.notifications = data.notifications || [];
   state.settings = data.settings || {};
+  state.agentOptions = data.agent_options || [];
   renderUser();
   renderModels();
   renderConversations();
@@ -278,30 +282,25 @@ function removeEmptyState() {
 }
 function progressStageLabel(stage) {
   const labels = {
-    received: "درخواست ثبت شد",
-    assigned: "در حال انتخاب Agent",
-    reading: "در حال خواندن گفت‌وگو",
-    planning: "در حال برنامه‌ریزی",
-    searching: "در حال جست‌وجو",
-    image: "در حال ساخت تصویر",
-    video: "در حال ساخت ویدیو",
-    audio: "در حال پردازش صدا",
-    coding: "در حال اجرا و ساخت",
-    writing: "در حال نوشتن پاسخ",
-    uploading: "در حال بارگذاری خروجی",
-    finalizing: "در حال جمع‌بندی",
-    delivering: "در حال تحویل به گفت‌وگو",
-    completed: "انجام شد"
+    received: "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u062B\u0628\u062A \u0634\u062F",
+    assigned: "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062A\u062E\u0627\u0628 Agent",
+    reading: "\u062F\u0631 \u062D\u0627\u0644 \u062E\u0648\u0627\u0646\u062F\u0646 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648",
+    planning: "\u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0646\u0627\u0645\u0647\u200C\u0631\u06CC\u0632\u06CC",
+    searching: "\u062F\u0631 \u062D\u0627\u0644 \u062C\u0633\u062A\u200C\u0648\u062C\u0648",
+    image: "\u062F\u0631 \u062D\u0627\u0644 \u0633\u0627\u062E\u062A \u062A\u0635\u0648\u06CC\u0631",
+    video: "\u062F\u0631 \u062D\u0627\u0644 \u0633\u0627\u062E\u062A \u0648\u06CC\u062F\u06CC\u0648",
+    audio: "\u062F\u0631 \u062D\u0627\u0644 \u067E\u0631\u062F\u0627\u0632\u0634 \u0635\u062F\u0627",
+    coding: "\u062F\u0631 \u062D\u0627\u0644 \u0627\u062C\u0631\u0627 \u0648 \u0633\u0627\u062E\u062A",
+    writing: "\u062F\u0631 \u062D\u0627\u0644 \u0646\u0648\u0634\u062A\u0646 \u067E\u0627\u0633\u062E",
+    uploading: "\u062F\u0631 \u062D\u0627\u0644 \u0628\u0627\u0631\u06AF\u0630\u0627\u0631\u06CC \u062E\u0631\u0648\u062C\u06CC",
+    finalizing: "\u062F\u0631 \u062D\u0627\u0644 \u062C\u0645\u0639\u200C\u0628\u0646\u062F\u06CC",
+    delivering: "\u062F\u0631 \u062D\u0627\u0644 \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648",
+    completed: "\u0627\u0646\u062C\u0627\u0645 \u0634\u062F"
   };
-  return labels[stage] || "در حال انجام دستور";
-}
-function progressStages(value) {
-  if (!value) return [];
-  const list = Array.isArray(value) ? value : [];
-  return list.filter((item) => item && (item.message || item.stage));
+  return labels[stage] || "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062C\u0627\u0645 \u062F\u0633\u062A\u0648\u0631";
 }
 function progressPreview(job) {
-  let preview = job.preview || (job.result && job.result.preview) || null;
+  let preview = job.preview || job.result && job.result.preview || null;
   if (!preview && job.status === "completed" && job.result) {
     preview = { primary: job.result.primary, artifacts: job.result.artifacts };
   }
@@ -352,18 +351,15 @@ function messageNode(message) {
       music.textContent = `\u0645\u0648\u0633\u06CC\u0642\u06CC: ${result.music.source === "user-provided" ? "\u0641\u0627\u06CC\u0644 \u0627\u0646\u062A\u062E\u0627\u0628\u06CC" : "\u0642\u0637\u0639\u0647\u0654 \u0627\u0648\u0631\u062C\u06CC\u0646\u0627\u0644 \u0633\u06CC\u0645\u0631\u063A"}`;
       bubble.appendChild(music);
     }
-    const stages = progressStages(result.stages);
-    if (stages.length) {
+    const activities = jobActivities({ result });
+    if (activities.length) {
       const details = document.createElement("details");
-      details.className = "progress-history";
+      details.className = "activity-history";
       const summary = document.createElement("summary");
-      summary.textContent = `\u0645\u0631\u0627\u062D\u0644 \u0627\u0646\u062C\u0627\u0645 (${stages.length})`;
-      const list = document.createElement("ol");
-      stages.slice(-12).forEach((stage) => {
-        const item = document.createElement("li");
-        item.textContent = stage.message || progressStageLabel(stage.stage);
-        list.appendChild(item);
-      });
+      summary.textContent = `\u0641\u0639\u0627\u0644\u06CC\u062A \u0627\u062C\u0631\u0627\u06CC\u06CC (${faNumber.format(activities.length)})`;
+      const list = document.createElement("div");
+      list.className = "activity-history-list";
+      activities.forEach((activity) => list.appendChild(activityNode(activity, false, true)));
       details.append(summary, list);
       bubble.appendChild(details);
     }
@@ -428,66 +424,156 @@ function scrollToEnd(force = false) {
     node.scrollTop = node.scrollHeight;
   });
 }
-function addTyping(job = {}) {
+const ACTIVITY_TYPES = {
+  code: { glyph: "</>", label: "\u06A9\u062F \u0648 \u0627\u062C\u0631\u0627" },
+  search: { glyph: "\u2315", label: "\u062C\u0633\u062A\u200C\u0648\u062C\u0648" },
+  view: { glyph: "\u2197", label: "\u0645\u0634\u0627\u0647\u062F\u0647" },
+  image: { glyph: "\u25A7", label: "\u062A\u0635\u0648\u06CC\u0631" },
+  video: { glyph: "\u25B6", label: "\u0648\u06CC\u062F\u06CC\u0648" },
+  audio: { glyph: "\u224B", label: "\u0635\u062F\u0627" },
+  file: { glyph: "\u25A4", label: "\u0641\u0627\u06CC\u0644" },
+  upload: { glyph: "\u2191", label: "\u0628\u0627\u0631\u06AF\u0630\u0627\u0631\u06CC" },
+  local: { glyph: "\u2022", label: "\u067E\u0631\u062F\u0627\u0632\u0634 \u0645\u0633\u062A\u0642\u06CC\u0645" },
+  tool: { glyph: "\u2726", label: "\u0627\u0628\u0632\u0627\u0631" }
+};
+function activityTypeOf(activity) {
+  const value = String(activity && activity.type || "tool").toLowerCase();
+  return ACTIVITY_TYPES[value] ? value : "tool";
+}
+function jobActivities(job) {
+  const source = job && (job.activities || job.result && job.result.activities);
+  if (!Array.isArray(source)) return [];
+  return source.filter((item) => item && (item.message || item.title || item.code || item.command || item.query || item.url || item.path));
+}
+function activityRows(job) {
+  // Only operations reported by the server are rendered as activities.  A
+  // stage label by itself is not evidence that a tool ran.
+  return jobActivities(job);
+}
+function activityDetailNode(activity) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "activity-details";
+  const rows = [];
+  if (activity.query) rows.push(["\u0639\u0628\u0627\u0631\u062A \u062C\u0633\u062A\u200C\u0648\u062C\u0648", activity.query]);
+  if (activity.url) rows.push(["\u0645\u0646\u0628\u0639", activity.url]);
+  if (activity.path) rows.push(["\u0641\u0627\u06CC\u0644", activity.path]);
+  if (activity.tool || activity.action) rows.push(["\u0627\u0628\u0632\u0627\u0631", [activity.tool, activity.action].filter(Boolean).join(" \xB7 ")]);
+  rows.forEach(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "activity-fact";
+    const key = document.createElement("span");
+    key.textContent = label;
+    const val = document.createElement("b");
+    val.textContent = String(value);
+    if (label === "\u0645\u0646\u0628\u0639") val.dir = "ltr";
+    row.append(key, val);
+    wrapper.appendChild(row);
+  });
+  const code = String(activity.code || activity.command || "").trim();
+  if (code) {
+    const terminal = document.createElement("div");
+    terminal.className = "activity-terminal";
+    const head = document.createElement("div");
+    head.className = "activity-terminal-head";
+    head.innerHTML = "<i></i><i></i><i></i><span>\u0633\u0631\u0648\u0631 \u0633\u06CC\u0645\u0631\u063A \xB7 \u0627\u062C\u0631\u0627\u06CC \u0648\u0627\u0642\u0639\u06CC</span>";
+    const pre = document.createElement("pre");
+    const codeNode = document.createElement("code");
+    codeNode.textContent = code;
+    pre.appendChild(codeNode);
+    terminal.append(head, pre);
+    wrapper.appendChild(terminal);
+  }
+  if (activity.output) {
+    const output = document.createElement("pre");
+    output.className = "activity-output";
+    output.textContent = String(activity.output);
+    wrapper.appendChild(output);
+  }
+  return wrapper;
+}
+function activityNode(activity, current = false, expand = false) {
+  const type = activityTypeOf(activity);
+  const meta = ACTIVITY_TYPES[type];
+  const status = String(activity.status || "completed");
+  const row = document.createElement("div");
+  row.className = `activity-entry activity-${type} ${status}${current ? " current" : ""}`;
+  const head = document.createElement("div");
+  head.className = "activity-entry-head";
+  const glyph = document.createElement("span");
+  glyph.className = "activity-glyph";
+  glyph.textContent = meta.glyph;
+  const copy = document.createElement("span");
+  copy.className = "activity-entry-copy";
+  const title = document.createElement("b");
+  title.textContent = activity.title || meta.label;
+  const message = document.createElement("small");
+  message.textContent = activity.message || (status === "running" ? "\u062F\u0631 \u062D\u0627\u0644 \u0627\u062C\u0631\u0627 \u0631\u0648\u06CC \u0633\u0631\u0648\u0631" : "\u0627\u0646\u062C\u0627\u0645 \u0634\u062F");
+  copy.append(title, message);
+  const stamp = document.createElement("time");
+  stamp.textContent = status === "running" ? "\u0641\u0639\u0627\u0644" : status === "failed" ? "\u062E\u0637\u0627" : "\u0627\u0646\u062C\u0627\u0645 \u0634\u062F";
+  head.append(glyph, copy, stamp);
+  row.appendChild(head);
+  if (current || expand || activity.code || activity.command || activity.output) {
+    const details = activityDetailNode(activity);
+    if (details.childNodes.length) row.appendChild(details);
+  }
+  return row;
+}
+function addWorklog(job = {}) {
   removeEmptyState();
-  removeTyping();
-  state.typingSignature = "";
+  removeWorklog();
+  state.worklogSignature = "";
   const article = document.createElement("article");
   article.className = "message assistant";
-  article.id = "typing-message";
-  article.innerHTML = `<div class="message-avatar"><img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A"></div><div class="message-body"><div class="message-meta"><b>\u0633\u06CC\u0645\u0631\u063A</b><span id="progress-meta">\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062C\u0627\u0645 \u062F\u0633\u062A\u0648\u0631</span></div><div class="bubble progress-bubble"><div class="progress-layout"><div class="build-scene" aria-hidden="true"><span>🏗</span><i></i><i></i><i></i><b></b></div><div class="progress-copy"><div class="progress-head"><b id="progress-title">\u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0631\u0633\u06CC \u062F\u0633\u062A\u0648\u0631</b><span id="progress-percent">۰٪</span></div><div class="progress-stage" id="progress-stage">\u062F\u0631 \u062D\u0627\u0644 \u062E\u0648\u0627\u0646\u062F\u0646 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0627\u06CC\u0646 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648…</div><div class="progress-track"><i id="progress-fill"></i></div><ol class="progress-steps" id="progress-steps"></ol></div></div><div class="progress-preview" id="progress-preview" hidden></div></div></div>`;
+  article.id = "worklog-message";
+  article.innerHTML = `<div class="message-avatar"><img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A"></div><div class="message-body"><div class="message-meta"><b>\u0633\u06CC\u0645\u0631\u063A</b><span id="worklog-meta">\u062f\u0631 \u062d\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u0628\u0647 \u0633\u0631\u0648\u0631</span></div><div class="bubble worklog-bubble"><div class="worklog-head"><span class="worklog-live"><i></i><b id="worklog-title">\u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u062F\u0631\u062E\u0648\u0627\u0633\u062A</b></span><span class="worklog-badge">LIVE</span></div><p class="worklog-current" id="worklog-current">\u062F\u0633\u062A\u0648\u0631 \u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u0648 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0627\u062C\u0631\u0627\u0633\u062A\u2026</p><div class="worklog-stream" id="worklog-stream"></div></div></div>`;
   $("messages").appendChild(article);
-  updateTyping(job, true);
+  updateWorklog(job, true);
   scrollToEnd(true);
 }
-function updateTyping(job = {}, force = false) {
-  let article = $("typing-message");
+function updateWorklog(job = {}, force = false) {
+  const article = $("worklog-message");
   if (!article) {
-    addTyping(job);
+    addWorklog(job);
     return;
   }
+  const activities = activityRows(job);
   const stage = job.stage || job.progress_stage || (job.status === "completed" ? "completed" : "reading");
-  const fallback = progressStageLabel(stage);
-  const message = (job.message || fallback).trim();
-  const progress = Math.max(0, Math.min(1, Number(job.progress) || 0.06));
-  const stages = progressStages(job.stages).slice(-6);
-  const preview = progressPreview(job);
-  const signature = JSON.stringify([stage, message, Math.round(progress * 100), stages.map((item) => item.message), preview.map((item) => item.id || item.url)]);
-  if (!force && signature === state.typingSignature) return;
-  state.typingSignature = signature;
-  const title = $("progress-title");
-  const percent = $("progress-percent");
-  const stageNode = $("progress-stage");
-  const fill = $("progress-fill");
-  const stepsNode = $("progress-steps");
-  const previewNode = $("progress-preview");
-  if (!title || !stageNode || !fill || !stepsNode || !previewNode) return;
-  title.textContent = fallback;
-  stageNode.textContent = message;
-  if (percent) percent.textContent = `${faNumber.format(Math.round(progress * 100))}٪`;
-  fill.style.width = `${Math.round(progress * 100)}%`;
-  stepsNode.innerHTML = "";
-  stages.forEach((item, index) => {
-    const row = document.createElement("li");
-    row.className = index === stages.length - 1 && job.status !== "completed" ? "active" : "done";
-    row.textContent = item.message || progressStageLabel(item.stage);
-    stepsNode.appendChild(row);
+  const title = progressStageLabel(stage);
+  const message = String(job.message || "").trim() || title;
+  const signature = JSON.stringify([
+    stage,
+    message,
+    job.status,
+    activities.map((item) => [item.id, item.type, item.status, item.title, item.message, item.code, item.command, item.output, item.query, item.url])
+  ]);
+  if (!force && signature === state.worklogSignature) return;
+  state.worklogSignature = signature;
+  const titleNode = $("worklog-title");
+  const current = $("worklog-current");
+  const stream = $("worklog-stream");
+  if (!titleNode || !current || !stream) return;
+  titleNode.textContent = title;
+  current.textContent = message;
+  const activeCount = activities.filter((item) => item.status === "running").length;
+  const meta = $("worklog-meta");
+  if (meta) meta.textContent = job.status === "completed"
+    ? "\u0627\u062c\u0631\u0627\u06cc \u0648\u0627\u0642\u0639\u06cc \u06a9\u0627\u0645\u0644 \u0634\u062f"
+    : activeCount
+      ? `${faNumber.format(activeCount)} \u0639\u0645\u0644\u06cc\u0627\u062a \u0641\u0639\u0627\u0644`
+      : activities.length
+        ? "\u0641\u0639\u0627\u0644\u06cc\u062a \u0648\u0627\u0642\u0639\u06cc \u0631\u0648\u06cc \u0633\u0631\u0648\u0631"
+        : "\u062f\u0631 \u0627\u0646\u062a\u0638\u0627\u0631 \u06af\u0632\u0627\u0631\u0634 \u0639\u0645\u0644\u06cc\u0627\u062a \u0627\u0632 \u0633\u0631\u0648\u0631";
+  stream.innerHTML = "";
+  activities.slice(-7).forEach((activity, index, list) => {
+    stream.appendChild(activityNode(activity, index === list.length - 1 && activity.status === "running"));
   });
-  const meta = $("progress-meta");
-  if (meta) meta.textContent = job.status === "completed" ? "\u0627\u0646\u062C\u0627\u0645 \u0634\u062F" : "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062C\u0627\u0645 \u062F\u0633\u062A\u0648\u0631";
-  previewNode.innerHTML = "";
-  if (preview.length) {
-    previewNode.hidden = false;
-    previewNode.appendChild(filesNode(preview));
-  } else {
-    previewNode.hidden = true;
-  }
   scrollToEnd();
 }
-function removeTyping() {
-  var _a;
-  state.typingSignature = "";
-  (_a = $("typing-message")) == null ? void 0 : _a.remove();
+function removeWorklog() {
+  var _a, _b;
+  state.worklogSignature = "";
+  (_a = $("worklog-message")) == null ? void 0 : _a.remove();
 }
 async function ensureConversation() {
   if (state.current) return state.current;
@@ -520,24 +606,28 @@ async function sendMessage() {
     $("messages").appendChild(messageNode(temp));
     input.value = "";
     input.style.height = "42px";
-    addTyping({
-      stage: "reading",
-      message: "\u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u062F\u0633\u062A\u0648\u0631 \u0648 \u062E\u0648\u0627\u0646\u062F\u0646 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC \u0627\u06CC\u0646 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648\u2026",
-      progress: 0.05
+    addWorklog({
+      stage: "received",
+      message: "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u0648\u0631 \u0628\u0647 \u0633\u0631\u0648\u0631 \u0633\u06CC\u0645\u0631\u063A\u2026"
     });
     const payload = await request(`/api/conversations/${conversation.id}/messages`, {
       method: "POST",
-      json: { content, file_ids: state.attached.map((item) => item.id) }
+      json: {
+        content,
+        file_ids: state.attached.map((item) => item.id),
+        tool: state.selectedTool || ""
+      }
     });
     state.attached = [];
     renderAttachment();
     const index = state.models.findIndex((model) => model.id === payload.model.id);
     if (index >= 0) state.models[index].usage = payload.usage;
     updateUsageLine();
-    updateTyping(payload.job);
-    await waitForAnswer(payload.request_id, payload.job.id);
+    updateWorklog(payload.job);
+    const immediate = Boolean(payload.fast_path) || payload.job.status === "completed";
+    await waitForAnswer(payload.request_id, payload.job.id, immediate);
   } catch (error) {
-    removeTyping();
+    removeWorklog();
     if (error.status === 429) {
       toast(`${error.message} \u0628\u0627\u0632\u0646\u0634\u0627\u0646\u06CC: ${resetLabel(((_b = (_a = error.payload) == null ? void 0 : _a.usage) == null ? void 0 : _b.reset_at) || Date.now() + 432e5)}`);
     } else {
@@ -554,23 +644,23 @@ async function sendMessage() {
     input.focus();
   }
 }
-async function waitForAnswer(requestId, jobId) {
+async function waitForAnswer(requestId, jobId, immediate = false) {
   for (let attempt = 0; attempt < 1800; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, attempt < 5 ? 600 : 1200));
+    if (attempt > 0 || !immediate) {
+      const delay = attempt < 8 ? 250 : attempt < 24 ? 500 : 900;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
     try {
       const jobPayload = await request(`/api/jobs/${jobId}`);
       const job = jobPayload.job;
-      updateTyping(job);
+      updateWorklog(job);
       if (job.status === "completed") {
         const data = await request(`/api/conversations/${state.current.id}`);
         state.current = data.conversation;
         state.messages = data.messages || [];
         const preview = progressPreview(job);
-        if (preview.length) {
-          updateTyping(job, true);
-          await new Promise((resolve) => setTimeout(resolve, 900));
-        }
-        removeTyping();
+        if (preview.length) updateWorklog(job, true);
+        removeWorklog();
         renderMessages();
         const latest = [...state.conversations.filter((item) => item.id !== state.current.id), state.current];
         state.conversations = latest.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
@@ -1011,6 +1101,149 @@ function closeMeetingRoom() {
   $("meeting-home").hidden = false;
   openMeetings();
 }
+function selectedToolOption() {
+  return state.agentOptions.find((option) => option.id === state.selectedTool) || null;
+}
+function toolInputHint(input) {
+  const hints = {
+    none: "\u062F\u0633\u062A\u0648\u0631 \u0631\u0627 \u0628\u0646\u0648\u06CC\u0633\u061B \u0627\u0628\u0632\u0627\u0631 \u0628\u0647\u200C\u0635\u0648\u0631\u062A \u062E\u0648\u062F\u06A9\u0627\u0631 \u0628\u0647 \u06A9\u0627\u0631 \u0645\u06CC\u200C\u0627\u0641\u062A\u062F.",
+    image: "\u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u0627\u0628\u0632\u0627\u0631 \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u06CC \u06CC\u06A9 \u062A\u0635\u0648\u06CC\u0631 \u0647\u0645 \u067E\u06CC\u0648\u0633\u062A \u06A9\u0646\u06CC.",
+    video: "\u0628\u0631\u0627\u06CC \u0648\u06CC\u0631\u0627\u06CC\u0634\u060C \u0648\u06CC\u062F\u06CC\u0648\u06CC \u062E\u0648\u062F\u062A \u0631\u0627 \u0627\u0632 \u062F\u06A9\u0645\u0647\u0654 \u067E\u06CC\u0648\u0633\u062A \u0628\u0627\u0631\u06AF\u0630\u0627\u0631\u06CC \u06A9\u0646.",
+    audio: "\u0641\u0627\u06CC\u0644 \u0635\u0648\u062A\u06CC \u06CC\u0627 \u0648\u06CC\u062F\u06CC\u0648\u06CC\u06CC \u0644\u0627\u0632\u0645 \u0627\u0633\u062A.",
+    video_or_text: "\u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u06CC \u0648\u06CC\u062F\u06CC\u0648 \u067E\u06CC\u0648\u0633\u062A \u06A9\u0646\u06CC \u06CC\u0627 \u0641\u0642\u0637 \u0645\u062A\u0646 \u0648 \u0632\u06CC\u0631\u0646\u0648\u06CC\u0633 \u0631\u0627 \u0628\u0646\u0648\u06CC\u0633\u06CC.",
+    video_or_image: "\u0648\u06CC\u062F\u06CC\u0648 \u06CC\u0627 \u062A\u0635\u0648\u06CC\u0631 \u0645\u0648\u0631\u062F\u0646\u0638\u0631 \u0631\u0627 \u067E\u06CC\u0648\u0633\u062A \u06A9\u0646.",
+    audio_or_video: "\u0641\u0627\u06CC\u0644 \u0635\u0648\u062A\u06CC \u06CC\u0627 \u0648\u06CC\u062F\u06CC\u0648\u06CC\u06CC \u0631\u0627 \u067E\u06CC\u0648\u0633\u062A \u06A9\u0646.",
+    document: "\u0633\u0646\u062F \u06CC\u0627 \u062F\u0627\u062F\u0647\u0654 \u0645\u0648\u0631\u062F\u0646\u0638\u0631 \u0631\u0627 \u067E\u06CC\u0648\u0633\u062A \u06A9\u0646."
+  };
+  return hints[input] || hints.none;
+}
+function updateToolContext() {
+  const option = selectedToolOption();
+  const box = $("tool-context");
+  const trigger = $("tools-button");
+  if (!box || !trigger) return;
+  trigger.classList.toggle("active", Boolean(option));
+  box.hidden = !option;
+  if (!option) {
+    $("message-input").placeholder = "\u0628\u0631\u0627\u06CC \u0633\u06CC\u0645\u0631\u063A \u0628\u0646\u0648\u06CC\u0633\u2026";
+    return;
+  }
+  $("tool-context-name").textContent = option.name;
+  $("tool-context-hint").textContent = toolInputHint(option.input);
+  $("message-input").placeholder = option.example || "\u062F\u0633\u062A\u0648\u0631 \u0627\u06CC\u0646 \u0627\u0628\u0632\u0627\u0631 \u0631\u0627 \u0628\u0646\u0648\u06CC\u0633\u2026";
+}
+function openDirectTool(option) {
+  const target = String(option.direct || "");
+  if (target === "apps") {
+    $("apps-button").click();
+    return;
+  }
+  if (target === "market") {
+    $("market-button").click();
+    return;
+  }
+  if (target.startsWith("studio:")) {
+    const type = target.split(":")[1] || "image";
+    $("studio-button").click();
+    setTimeout(() => {
+      if ($("studio-type")) $("studio-type").value = type;
+      if ($("studio-prompt") && option.example) $("studio-prompt").placeholder = option.example;
+      if ($("studio-prompt")) $("studio-prompt").focus();
+    }, 80);
+  }
+}
+function chooseTool(option) {
+  if (!option) return;
+  closeModal("tools-modal");
+  if (option.direct) {
+    openDirectTool(option);
+    return;
+  }
+  state.selectedTool = option.id;
+  updateToolContext();
+  toast(`${option.name} \u0641\u0639\u0627\u0644 \u0634\u062F.`);
+  $("message-input").focus();
+}
+function renderToolCategories() {
+  const root = $("tool-categories");
+  if (!root) return;
+  root.innerHTML = "";
+  const categories = ["\u0647\u0645\u0647", ...new Set(state.agentOptions.map((option) => option.category).filter(Boolean))];
+  categories.forEach((category) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = category === state.toolCategory ? "active" : "";
+    button.textContent = category;
+    button.addEventListener("click", () => {
+      state.toolCategory = category;
+      renderToolCategories();
+      renderToolGrid();
+    });
+    root.appendChild(button);
+  });
+}
+function renderToolGrid() {
+  const root = $("tool-grid");
+  if (!root) return;
+  root.innerHTML = "";
+  const query = ($("tool-search-input") ? $("tool-search-input").value : "").trim().toLowerCase();
+  const options = state.agentOptions.filter((option) => {
+    const categoryMatch = state.toolCategory === "\u0647\u0645\u0647" || option.category === state.toolCategory;
+    const haystack = `${option.name} ${option.description} ${option.category}`.toLowerCase();
+    return categoryMatch && (!query || haystack.includes(query));
+  });
+  if (!options.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted tool-empty";
+    empty.textContent = "\u0627\u0628\u0632\u0627\u0631\u06CC \u0628\u0627 \u0627\u06CC\u0646 \u0645\u0634\u062E\u0635\u0627\u062A \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F.";
+    root.appendChild(empty);
+    return;
+  }
+  options.forEach((option) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "tool-card";
+    const top = document.createElement("span");
+    top.className = "tool-card-top";
+    const category = document.createElement("small");
+    category.textContent = option.category;
+    const action = document.createElement("i");
+    action.textContent = option.direct ? "\u0628\u062E\u0634 \u062A\u062E\u0635\u0635\u06CC \u2197" : "\u0627\u062C\u0631\u0627 \u0628\u0627 \u0627\u0628\u0632\u0627\u0631";
+    top.append(category, action);
+    const title = document.createElement("b");
+    title.textContent = option.name;
+    const description = document.createElement("span");
+    description.className = "tool-card-description";
+    description.textContent = option.description;
+    const example = document.createElement("em");
+    example.textContent = option.example;
+    card.append(top, title, description, example);
+    card.addEventListener("click", () => chooseTool(option));
+    root.appendChild(card);
+  });
+}
+async function openToolPicker() {
+  if (!state.agentOptions.length) {
+    try {
+      const data = await request("/api/agent-options");
+      state.agentOptions = data.options || [];
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
+  }
+  state.toolCategory = "\u0647\u0645\u0647";
+  if ($("tool-search-input")) $("tool-search-input").value = "";
+  renderToolCategories();
+  renderToolGrid();
+  openModal("tools-modal");
+}
+$("tools-button").addEventListener("click", openToolPicker);
+$("tool-context-clear").addEventListener("click", () => {
+  state.selectedTool = "";
+  updateToolContext();
+});
+if ($("tool-search-input")) $("tool-search-input").addEventListener("input", renderToolGrid);
 $("theme-toggle").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 $("new-chat").addEventListener("click", resetConversationView);
 $("menu-button").addEventListener("click", openSidebar);

@@ -1,4 +1,4 @@
-"""Distinct editorial rendering systems for research-directed ARTA films.
+"""Distinct editorial rendering systems for research-directed Simorgh films.
 
 The director chooses one system per subject.  These renderers deliberately do
 not share the old dark-gradient scene template: Swiss grids, cinematic noir,
@@ -365,7 +365,7 @@ def render_designed_scene(
     layout = str(scene.get("layout") or "hero")
     title = str(scene.get("title") or "")
     subtitle = str(scene.get("subtitle") or "")
-    eyebrow = str(scene.get("eyebrow") or design.get("name") or "ARTA")
+    eyebrow = str(scene.get("eyebrow") or design.get("name") or "Simorgh")
     vertical = height > width
 
     def text_block(*args, **kwargs):
@@ -374,19 +374,19 @@ def render_designed_scene(
 
     # Each design has its own masthead, not one common video template.
     if design_id == "swiss":
-        _label(draw, "ARTA / STUDIO", x=margin, y=top, ink=ink, size=max(10, width // 76))
+        _label(draw, "SIMORGH / STUDIO", x=margin, y=top, ink=ink, size=max(10, width // 76))
         _label(draw, f"{scene_index + 1:02d} — {scene_count:02d}", x=width - margin, y=top, ink=ink, size=max(10, width // 76), align="right")
     elif design_id == "noir":
-        _label(draw, "A FILM BY ARTA", x=width // 2 - int(width * 0.08), y=top, ink=muted, size=max(10, width // 86))
+        _label(draw, "A FILM BY SIMORGH", x=width // 2 - int(width * 0.08), y=top, ink=muted, size=max(10, width // 86))
         draw.rectangle((margin, int(height * 0.12), margin + int(width * 0.07), int(height * 0.12) + 3), fill=(*accent, 255))
     elif design_id == "blueprint":
-        _label(draw, "ARTA // VISUAL RESEARCH", x=margin, y=top, ink=accent, size=max(10, width // 84))
+        _label(draw, "SIMORGH // VISUAL RESEARCH", x=margin, y=top, ink=accent, size=max(10, width // 84))
         _label(draw, f"FRAME {scene_index + 1:02d}/{scene_count:02d}", x=width - margin, y=top, ink=accent, size=max(10, width // 84), align="right")
     elif design_id == "kinetic":
-        _label(draw, "ARTA!", x=margin, y=top, ink=ink, size=max(13, width // 55))
+        _label(draw, "SIMORGH!", x=margin, y=top, ink=ink, size=max(13, width // 55))
         _label(draw, f"{scene_index + 1:02d}/{scene_count:02d}", x=width - margin, y=top, ink=ink, size=max(11, width // 70), align="right")
     else:
-        _label(draw, "آرتا / فیلم موضوعی", x=margin, y=top, ink=muted, size=max(10, width // 82))
+        _label(draw, "سیمرغ / فیلم موضوعی", x=margin, y=top, ink=muted, size=max(10, width // 82))
         _label(draw, f"{scene_index + 1:02d} / {scene_count:02d}", x=width - margin, y=top, ink=muted, size=max(10, width // 82), align="right")
 
     if layout == "hero":

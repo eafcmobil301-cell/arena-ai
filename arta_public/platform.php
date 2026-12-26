@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/fastlane.php';
+
 const SIMORGH_SESSION_COOKIE = 'simorgh_session';
 const SIMORGH_ADMIN_COOKIE = 'simorgh_admin';
 const SIMORGH_USAGE_WINDOW = 43200;
@@ -744,6 +746,61 @@ function simorgh_conversation_context(string $conversationId, int $limit = 40): 
     return $context;
 }
 
+function simorgh_agent_option_catalog(): array
+{
+    return [
+        ['id' => 'chat', 'name' => 'گفت‌وگوی هوشمند', 'category' => 'گفت‌وگو', 'description' => 'پاسخ، نوشتن، ترجمه، خلاصه‌سازی و ادامهٔ همان گفت‌وگو.', 'example' => 'این متن را به انگلیسی روان ترجمه کن', 'input' => 'none', 'direct' => ''],
+        ['id' => 'research.deep', 'name' => 'پژوهش عمیق', 'category' => 'پژوهش', 'description' => 'جست‌وجوی وب، بررسی چند منبع و ارائهٔ جمع‌بندی همراه با ارجاع.', 'example' => 'دربارهٔ تازه‌ترین پیشرفت‌های انرژی خورشیدی پژوهش کن', 'input' => 'none', 'direct' => ''],
+        ['id' => 'search.web', 'name' => 'جست‌وجوی وب', 'category' => 'پژوهش', 'description' => 'یافتن اطلاعات روز و منابع مرتبط با موضوع درخواستی.', 'example' => 'آخرین اخبار هوش مصنوعی را پیدا کن', 'input' => 'none', 'direct' => ''],
+        ['id' => 'media.search', 'name' => 'جست‌وجوی تصویر و ویدیو', 'category' => 'پژوهش', 'description' => 'یافتن منابع بصری مرتبط و قابل استفاده در خروجی.', 'example' => 'تصاویر مرتبط با معماری ایرانی پیدا کن', 'input' => 'none', 'direct' => ''],
+        ['id' => 'image.generate', 'name' => 'ساخت تصویر و پوستر', 'category' => 'تصویر', 'description' => 'طراحی تصویر، پوستر و ترکیب‌بندی گرافیکی در اندازه‌های مختلف.', 'example' => 'پوستر مینیمال برای کافی‌شاپ بساز', 'input' => 'none', 'direct' => ''],
+        ['id' => 'logo.generate', 'name' => 'طراحی لوگو', 'category' => 'تصویر', 'description' => 'نشان هندسی، لوگوی افقی، SVG و PNG شفاف.', 'example' => 'برای برند سیمرغ لوگو طراحی کن', 'input' => 'none', 'direct' => ''],
+        ['id' => 'image.edit', 'name' => 'ویرایش تصویر', 'category' => 'تصویر', 'description' => 'حذف پس‌زمینه، بزرگ‌نمایی، تغییر اندازه و اصلاح تصویر پیوست.', 'example' => 'پس‌زمینهٔ این تصویر را حذف کن', 'input' => 'image', 'direct' => ''],
+        ['id' => 'video.cinematic', 'name' => 'ویدیوی سینمایی', 'category' => 'ویدیو', 'description' => 'استوری‌بورد، تصاویر هماهنگ، حرکت کنترل‌شده، ترانزیشن، موسیقی و رندر MP4.', 'example' => 'یک تیزر سینمایی ۱۵ ثانیه‌ای برای معرفی برند بساز', 'input' => 'none', 'direct' => ''],
+        ['id' => 'video.edit', 'name' => 'ویرایش ویدیو', 'category' => 'ویدیو', 'description' => 'برش، رنگ، چرخش، سرعت، صدا، واترمارک و فشرده‌سازی.', 'example' => 'این ویدیو را برش بزن و رنگ سینمایی بده', 'input' => 'video', 'direct' => ''],
+        ['id' => 'caption.srt', 'name' => 'زیرنویس و SRT', 'category' => 'ویدیو', 'description' => 'ساخت زیرنویس زمان‌بندی‌شده و درج آن روی ویدیو.', 'example' => 'برای این ویدیو زیرنویس فارسی بساز', 'input' => 'video_or_text', 'direct' => ''],
+        ['id' => 'social.pack', 'name' => 'خروجی شبکه‌های اجتماعی', 'category' => 'ویدیو', 'description' => 'ساخت نسخه‌های 16:9، 9:16، 1:1 و 4:5 از یک خروجی.', 'example' => 'از این ویدیو نسخهٔ اینستاگرام و یوتیوب بساز', 'input' => 'video_or_image', 'direct' => ''],
+        ['id' => 'music.generate', 'name' => 'موسیقی اورجینال', 'category' => 'صدا', 'description' => 'ساخت موسیقی متناسب با فضا، حال‌وهوا و ریتم خروجی.', 'example' => 'یک قطعهٔ آرام و امیدوارکننده بساز', 'input' => 'none', 'direct' => ''],
+        ['id' => 'audio.edit', 'name' => 'پردازش صدا', 'category' => 'صدا', 'description' => 'کاهش نویز، نرمال‌سازی، استخراج صدا و تحلیل سیگنال.', 'example' => 'نویز این فایل صوتی را کم کن', 'input' => 'audio_or_video', 'direct' => ''],
+        ['id' => 'code.run', 'name' => 'برنامه‌نویسی و اجرای کد', 'category' => 'کد', 'description' => 'نوشتن کد، اجرا روی سرور و نمایش دستور و نتیجهٔ واقعی.', 'example' => 'با پایتون یک نمودار از این داده‌ها بساز', 'input' => 'none', 'direct' => ''],
+        ['id' => 'project.bundle', 'name' => 'پروژه و بستهٔ ZIP', 'category' => 'کد', 'description' => 'ساخت پروژهٔ کامل، فایل‌های منبع و بستهٔ قابل دانلود.', 'example' => 'یک وب‌اپ مدیریت کار با HTML و JavaScript بساز', 'input' => 'none', 'direct' => ''],
+        ['id' => 'app.generate', 'name' => 'اپلیکیشن‌ساز', 'category' => 'کد', 'description' => 'ساخت PWA قابل نصب با ذخیره‌سازی محلی، پیش‌نمایش زنده و ZIP.', 'example' => 'یک اپ یادداشت‌برداری بساز', 'input' => 'none', 'direct' => 'apps'],
+        ['id' => 'data.analyze', 'name' => 'تحلیل داده و Excel', 'category' => 'داده', 'description' => 'پاک‌سازی، محاسبه، نمودار و خروجی XLSX از داده‌ها.', 'example' => 'این داده‌ها را تحلیل و نمودار فروش را بساز', 'input' => 'document', 'direct' => ''],
+        ['id' => 'document.create', 'name' => 'سند و ارائه', 'category' => 'داده', 'description' => 'تولید PDF، Word، PowerPoint، Markdown و متن ساختاریافته.', 'example' => 'یک ارائهٔ ۸ اسلایدی دربارهٔ محصول بساز', 'input' => 'none', 'direct' => ''],
+        ['id' => 'brand.kit', 'name' => 'کیت برند', 'category' => 'برند', 'description' => 'لوگو، رنگ، قفل‌بندی، پوستر و اینتروی هماهنگ.', 'example' => 'برای این برند یک کیت کامل بساز', 'input' => 'none', 'direct' => ''],
+        ['id' => 'market.paper', 'name' => 'آزمایشگاه بازار', 'category' => 'مالی', 'description' => 'قیمت واقعی و معاملهٔ کاملاً آزمایشی با دارایی مجازی.', 'example' => 'قیمت بیت‌کوین را بررسی کن', 'input' => 'none', 'direct' => 'market'],
+    ];
+}
+
+function simorgh_agent_enrich_request(array $request): array
+{
+    $request['execution_contract'] = 'Use real server tools only. Report each real operation through the progress API with activity={type,status,title,message,code|command,query,url,path,output}; use the same activity id while it runs and when it completes. Show the actual command/code for code execution, the real query for search, and the real URL for viewing. Never invent thinking, work, progress, sources, files, or results. Deliver final files in result.primary/result.artifacts.';
+    $toolId = (string) ($request['tool'] ?? '');
+    if ($toolId === '') {
+        return $request;
+    }
+    $option = simorgh_agent_option_by_id($toolId);
+    if (!$option) {
+        return $request;
+    }
+    $request['tool_spec'] = $option;
+    $request['tool_instructions'] = 'ابزار انتخاب‌شده توسط کاربر: «' . $option['name'] . '». '
+        . 'این ابزار را با کد و ابزارهای واقعی سرور اجرا کن؛ خروجی جعلی یا صرفاً توضیحی تحویل نده. '
+        . 'در طول کار، مراحل واقعی را با activity شامل code/command/search/view/image/video/audio/file/output گزارش کن. '
+        . 'فایل نهایی باید در artifacts یا primary قابل دانلود باشد.';
+    return $request;
+}
+
+function simorgh_agent_option_by_id(string $id): ?array
+{
+    foreach (simorgh_agent_option_catalog() as $option) {
+        if ($option['id'] === $id) {
+            return $option;
+        }
+    }
+    return null;
+}
+
 function simorgh_progress_stage_label(string $stage): string
 {
     $labels = [
@@ -764,13 +821,174 @@ function simorgh_progress_stage_label(string $stage): string
     return $labels[$stage] ?? 'در حال انجام مرحلهٔ بعد…';
 }
 
+function simorgh_activity_text($value, int $limit): string
+{
+    $text = trim((string) $value);
+    $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $text) ?? $text;
+    return function_exists('mb_substr') ? mb_substr($text, 0, $limit) : substr($text, 0, $limit);
+}
+
+function simorgh_normalize_activity($input): ?array
+{
+    if (is_string($input)) {
+        $input = ['type' => $input];
+    }
+    if (!is_array($input)) {
+        return null;
+    }
+    $rawType = $input['type'] ?? $input['kind'] ?? null;
+    $type = $rawType === null ? '' : strtolower(simorgh_activity_text($rawType, 40));
+    $aliases = [
+        'shell' => 'code', 'terminal' => 'code', 'exec' => 'code', 'run' => 'code',
+        'web_search' => 'search', 'search_web' => 'search', 'browse' => 'view',
+        'open' => 'view', 'read' => 'view', 'file_read' => 'view', 'image_generation' => 'image',
+        'video_generation' => 'video', 'audio_generation' => 'audio', 'local_answer' => 'local',
+    ];
+    $type = $aliases[$type] ?? $type;
+    if (!in_array($type, ['code', 'search', 'view', 'image', 'video', 'audio', 'file', 'tool', 'local', 'upload'], true)) {
+        $type = 'tool';
+    }
+    $code = simorgh_activity_text($input['code'] ?? $input['script'] ?? '', 16000);
+    $command = simorgh_activity_text($input['command'] ?? '', 2000);
+    $query = simorgh_activity_text($input['query'] ?? '', 600);
+    $url = simorgh_activity_text($input['url'] ?? '', 1200);
+    $path = simorgh_activity_text($input['path'] ?? '', 1200);
+    $tool = simorgh_activity_text($input['tool'] ?? '', 120);
+    $action = simorgh_activity_text($input['action'] ?? '', 80);
+    $output = simorgh_activity_text($input['output'] ?? '', 4000);
+    $message = simorgh_activity_text($input['message'] ?? $input['title'] ?? '', 700);
+    $titles = [
+        'code' => 'اجرای کد روی سرور',
+        'search' => 'جست‌وجو در منابع',
+        'view' => 'مشاهده و بررسی منبع',
+        'image' => 'ساخت تصویر',
+        'video' => 'ساخت ویدیو',
+        'audio' => 'پردازش صدا',
+        'file' => 'آماده‌سازی فایل',
+        'upload' => 'بارگذاری خروجی',
+        'local' => 'پاسخ مستقیم سیمرغ',
+        'tool' => 'اجرای ابزار',
+    ];
+    $rawTitle = $input['title'] ?? $input['label'] ?? $input['name'] ?? null;
+    $title = $rawTitle === null ? '' : simorgh_activity_text($rawTitle, 180);
+    $rawStatus = $input['status'] ?? null;
+    $status = $rawStatus === null ? null : strtolower(simorgh_activity_text($rawStatus, 24));
+    if ($status !== null && !in_array($status, ['running', 'completed', 'failed', 'pending'], true)) {
+        $status = 'running';
+    }
+    $suppliedId = preg_replace('/[^a-zA-Z0-9_-]/', '', simorgh_activity_text($input['id'] ?? '', 64));
+    if ($message === '' && $command === '' && $code === '' && $output === '' && $query === '' && $url === '' && $path === '' && $tool === '' && $suppliedId === '') {
+        return null;
+    }
+    $id = $suppliedId !== '' ? $suppliedId : arta_id();
+    $activity = [
+        'id' => $id,
+        'at' => arta_now(),
+    ];
+    if ($type !== '') {
+        $activity['type'] = $type;
+    } elseif ($suppliedId === '') {
+        $activity['type'] = 'tool';
+    }
+    if ($title !== '') {
+        $activity['title'] = $title;
+    } elseif ($suppliedId === '') {
+        $activity['title'] = $titles[$type !== '' ? $type : 'tool'];
+    }
+    if ($status !== null) {
+        $activity['status'] = $status;
+    } elseif ($suppliedId === '') {
+        $activity['status'] = 'running';
+    }
+    foreach (['action' => $action, 'tool' => $tool, 'message' => $message, 'code' => $code, 'command' => $command, 'query' => $query, 'url' => $url, 'path' => $path, 'output' => $output] as $key => $value) {
+        if ($value !== '') {
+            $activity[$key] = $value;
+        }
+    }
+    foreach (['started_at', 'completed_at'] as $key) {
+        $value = simorgh_activity_text($input[$key] ?? '', 40);
+        if ($value !== '') {
+            $activity[$key] = $value;
+        }
+    }
+    return $activity;
+}
+
+function simorgh_activity_merge(array $activities, array $incoming): array
+{
+    $positions = [];
+    foreach ($activities as $index => $activity) {
+        if (is_array($activity) && !empty($activity['id'])) {
+            $positions[(string) $activity['id']] = $index;
+        }
+    }
+    foreach ($incoming as $activity) {
+        if (!is_array($activity) || empty($activity['id'])) {
+            continue;
+        }
+        $id = (string) $activity['id'];
+        if (array_key_exists($id, $positions)) {
+            $index = $positions[$id];
+            $activities[$index] = array_merge($activities[$index], $activity);
+        } else {
+            $positions[$id] = count($activities);
+            $activities[] = $activity;
+        }
+    }
+    return array_slice($activities, -120);
+}
+
 function simorgh_record_request_progress(string $requestId, array $input, string $agentId = '', string $route = ''): array
 {
-    $stage = preg_replace('/[^a-z0-9_-]/', '', strtolower((string) ($input['stage'] ?? 'working')));
+    $incomingActivities = [];
+    if (is_array($input['activities'] ?? null)) {
+        foreach ($input['activities'] as $candidate) {
+            $activity = simorgh_normalize_activity($candidate);
+            if ($activity !== null) {
+                $incomingActivities[] = $activity;
+            }
+        }
+    }
+    if (is_array($input['activity'] ?? null) || is_string($input['activity'] ?? null)) {
+        $activity = simorgh_normalize_activity($input['activity']);
+        if ($activity !== null) {
+            $incomingActivities[] = $activity;
+        }
+    }
+    $topLevelActivity = simorgh_normalize_activity([
+        'type' => $input['activity_type'] ?? '',
+        'tool' => $input['tool'] ?? '',
+        'action' => $input['action'] ?? '',
+        'code' => $input['code'] ?? '',
+        'command' => $input['command'] ?? '',
+        'query' => $input['query'] ?? '',
+        'url' => $input['url'] ?? '',
+        'path' => $input['path'] ?? '',
+        'output' => $input['output'] ?? '',
+        'status' => $input['activity_status'] ?? '',
+        'id' => $input['activity_id'] ?? '',
+        'started_at' => $input['started_at'] ?? '',
+        'completed_at' => $input['completed_at'] ?? '',
+    ]);
+    if ($topLevelActivity !== null) {
+        $incomingActivities[] = $topLevelActivity;
+    }
+    $latestActivity = $incomingActivities ? $incomingActivities[count($incomingActivities) - 1] : null;
+    $stage = preg_replace('/[^a-z0-9_-]/', '', strtolower((string) ($input['stage'] ?? '')));
+    if ($stage === '' && $latestActivity !== null) {
+        $stage = [
+            'code' => 'coding', 'search' => 'searching', 'view' => 'reading',
+            'image' => 'image', 'video' => 'video', 'audio' => 'audio',
+            'upload' => 'uploading', 'file' => 'writing', 'local' => 'writing',
+        ][$latestActivity['type'] ?? ''] ?? 'working';
+    }
     if ($stage === '') {
         $stage = 'working';
     }
     $message = trim((string) ($input['message'] ?? ''));
+    if ($message === '' && $latestActivity !== null) {
+        $message = (string) ($latestActivity['message'] ?? $latestActivity['title'] ?? '');
+    }
     if ($message === '') {
         $message = simorgh_progress_stage_label($stage);
     }
@@ -793,7 +1011,7 @@ function simorgh_record_request_progress(string $requestId, array $input, string
             $preview = $candidate;
         }
     }
-    $updated = arta_mutate_state(function (array &$state) use ($requestId, $stage, $message, $requestedProgress, $preview, $agentId, $route) {
+    $updated = arta_mutate_state(function (array &$state) use ($requestId, $stage, $message, $requestedProgress, $preview, $agentId, $route, $incomingActivities) {
         $request = $state['requests'][$requestId] ?? null;
         if (!$request) {
             return null;
@@ -805,7 +1023,7 @@ function simorgh_record_request_progress(string $requestId, array $input, string
             return null;
         }
         $currentProgress = isset($request['progress']) && is_numeric($request['progress']) ? (float) $request['progress'] : 0.08;
-        $progress = $requestedProgress === null ? min(0.95, $currentProgress + 0.08) : max($currentProgress, $requestedProgress);
+        $progress = $requestedProgress === null ? min(0.95, $currentProgress + 0.03) : max($currentProgress, $requestedProgress);
         $progress = max(0.02, min(0.99, $progress));
         $entry = [
             'at' => arta_now(),
@@ -816,6 +1034,9 @@ function simorgh_record_request_progress(string $requestId, array $input, string
         if ($agentId !== '') {
             $entry['agent_id'] = $agentId;
         }
+        if ($incomingActivities) {
+            $entry['activity_id'] = $incomingActivities[count($incomingActivities) - 1]['id'];
+        }
         $stages = is_array($request['stages'] ?? null) ? $request['stages'] : [];
         $last = $stages ? $stages[count($stages) - 1] : null;
         if (!$last || ($last['stage'] ?? '') !== $stage || ($last['message'] ?? '') !== $message) {
@@ -823,7 +1044,13 @@ function simorgh_record_request_progress(string $requestId, array $input, string
         } else {
             $stages[count($stages) - 1] = array_merge($last, $entry);
         }
-        $request['stages'] = array_slice($stages, -60);
+        $request['stages'] = array_slice($stages, -80);
+        if ($incomingActivities) {
+            $request['activities'] = simorgh_activity_merge(
+                is_array($request['activities'] ?? null) ? $request['activities'] : [],
+                $incomingActivities
+            );
+        }
         $request['progress'] = $progress;
         $request['progress_message'] = $message;
         $request['progress_stage'] = $stage;
@@ -845,6 +1072,9 @@ function simorgh_record_request_progress(string $requestId, array $input, string
             $job['message'] = $message;
             $job['stage'] = $stage;
             $job['stages'] = $request['stages'];
+            if (!empty($request['activities'])) {
+                $job['activities'] = $request['activities'];
+            }
             if ($preview !== null) {
                 $job['preview'] = $preview;
             }
@@ -934,6 +1164,9 @@ function simorgh_append_assistant_message(string $requestId, string $answer, arr
             $state['requests'][$requestId]['progress'] = 1.0;
             $state['requests'][$requestId]['progress_stage'] = 'completed';
             $state['requests'][$requestId]['progress_updated_at'] = arta_now();
+            if (!empty($state['requests'][$requestId]['activities']) && empty($result['activities'])) {
+                $result['activities'] = $state['requests'][$requestId]['activities'];
+            }
         }
         foreach ($state['jobs'] as $jobId => $job) {
             if (($job['request_id'] ?? '') !== $requestId) {
@@ -943,7 +1176,15 @@ function simorgh_append_assistant_message(string $requestId, string $answer, arr
             $job['progress'] = 1.0;
             $job['stage'] = 'completed';
             $job['message'] = 'پاسخ و خروجی آماده شد.';
-            $job['result'] = $result;
+            $jobResult = $result;
+            $requestActivities = $state['requests'][$requestId]['activities'] ?? [];
+            if (empty($jobResult['activities']) && !empty($requestActivities) && is_array($requestActivities)) {
+                $jobResult['activities'] = $requestActivities;
+            }
+            if (!empty($jobResult['activities']) && is_array($jobResult['activities'])) {
+                $job['activities'] = $jobResult['activities'];
+            }
+            $job['result'] = $jobResult;
             $job['error'] = null;
             $job['updated_at'] = arta_now();
             $logs = is_array($job['logs'] ?? null) ? $job['logs'] : [];
@@ -1003,7 +1244,7 @@ function simorgh_kick_worker(): void
     });
 }
 
-function simorgh_send_user_message(array $user, string $conversationId, string $content, array $fileIds = [], string $route = 'auto', string $pinnedAgentId = ''): array
+function simorgh_send_user_message(array $user, string $conversationId, string $content, array $fileIds = [], string $route = 'auto', string $pinnedAgentId = '', string $tool = ''): array
 {
     $conversation = simorgh_conversation_for_user($conversationId, (string) $user['id']);
     if (!$conversation) {
@@ -1016,12 +1257,23 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
         arta_error('پیام خالی است.');
     }
     $content = function_exists('mb_substr') ? mb_substr($content, 0, 8000) : substr($content, 0, 8000);
+    $tool = simorgh_agent_option_by_id($tool) ? $tool : '';
+    $fast = null;
+    if (!$fileIds && $pinnedAgentId === '' && ($tool === '' || $tool === 'chat')) {
+        $fast = simorgh_fast_answer($content);
+    }
     $requestedRoute = in_array($route, ['auto', 'assistant', 'worker'], true) ? $route : 'auto';
-    if ($requestedRoute === 'auto') {
+    if ($fast !== null) {
+        $requestedRoute = 'fast';
+    } elseif ($requestedRoute === 'auto') {
         // Restore the historical ARTA execution path in its Simorgh form:
         // while a tool-using Agent Bridge is online, the command goes to that
         // agent.  Otherwise the authenticated Worker pool remains the fallback.
-        $requestedRoute = arta_online(arta_read_state(), 120) ? 'assistant' : 'worker';
+        // Explicit tool choices always go to the tool-using Agent Bridge; a
+        // text-only Worker must not silently pretend to have run a tool.
+        $requestedRoute = $tool !== '' && $tool !== 'chat'
+            ? 'assistant'
+            : (arta_online(arta_read_state(), 120) ? 'assistant' : 'worker');
     }
     $route = $requestedRoute;
     // Read the conversation before handling the new command.  The snapshot is
@@ -1049,6 +1301,7 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
         'model' => $modelId,
         'content' => $content,
         'file_ids' => $fileIds,
+        'tool' => $tool,
         'request_id' => $requestId,
         'job_id' => $jobId,
         'created_at' => $now,
@@ -1065,7 +1318,108 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
     });
     $model = simorgh_model_catalog()[$modelId];
     $assignedAgentId = '';
-    $job = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $user, $conversation, $modelId, $model, $now, $assignedAgentId, $pinnedAgentId, $route, $context) {
+    if ($fast !== null) {
+        $activity = is_array($fast['activity'] ?? null) ? $fast['activity'] : simorgh_fast_activity((string) ($fast['kind'] ?? 'answer'));
+        $answer = (string) $fast['answer'];
+        $result = [
+            'answer' => $answer,
+            'summary' => 'پاسخ مستقیم و سریع سیمرغ',
+            'fast_path' => true,
+            'fast_kind' => (string) ($fast['kind'] ?? ''),
+            'activities' => [$activity],
+            'stages' => [
+                ['at' => $now, 'stage' => 'completed', 'message' => (string) $activity['message'], 'progress' => 1],
+            ],
+            'bridge' => [
+                'request_id' => $requestId,
+                'agent' => 'سیمرغ · پاسخ سریع',
+                'agent_id' => 'simorgh-fast-lane',
+                'status' => 'answered',
+                'route' => 'fast',
+            ],
+        ];
+        $job = [
+            'id' => $jobId,
+            'request_id' => $requestId,
+            'user_id' => $user['id'],
+            'kind' => 'simorgh-chat',
+            'title' => $model['name'],
+            'status' => 'completed',
+            'progress' => 1,
+            'message' => 'پاسخ مستقیم آماده شد.',
+            'stage' => 'completed',
+            'stages' => $result['stages'],
+            'activities' => [$activity],
+            'created_at' => $now,
+            'updated_at' => $now,
+            'logs' => [
+                ['at' => $now, 'message' => 'پاسخ بدون صف روی سرور محاسبه و در همان گفت‌وگو ثبت شد.', 'stage' => 'completed'],
+            ],
+            'result' => $result,
+            'error' => null,
+        ];
+        arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $user, $conversation, $modelId, $now, $route, $context, $answer, $result, $job): void {
+            $state['requests'][$requestId] = [
+                'id' => $requestId,
+                'message' => $message['content'],
+                'file_id' => null,
+                'subtitle_file_id' => null,
+                'status' => 'completed',
+                'created_at' => $now,
+                'claimed_at' => $now,
+                'answered_at' => $now,
+                'response' => ['answer' => $answer, 'result' => $result],
+                'user_id' => $user['id'],
+                'conversation_id' => $conversation['id'],
+                'message_id' => $message['id'],
+                'job_id' => $jobId,
+                'model' => $modelId,
+                'assigned_agent_id' => 'simorgh-fast-lane',
+                'pinned_agent_id' => '',
+                'claimed_by' => 'simorgh-fast-lane',
+                'route' => $route,
+                'attempts' => 0,
+                'lease_expires_at' => null,
+                'context' => $context,
+                'context_message_count' => count($context),
+                'progress' => 1,
+                'progress_stage' => 'completed',
+                'progress_message' => 'پاسخ مستقیم آماده شد.',
+                'stages' => $result['stages'],
+                'activities' => $result['activities'],
+            ];
+            $state['jobs'][$jobId] = $job;
+        });
+        simorgh_store_mutate('chat', function (array &$store) use ($message, $answer, $result, $now): void {
+            $messageId = arta_id();
+            $store['messages'][$messageId] = [
+                'id' => $messageId,
+                'conversation_id' => $message['conversation_id'],
+                'user_id' => $message['user_id'],
+                'role' => 'assistant',
+                'content' => $answer,
+                'result' => $result,
+                'request_id' => $message['request_id'],
+                'created_at' => $now,
+            ];
+            $conversation = $store['conversations'][$message['conversation_id']] ?? null;
+            if ($conversation) {
+                $conversation['updated_at'] = $now;
+                $conversation['last_message'] = function_exists('mb_substr') ? mb_substr($answer, 0, 140) : substr($answer, 0, 140);
+                $store['conversations'][$conversation['id']] = $conversation;
+            }
+        });
+        return [
+            'message' => simorgh_public_message($message),
+            'job' => arta_public_job($job),
+            'request_id' => $requestId,
+            'route' => 'fast',
+            'fast_path' => true,
+            'usage' => $usage,
+            'model' => $model,
+        ];
+    }
+    $job = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $user, $conversation, $modelId, $model, $now, $assignedAgentId, $pinnedAgentId, $route, $context, $tool) {
         $state['requests'][$requestId] = [
             'id' => $requestId,
             'message' => $message['content'],
@@ -1089,6 +1443,7 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
             'lease_expires_at' => null,
             'context' => $context,
             'context_message_count' => count($context),
+            'tool' => $tool,
         ];
         $initialMessage = $route === 'assistant'
             ? 'در حال بررسی گفت‌وگو و انتخاب Agent مناسب برای انجام دستور…'
@@ -1224,7 +1579,7 @@ function simorgh_agent_register(array $payload, bool $allowRestore = false): arr
         $agentId = 'simorgh-agent-' . substr(arta_id(), 0, 8);
     }
     $now = arta_now();
-    return simorgh_store_mutate('agents', function (array &$store) use ($agentId, $payload, $now) {
+    return simorgh_store_mutate('agents', function (array &$store) use ($agentId, $payload, $now, $allowRestore) {
         if (simorgh_agent_revocation($store, $agentId) !== null) {
             arta_error('دسترسی این ایجنت برای همیشه لغو شده است.', 403);
         }

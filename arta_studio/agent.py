@@ -218,7 +218,7 @@ def _extract_overlay_text(text: str) -> str | None:
         return None
 
     patterns = (
-        # Explicit labels: متن: آرتا / title: ARTA
+        # Explicit labels: متن: آرتا / title: Simorgh
         r"(?:متن|نوشته|عنوان|تیتر|title|text|caption)\s*[:：]\s*(.+)$",
         # «آرتا روی ویدیو نوشته باشه» — text precedes its location.
         rf"^(.+?)\s+(?:روی\s+(?:ویدیو|ویدئو|کلیپ|موشن|تصویر|فیلم|لوگو))\s+{write}\s*{aux}?",
@@ -419,8 +419,8 @@ def build_plan(
         return {
             "intent": "chat",
             "reply": (
-                "سلام! من آرتا هستم. یک ویدیو آپلود کن و بگو چه تغییری می‌خواهی؛ مثلاً: «۹:۱۶ کن، سکوت‌ها را حذف کن و سرعت ۱.۲». "
-                "برای ساخت موشن هم می‌توانی بگویی: «یک موشن ۴ ثانیه‌ای با عنوان «آرتا» بساز»."
+                "سلام! من سیمرغ هستم. یک ویدیو آپلود کن و بگو چه تغییری می‌خواهی؛ مثلاً: «۹:۱۶ کن، سکوت‌ها را حذف کن و سرعت ۱.۲». "
+                "برای ساخت موشن هم می‌توانی بگویی: «یک موشن ۴ ثانیه‌ای با عنوان «سیمرغ» بساز»."
             ),
             "steps": [],
             "requires_media": False,
@@ -633,7 +633,7 @@ def build_plan(
             )
             tasks.append(search_plan)
         if logo_requested:
-            name = logo_name or raw_logo_name or ("پرنده‌فروشی" if "پرنده" in text else "bird shop" if "bird" in lowered else "ARTA")
+            name = logo_name or raw_logo_name or ("پرنده‌فروشی" if "پرنده" in text else "bird shop" if "bird" in lowered else "Simorgh")
             descriptor = logo_descriptor
             logo_plan = build_plan(f"لوگو برای «{name}» بساز", _allow_workflow=False)
             logo_plan["logo"]["name"] = clean_text(name)[:60]
@@ -690,7 +690,7 @@ def build_plan(
             }
 
     if any(word in lowered for word in ("کیت برند", "هویت بصری کامل", "برندینگ کامل", "brand kit")):
-        brand_name = _extract_quoted(text) or _extract_subject(text) or "ARTA"
+        brand_name = _extract_quoted(text) or _extract_subject(text) or "Simorgh"
         return _tool_plan(
             "brand.kit",
             "ساخت لوگو، پوستر و اینتروی هماهنگ",
@@ -822,7 +822,7 @@ def build_plan(
         }
 
     if logo_requested:
-        logo_name = logo_name or raw_logo_name or "ARTA"
+        logo_name = logo_name or raw_logo_name or "Simorgh"
         slogan_match = re.search(r"(?:شعار|slogan)\s*[:：]?\s*(.+?)(?:\s+بساز|\s+درست کن|$)", text, re.I)
         slogan = slogan_match.group(1).strip() if slogan_match else logo_descriptor
         if not slogan and overlay_text and clean_text(overlay_text) != clean_text(logo_name):
@@ -967,7 +967,7 @@ def build_plan(
         and "بدون زیر نویس" not in text
     )
     if not title and motion_requested:
-        title = _extract_quoted(text) or "آرتا"
+        title = _extract_quoted(text) or "سیمرغ"
     if title:
         # A title command should not accidentally capture a following subtitle command.
         title = re.split(r"\s+(?:و\s+)?(?:زیرنویس|subtitle)\s*[:：]", title, maxsplit=1, flags=re.I)[0].strip()
@@ -1005,7 +1005,7 @@ def build_plan(
     flip_v = "flip vertical" in lowered
 
     if motion_requested and not has_media and not audio_only and not thumbnail and not gif_requested:
-        motion_title = title or "آرتا"
+        motion_title = title or "سیمرغ"
         motion_subtitle = subtitle_text or ""
         motion_duration = _extract_duration(text, 4.0)
         return {

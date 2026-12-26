@@ -1,5 +1,5 @@
-"""ARTA Studio — a local, tool-using creative agent."""
+"""Simorgh Studio — a local, tool-using creative agent."""
 
 __version__ = "1.1.0"
-APP_NAME = "ARTA Studio"
-APP_NAME_FA = "آرتا استودیو"
+APP_NAME = "Simorgh Studio"
+APP_NAME_FA = "سیمرغ استودیو"

@@ -1,4 +1,4 @@
-"""Real media tools used by the ARTA agent.
+"""Real media tools used by the Simorgh agent.
 
 The agent never executes shell strings.  It calls these typed Python functions,
 which build argument lists for a pinned FFmpeg binary.
@@ -9,11 +9,14 @@ from __future__ import annotations
 import json
 import math
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
 import threading
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
@@ -21,6 +24,31 @@ from typing import Callable, Iterable, Sequence
 from PIL import Image, ImageDraw
 
 from .config import FONT_DIR, OUTPUT_DIR, TMP_DIR
+
+_ACTIVITY_SINK: ContextVar[Callable[..., object] | None] = ContextVar(
+    "simorgh_media_activity_sink", default=None
+)
+
+
+@contextmanager
+def activity_sink(callback: Callable[..., object] | None):
+    """Send real media-operation events to the owning Job, if any."""
+    token = _ACTIVITY_SINK.set(callback)
+    try:
+        yield
+    finally:
+        _ACTIVITY_SINK.reset(token)
+
+
+def _emit_activity(**fields: object) -> None:
+    callback = _ACTIVITY_SINK.get()
+    if callback is None:
+        return
+    try:
+        callback(**fields)
+    except Exception:
+        # Activity display must never break a real render.
+        pass
 from .text_utils import draw_centered_lines, load_font, shape_fa, wrap_text
 
 ProgressCallback = Callable[[float, str], None]
@@ -165,6 +193,15 @@ def _run_ffmpeg(args: Sequence[str], *, duration: float = 0.0, progress: Progres
         "pipe:1",
         *map(str, args),
     ]
+    activity_id = uuid.uuid4().hex[:16]
+    _emit_activity(
+        activity_id=activity_id,
+        type="code",
+        title="FFmpeg · اجرای واقعی رندر",
+        message="فرمان رندر روی سرور در حال اجراست",
+        command=shlex.join(command),
+        status="running",
+    )
     process = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
@@ -198,21 +235,47 @@ def _run_ffmpeg(args: Sequence[str], *, duration: float = 0.0, progress: Progres
     log = "".join(stderr_lines)
     if return_code != 0:
         tail = "\n".join(log.strip().splitlines()[-16:])
+        _emit_activity(
+            activity_id=activity_id,
+            status="failed",
+            output=tail,
+        )
         raise MediaError(f"FFmpeg ناموفق بود (کد {return_code}).\n{tail}")
+    _emit_activity(
+        activity_id=activity_id,
+        status="completed",
+        output="FFmpeg با کد خروج ۰ تمام شد.",
+    )
     if progress:
         progress(1.0, "رندر کامل شد")
     return log
 
 
 def _run_capture(args: Sequence[str], timeout: int = 180) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [ffmpeg_exe(), "-hide_banner", "-y", *map(str, args)],
+    command = [ffmpeg_exe(), "-hide_banner", "-y", *map(str, args)]
+    activity_id = uuid.uuid4().hex[:16]
+    _emit_activity(
+        activity_id=activity_id,
+        type="code",
+        title="FFmpeg · پردازش رسانه",
+        message="فرمان واقعی پردازش رسانه روی سرور اجرا شد",
+        command=shlex.join(command),
+        status="running",
+    )
+    result = subprocess.run(
+        command,
         capture_output=True,
         text=True,
         errors="replace",
         timeout=timeout,
         check=False,
     )
+    _emit_activity(
+        activity_id=activity_id,
+        status="completed" if result.returncode == 0 else "failed",
+        output=(result.stderr or "")[-2500:],
+    )
+    return result
 
 
 def _even(value: int) -> int:
@@ -346,7 +409,7 @@ def write_ass(
     margin_x = max(30, int(width * 0.06))
     margin_v = max(34, int(height * 0.065))
     header = f"""[Script Info]
-Title: ARTA Studio Overlay
+Title: Simorgh Studio Overlay
 ScriptType: v4.00+
 PlayResX: {width}
 PlayResY: {height}
@@ -356,8 +419,8 @@ YCbCr Matrix: TV.709
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: ARTA-Title,Vazirmatn,{title_size},&H00FFFFFF,&H00FFFFFF,&H00151515,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,8,{margin_x},{margin_x},{margin_v},1
-Style: ARTA-Sub,Vazirmatn,{subtitle_size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H90000000,0,0,0,0,100,100,0,0,1,3,1,2,{margin_x},{margin_x},{margin_v},1
+Style: Simorgh-Title,Vazirmatn,{title_size},&H00FFFFFF,&H00FFFFFF,&H00151515,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,8,{margin_x},{margin_x},{margin_v},1
+Style: Simorgh-Sub,Vazirmatn,{subtitle_size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H90000000,0,0,0,0,100,100,0,0,1,3,1,2,{margin_x},{margin_x},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -366,14 +429,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if title.strip():
         safe_title = _ass_escape(title.strip())
         events.append(
-            f"Dialogue: 1,0:00:00.00,{_ass_timestamp(title_duration)},ARTA-Title,,0,0,0,,"
+            f"Dialogue: 1,0:00:00.00,{_ass_timestamp(title_duration)},Simorgh-Title,,0,0,0,,"
             f"{{\fad(280,320)\move({width // 2},-{title_size},{width // 2},{margin_v + title_size})}}{safe_title}"
         )
     for cue in cues:
         if cue.end <= cue.start:
             continue
         events.append(
-            f"Dialogue: 0,{_ass_timestamp(cue.start)},{_ass_timestamp(cue.end)},ARTA-Sub,,0,0,0,,{_ass_escape(cue.text)}"
+            f"Dialogue: 0,{_ass_timestamp(cue.start)},{_ass_timestamp(cue.end)},Simorgh-Sub,,0,0,0,,{_ass_escape(cue.text)}"
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
@@ -821,8 +884,26 @@ def analyze_audio(path: Path, max_seconds: float = 120.0) -> dict:
         "f32le",
         "pipe:1",
     ]
-    result = subprocess.run(command, capture_output=True, timeout=90, check=False)
+    activity_id = uuid.uuid4().hex[:16]
+    _emit_activity(
+        activity_id=activity_id,
+        type="code",
+        title="FFmpeg · تحلیل واقعی سیگنال",
+        message="استخراج نمونه‌های صوتی برای تحلیل بلندی، سکوت و تمپو",
+        command=shlex.join(command),
+        status="running",
+    )
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=90, check=False)
+    except Exception as exc:
+        _emit_activity(activity_id=activity_id, status="failed", output=str(exc)[:1200])
+        raise
     if result.returncode != 0 or not result.stdout:
+        _emit_activity(
+            activity_id=activity_id,
+            status="failed",
+            output=(result.stderr or b"")[-2500:].decode("utf-8", errors="replace"),
+        )
         raise MediaError("خواندن سیگنال صدا برای تحلیل ناموفق بود.")
     samples = np.frombuffer(result.stdout, dtype="<f4").astype(np.float32)
     if samples.size < sample_rate:
@@ -882,6 +963,12 @@ def analyze_audio(path: Path, max_seconds: float = 120.0) -> dict:
 
     buckets = np.array_split(np.abs(samples), 72)
     waveform = [round(min(1.0, float(np.max(bucket)) * 1.8), 3) for bucket in buckets if len(bucket)]
+    summary = f"بلندی {loudness_db} dBFS، سکوت {round(silence_ratio * 100)}٪، رنگ صدا {brightness}" + (f"، تمپو حدود {round(bpm)} BPM" if bpm else "")
+    _emit_activity(
+        activity_id=activity_id,
+        status="completed",
+        output=summary,
+    )
     return {
         "duration": round(float(info.get("duration") or len(samples) / sample_rate), 3),
         "analyzed_seconds": round(len(samples) / sample_rate, 3),
@@ -893,7 +980,7 @@ def analyze_audio(path: Path, max_seconds: float = 120.0) -> dict:
         "spectral_centroid_hz": round(centroid, 1),
         "brightness": brightness,
         "waveform": waveform,
-        "summary": f"بلندی {loudness_db} dBFS، سکوت {round(silence_ratio * 100)}٪، رنگ صدا {brightness}" + (f"، تمپو حدود {round(bpm)} BPM" if bpm else ""),
+        "summary": summary,
     }
 
 

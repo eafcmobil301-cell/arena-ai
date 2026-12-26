@@ -1,4 +1,4 @@
-"""Dependency-light motion-graphics renderer for ARTA Studio."""
+"""Dependency-light motion-graphics renderer for Simorgh Studio."""
 
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def _draw_frame(
 
     margin = int(width * 0.085)
     badge_font = load_font(max(12, int(width * 0.017)), "medium")
-    badge = "ARTA  /  MOTION"
+    badge = "SIMORGH  /  MOTION"
     badge_box = draw.textbbox((0, 0), badge, font=badge_font)
     badge_width = badge_box[2] - badge_box[0] + 38
     badge_y = int(height * 0.075)
@@ -185,7 +185,7 @@ def _draw_frame(
         draw = ImageDraw.Draw(image, "RGBA")
 
     footer_font = load_font(max(11, int(width * 0.014)), "regular")
-    footer = shape_fa("ساخته‌شده با آرتا استودیو")
+    footer = shape_fa("ساخته‌شده با سیمرغ استودیو")
     footer_box = draw.textbbox((0, 0), footer, font=footer_font)
     draw.text(
         ((width - (footer_box[2] - footer_box[0])) / 2, height - int(height * 0.065)),
@@ -207,14 +207,14 @@ def create_motion_video(
     sound: bool = True,
     progress: ProgressCallback | None = None,
 ) -> dict:
-    title = title.strip() or "آرتا"
+    title = title.strip() or "سیمرغ"
     duration = min(12.0, max(2.0, float(duration)))
     fps = 24
     width, height, out_width, out_height = _render_dimensions(aspect)
     colors = PALETTES.get(palette, PALETTES["violet"])
     base = _background(width, height, colors)
     total_frames = int(duration * fps)
-    audio_path = TMP_DIR / f"arta-motion-{output_path.stem}.wav"
+    audio_path = TMP_DIR / f"simorgh-motion-{output_path.stem}.wav"
     if sound:
         _write_soundtrack(audio_path, duration)
 

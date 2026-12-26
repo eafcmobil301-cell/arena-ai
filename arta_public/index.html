@@ -119,9 +119,15 @@
         <div class="attachment-preview" id="attachment-preview" hidden>
           <span id="attachment-name"></span><button type="button" id="attachment-remove">×</button>
         </div>
+        <div class="tool-context" id="tool-context" hidden>
+          <span class="tool-context-mark">✦</span>
+          <span><b id="tool-context-name"></b><small id="tool-context-hint"></small></span>
+          <button type="button" id="tool-context-clear" aria-label="برداشتن ابزار">×</button>
+        </div>
         <form class="composer" id="composer">
           <input id="file-input" type="file" hidden />
           <button class="composer-icon" id="attach-button" type="button" title="پیوست" aria-label="پیوست">＋</button>
+          <button class="composer-icon tools-trigger" id="tools-button" type="button" title="ابزارهای سیمرغ" aria-label="ابزارهای سیمرغ">✦</button>
           <textarea id="message-input" rows="1" maxlength="8000" placeholder="برای سیمرغ بنویس…"></textarea>
           <button class="composer-icon" id="mic-button" type="button" title="گفتار به متن" aria-label="گفتار به متن">🎙</button>
           <button class="send-button" id="send-button" type="submit" aria-label="ارسال">↑</button>
@@ -212,6 +218,18 @@
     </div>
   </div>
 
+
+  <div class="modal" id="tools-modal" hidden>
+    <div class="modal-card tools-modal-card">
+      <button class="modal-close" data-close-modal>×</button>
+      <p class="eyebrow">SIMORGH CAPABILITIES</p>
+      <h2>ابزارهای سیمرغ</h2>
+      <p class="muted">ابزار را انتخاب کن؛ دستور تو با همان قابلیت روی سرور اجرا می‌شود و مراحل واقعی کار اینجا ثبت خواهد شد.</p>
+      <label class="tool-search"><span>⌕</span><input id="tool-search-input" type="search" placeholder="جست‌وجوی ابزار…" autocomplete="off" /></label>
+      <div class="tool-categories" id="tool-categories"></div>
+      <div class="tool-grid" id="tool-grid"></div>
+    </div>
+  </div>
 
   <div class="modal" id="studio-modal" hidden>
     <div class="modal-card studio-card">

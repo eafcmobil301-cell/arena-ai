@@ -32,3 +32,16 @@ def test_android_build_script_signs_and_verifies_apk():
     assert '"verify"' in script
     assert '"--v2-signing-enabled", "true"' in script
     assert "Simorgh-Studio.apk" in script
+
+def test_prebuilt_simorgh_apk_has_native_code_and_signature():
+    import zipfile
+
+    apk = ROOT / "arta_studio" / "static" / "downloads" / "Simorgh-Studio.apk"
+    assert apk.is_file()
+    with zipfile.ZipFile(apk) as archive:
+        names = set(archive.namelist())
+        manifest = archive.read("AndroidManifest.xml")
+    assert "classes.dex" in names
+    assert any(name.endswith(".RSA") for name in names)
+    assert any(name.endswith(".SF") for name in names)
+    assert manifest.startswith(b"\x03\x00\x08\x00")

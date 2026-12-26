@@ -1,4 +1,4 @@
-"""Independent visual-language renderers for ARTA directed films.
+"""Independent visual-language renderers for Simorgh directed films.
 
 The editorial renderer in :mod:`film_design` is only one of several visual
 languages.  These families intentionally use different staging, image
@@ -165,7 +165,7 @@ def _common_copy(scene: dict) -> tuple[str, str, str, list[str]]:
     return (
         str(scene.get("title") or ""),
         str(scene.get("subtitle") or ""),
-        str(scene.get("eyebrow") or "ARTA / FILM"),
+        str(scene.get("eyebrow") or "SIMORGH / FILM"),
         list(scene.get("bullets") or []),
     )
 
@@ -199,7 +199,7 @@ def _poster(
     # A compact black masthead, deliberately unlike the cinematic renderer.
     mast_h = int(height * (0.09 if vertical else 0.105))
     draw.rectangle((0, 0, width, mast_h), fill=(5, 5, 5, 255))
-    _label(draw, "ARTA / EDITORIAL", x=margin, y=int(mast_h * 0.28), fill=(255, 255, 255, 230), size=max(10, width // 76))
+    _label(draw, "SIMORGH / EDITORIAL", x=margin, y=int(mast_h * 0.28), fill=(255, 255, 255, 230), size=max(10, width // 76))
     _label(draw, f"ISSUE {scene_index + 1:02d}—{scene_count:02d}", x=width - margin, y=int(mast_h * 0.28), fill=(255, 255, 255, 190), size=max(10, width // 84), align="right")
     draw.rectangle((margin, mast_h + 8, margin + int(width * 0.16 * appear), mast_h + 11), fill=(*red, 255))
 
@@ -299,7 +299,7 @@ def _kinetic(
         x = index * band * 2 - shift
         draw.polygon([(x, 0), (x + band, 0), (x + int(band * 1.6), height), (x + int(band * 0.6), height)], fill=(*accent, 26 if index % 2 else 48))
     draw.rectangle((0, 0, width, int(height * 0.09)), fill=(*panel, 245))
-    _label(draw, "ARTA! / KINETIC", x=margin, y=int(height * 0.026), fill=(*ink, 240), size=max(12, width // 58))
+    _label(draw, "SIMORGH! / KINETIC", x=margin, y=int(height * 0.026), fill=(*ink, 240), size=max(12, width // 58))
     _label(draw, f"{scene_index + 1:02d}:{scene_count:02d}", x=width - margin, y=int(height * 0.027), fill=(*ink, 220), size=max(11, width // 64), align="right")
 
     if layout == "outro":
@@ -389,7 +389,7 @@ def _documentary(
     draw.rectangle((0, height - bar, width, height), fill=(0, 0, 0, 255))
     _gradient(image, 0.28 if vertical else 0.30, (4, 4, 5))
     draw = ImageDraw.Draw(image, "RGBA")
-    _label(draw, "A FILM BY ARTA", x=margin, y=bar + int(height * 0.035), fill=(255, 255, 255, 170), size=max(10, width // 82))
+    _label(draw, "A FILM BY SIMORGH", x=margin, y=bar + int(height * 0.035), fill=(255, 255, 255, 170), size=max(10, width // 82))
     _label(draw, f"{scene_index + 1:02d} / {scene_count:02d}", x=width - margin, y=bar + int(height * 0.035), fill=(255, 255, 255, 150), size=max(10, width // 86), align="right")
     if layout == "cards":
         entries = bullets[:3] or [subtitle or title]
@@ -448,7 +448,7 @@ def _blueprint(
     for x, y, sx, sy in ((margin, int(height * 0.11), 1, 1), (width - margin, int(height * 0.11), -1, 1), (margin, int(height * 0.90), 1, -1), (width - margin, int(height * 0.90), -1, -1)):
         draw.line((x, y, x + sx * 34, y), fill=(*accent, 240), width=3)
         draw.line((x, y, x, y + sy * 34), fill=(*accent, 240), width=3)
-    _label(draw, "ARTA // VISUAL RESEARCH", x=margin, y=int(height * 0.045), fill=(*accent, 230), size=max(10, width // 80))
+    _label(draw, "SIMORGH // VISUAL RESEARCH", x=margin, y=int(height * 0.045), fill=(*accent, 230), size=max(10, width // 80))
     _label(draw, f"FIG.{scene_index + 1:02d}/{scene_count:02d}", x=width - margin, y=int(height * 0.045), fill=(*accent, 220), size=max(10, width // 84), align="right")
 
     if layout in {"photo", "split", "collage"} and scene.get("image_path"):
@@ -543,7 +543,7 @@ def _collage(
         cy = int(height * (0.20 + 0.05 * math.sin(local_time * 0.5 + index)))
         draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), outline=(*ink, 22 + index * 8), width=2)
     draw.polygon([(0, int(height * 0.76)), (int(width * 0.35), int(height * 0.58)), (int(width * 0.61), int(height * 0.82)), (width, int(height * 0.64)), (width, height), (0, height)], fill=(*panel, 150))
-    _label(draw, "ARTA / FIELD NOTES", x=margin, y=int(height * 0.055), fill=(*ink, 190), size=max(10, width // 80))
+    _label(draw, "SIMORGH / FIELD NOTES", x=margin, y=int(height * 0.055), fill=(*ink, 190), size=max(10, width // 80))
     _label(draw, f"{scene_index + 1:02d}—{scene_count:02d}", x=width - margin, y=int(height * 0.055), fill=(*ink, 180), size=max(10, width // 84), align="right")
 
     def photo_sticker(box: tuple[int, int, int, int], angle: float, secondary: bool = False) -> None:

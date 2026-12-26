@@ -1,4 +1,4 @@
-"""Runtime paths and limits for ARTA Studio."""
+"""Runtime paths and limits for Simorgh Studio."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ STATIC_DIR = PACKAGE_DIR / "static"
 
 MAX_UPLOAD_BYTES = int(os.environ.get("ARTA_MAX_UPLOAD_MB", "500")) * 1024 * 1024
 MAX_VIDEO_SECONDS = float(os.environ.get("ARTA_MAX_VIDEO_SECONDS", "900"))
-JOB_WORKERS = max(1, int(os.environ.get("ARTA_JOB_WORKERS", "1")))
+JOB_WORKERS = max(1, int(os.environ.get("ARTA_JOB_WORKERS", "2")))
 
 ALLOWED_MEDIA_EXTENSIONS = {
     ".mp4",

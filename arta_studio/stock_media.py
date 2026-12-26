@@ -393,7 +393,7 @@ def download_remote_media(
     media_type: str = "image",
     max_bytes: int | None = None,
 ) -> Path:
-    """Download a public HTTPS media URL into the ARTA output registry."""
+    """Download a public HTTPS media URL into the Simorgh output registry."""
     if not is_safe_remote_url(url):
         raise ValueError("نشانی رسانه امن نیست")
     destination_dir = destination_dir or OUTPUT_DIR
@@ -435,7 +435,7 @@ def download_remote_media(
             background.alpha_composite(source)
             source = background.convert("RGB")
         source.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
-        path = destination_dir / f"arta-stock-{uuid.uuid4().hex[:12]}.jpg"
+        path = destination_dir / f"simorgh-stock-{uuid.uuid4().hex[:12]}.jpg"
         source.save(path, "JPEG", quality=91, optimize=True)
         return path
     extension = ".mp4"
@@ -447,7 +447,7 @@ def download_remote_media(
         suffix = Path(urllib.parse.urlparse(url).path).suffix.lower()
         if suffix in {".mp4", ".webm", ".mov", ".m4v"}:
             extension = suffix
-    path = destination_dir / f"arta-stock-{uuid.uuid4().hex[:12]}{extension}"
+    path = destination_dir / f"simorgh-stock-{uuid.uuid4().hex[:12]}{extension}"
     path.write_bytes(data)
     return path
 

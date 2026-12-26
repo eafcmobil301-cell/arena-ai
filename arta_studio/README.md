@@ -1,6 +1,6 @@
-# ARTA Studio | آرتا استودیو
+# Simorgh Studio | سیمرغ استودیو
 
-**ARTA** یک محیط Local-first برای Agent خلاق است: دستور فارسی/انگلیسی و صوتی می‌گیرد، آن را به برنامهٔ ابزارها تبدیل می‌کند و خروجی واقعی ویدیو/صوت/تصویر می‌سازد.
+**Simorgh | سیمرغ** یک محیط Local-first برای Agent خلاق است: دستور فارسی/انگلیسی و صوتی می‌گیرد، آن را به برنامهٔ ابزارها تبدیل می‌کند و خروجی واقعی ویدیو/صوت/تصویر می‌سازد.
 
 ## اجرا
 
@@ -88,7 +88,7 @@ export JAMENDO_CLIENT_ID="..."
 
 ## پل مستقیم Agent (حالت زنده)
 
-اگر Agent متصل در همین Workspace فعال باشد، ARTA می‌تواند درخواست کاربر را به‌جای برنامه‌ریز محلی به خود Agent بدهد. این پل برای همکاری زنده است، نه جایگزین دائمی API:
+اگر Agent متصل در همین Workspace فعال باشد، Simorgh می‌تواند درخواست کاربر را به‌جای برنامه‌ریز محلی به خود Agent بدهد. این پل برای همکاری زنده است، نه جایگزین دائمی API:
 
 ```bash
 # ترمینال ۱
@@ -98,11 +98,11 @@ PORT=8001 ARTA_BRIDGE_MODE=auto ARTA_JOB_WORKERS=3 .venv/bin/python -m arta_stud
 .venv/bin/python scripts/arena_agent_bridge.py
 ```
 
-اسکریپت دوم heartbeat می‌فرستد و درخواست‌ها را در خروجی نشان می‌دهد. Agent متصل با کلید محلیِ `arta_studio/data/bridge/agent-key` درخواست را Claim و از مسیر `POST /api/agent-bridge/requests/{id}/respond` پاسخ می‌دهد. heartbeat منقضی شود، ARTA به برنامه‌ریز محلی برمی‌گردد. با `ARTA_BRIDGE_MODE=off` پل کاملاً غیرفعال می‌شود. وضعیت پل در `/api/health` و `/api/agent-bridge/status` دیده می‌شود.
+اسکریپت دوم heartbeat می‌فرستد و درخواست‌ها را در خروجی نشان می‌دهد. Agent متصل با کلید محلیِ `arta_studio/data/bridge/agent-key` درخواست را Claim و از مسیر `POST /api/agent-bridge/requests/{id}/respond` پاسخ می‌دهد. heartbeat منقضی شود، Simorgh به برنامه‌ریز محلی برمی‌گردد. با `ARTA_BRIDGE_MODE=off` پل کاملاً غیرفعال می‌شود. وضعیت پل در `/api/health` و `/api/agent-bridge/status` دیده می‌شود.
 
 ## مغز API و جست‌وجوی واقعی رسانه
 
-برای فهم آزاد دستور و برنامه‌ریزی خلاق، یک Provider واقعی LLM قابل اتصال است. در نبود آن، ARTA از برنامه‌ریز محلی استفاده می‌کند و وضعیت را پنهان نمی‌کند:
+برای فهم آزاد دستور و برنامه‌ریزی خلاق، یک Provider واقعی LLM قابل اتصال است. در نبود آن، Simorgh از برنامه‌ریز محلی استفاده می‌کند و وضعیت را پنهان نمی‌کند:
 
 ```bash
 # OpenRouter

@@ -86,11 +86,11 @@ function arta_mutate_state(callable $callback)
 {
     $handle = @fopen(arta_state_path(), 'c+');
     if (!$handle) {
-        throw new RuntimeException('ذخیره‌سازی آرتا در دسترس نیست.');
+        throw new RuntimeException('ذخیره‌سازی سیمرغ در دسترس نیست.');
     }
     try {
         if (!@flock($handle, LOCK_EX)) {
-            throw new RuntimeException('قفل ذخیره‌سازی آرتا در دسترس نیست.');
+            throw new RuntimeException('قفل ذخیره‌سازی سیمرغ در دسترس نیست.');
         }
         $raw = stream_get_contents($handle);
         $decoded = $raw ? json_decode($raw, true) : [];
@@ -204,7 +204,7 @@ function arta_online(array $state, int $ttl = 30): bool
 
 function arta_bridge_request_is_assistant(array $request): bool
 {
-    // Legacy ARTA bridge requests had no route and always belonged to the
+    // Legacy Simorgh bridge requests had no route and always belonged to the
     // connected assistant.  Worker requests are explicitly marked "worker".
     return (string) ($request['route'] ?? 'assistant') === 'assistant';
 }

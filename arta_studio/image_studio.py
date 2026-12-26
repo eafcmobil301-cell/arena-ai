@@ -1,4 +1,4 @@
-"""Offline generative image, poster and logo tools for ARTA Studio."""
+"""Offline generative image, poster and logo tools for Simorgh Studio."""
 
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ def generate_poster(
         draw.text(((width - tw) / 2 + 3, y + 4), shaped, font=title_font, fill=(0, 0, 0, 90))
         draw.text(((width - tw) / 2, y), shaped, font=title_font, fill=(255, 255, 255, 248))
         y += th + 13
-    subtitle = "ARTA GENERATIVE DESIGN"
+    subtitle = "SIMORGH GENERATIVE DESIGN"
     shaped = shape_fa(subtitle)
     box = draw.textbbox((0, 0), shaped, font=subtitle_font)
     draw.text(((width - (box[2] - box[0])) / 2, y + 17), shaped, font=subtitle_font, fill=(*light, 200))
@@ -135,7 +135,7 @@ def generate_poster(
     draw = ImageDraw.Draw(image, "RGBA")
     inset = int(width * 0.025)
     draw.rounded_rectangle((inset, inset, width - inset, height - inset), radius=18, outline=(255, 255, 255, 35), width=1)
-    draw.text((inset + 16, height - inset - 32), "MADE WITH ARTA", font=load_font(max(11, width // 100), "medium"), fill=(255, 255, 255, 115))
+    draw.text((inset + 16, height - inset - 32), "MADE WITH SIMORGH", font=load_font(max(11, width // 100), "medium"), fill=(255, 255, 255, 115))
     image.convert("RGB").save(output_path, quality=94)
     return {
         "path": str(output_path),
@@ -176,9 +176,9 @@ def generate_logo(
     slogan: str = "",
     palette: str = "violet",
     symbol: str = "spark",
-    prefix: str = "arta-logo",
+    prefix: str = "simorgh-logo",
 ) -> dict:
-    name = clean_text(name)[:60] or "ARTA"
+    name = clean_text(name)[:60] or "Simorgh"
     slogan = clean_text(slogan)[:90]
     if symbol not in {"spark", "play", "code", "wave", "hex", "bird", "leaf", "heart"}:
         symbol = "spark"

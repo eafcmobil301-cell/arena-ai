@@ -1,4 +1,4 @@
-"""Original, copyright-safe music synthesis for ARTA Studio."""
+"""Original, copyright-safe music synthesis for Simorgh Studio."""
 
 from __future__ import annotations
 
@@ -182,12 +182,12 @@ def seed_music_library(directory: Path, duration: float = 30.0) -> list[dict]:
     by_mood = {item.get("mood"): item for item in existing}
     catalog: list[dict] = []
     for index, mood in enumerate(MOODS):
-        filename = f"arta-{mood}.wav"
+        filename = f"simorgh-{mood}.wav"
         path = directory / filename
         if not path.exists():
             generate_music(path, mood=mood, duration=duration, seed=11 + index)
         item = {
-            "id": f"arta-{mood}",
+            "id": f"simorgh-{mood}",
             "title": MOODS[mood]["title"],
             "mood": mood,
             "bpm": MOODS[mood]["bpm"],

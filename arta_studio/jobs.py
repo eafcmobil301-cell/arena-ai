@@ -1,4 +1,4 @@
-"""Background jobs and artifact registry for ARTA Studio."""
+"""Background jobs and artifact registry for Simorgh Studio."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from .image_studio import (
 )
 from .media import (
     MediaError,
+    activity_sink,
     analyze_audio,
     color_grade_video,
     cues_from_text,
@@ -144,7 +145,7 @@ class FileRegistry:
 class JobManager:
     def __init__(self) -> None:
         ensure_data_dirs()
-        self.executor = ThreadPoolExecutor(max_workers=JOB_WORKERS, thread_name_prefix="arta-job")
+        self.executor = ThreadPoolExecutor(max_workers=JOB_WORKERS, thread_name_prefix="simorgh-job")
         self.lock = threading.RLock()
 
     def _path(self, job_id: str) -> Path:
@@ -194,6 +195,141 @@ class JobManager:
                 job["logs"] = logs[-80:]
                 self._save(job)
 
+    @staticmethod
+    def _activity_type(message: str) -> str:
+        text = message.lower()
+        if any(word in text for word in ("جست‌وجو", "جستجو", "search", "گوگل")):
+            return "search"
+        if any(word in text for word in ("بررسی منابع", "مشاهده", "خواندن", "منبع")):
+            return "view"
+        if "ffmpeg" in text or "کد" in text or "python" in text:
+            return "code"
+        if any(word in text for word in ("تصویر", "لوگو", "پوستر", "کاور")):
+            return "image"
+        if any(word in text for word in ("ویدیو", "رندر", "صحنه", "موشن")):
+            return "video"
+        if any(word in text for word in ("صدا", "موسیقی", "آهنگ", "میکس")):
+            return "audio"
+        if any(word in text for word in ("فایل", "zip", "خروجی")):
+            return "file"
+        return "tool"
+
+    def activity(
+        self,
+        job_id: str,
+        *,
+        type: str = "",
+        title: str = "",
+        message: str = "",
+        status: str = "running",
+        activity_id: str | None = None,
+        **fields: Any,
+    ) -> str | None:
+        """Record a real operation performed by the server.
+
+        The browser renders this stream verbatim.  Callers must only pass work
+        that is actually happening (or has happened), never a simulated step.
+        """
+        with self.lock:
+            job = self.get(job_id)
+            if not job:
+                return None
+            activity_id = activity_id or uuid.uuid4().hex[:16]
+            activities = job.setdefault("activities", [])
+            existing = next((item for item in activities if item.get("id") == activity_id), None)
+            now = utc_now()
+            record = existing or {
+                "id": activity_id,
+                "type": type or "tool",
+                "title": clean_text(title or message or "عملیات واقعی")[:180],
+                "started_at": now,
+            }
+            if type:
+                record["type"] = type if type in {"code", "search", "view", "image", "video", "audio", "file", "tool", "upload"} else "tool"
+            record["title"] = clean_text(title or record.get("title") or message or "عملیات واقعی")[:180]
+            if message:
+                record["message"] = clean_text(message)[:700]
+            record["status"] = status if status in {"running", "completed", "failed", "pending"} else "running"
+            for key, limit in (("code", 16000), ("command", 4000), ("query", 600), ("url", 1200), ("path", 1200), ("output", 4000), ("tool", 120), ("action", 80)):
+                value = str(fields.get(key) or "").strip()
+                if value:
+                    record[key] = value[:limit]
+            if status == "completed":
+                record["completed_at"] = now
+            if existing is None:
+                activities.append(record)
+            job["activities"] = activities[-100:]
+            self._save(job)
+            return activity_id
+
+    @staticmethod
+    def _merge_activity_lists(*sources: Any) -> list[dict]:
+        merged: list[dict] = []
+        positions: dict[str, int] = {}
+        for source in sources:
+            if not isinstance(source, list):
+                continue
+            for entry in source:
+                if not isinstance(entry, dict):
+                    continue
+                activity_id = str(entry.get("id") or uuid.uuid4().hex[:16])
+                if activity_id in positions:
+                    index = positions[activity_id]
+                    merged[index] = {**merged[index], **entry}
+                else:
+                    positions[activity_id] = len(merged)
+                    merged.append(dict(entry))
+        return merged[-120:]
+
+    def _sync_external_activities(self, job_id: str, request: dict) -> None:
+        for item in request.get("activities") or []:
+            if not isinstance(item, dict):
+                continue
+            fields = {
+                key: item.get(key)
+                for key in ("code", "command", "query", "url", "path", "output", "tool", "action")
+                if item.get(key)
+            }
+            self.activity(
+                job_id,
+                activity_id=str(item.get("id") or uuid.uuid4().hex[:16]),
+                type=str(item.get("type") or "tool"),
+                title=str(item.get("title") or ""),
+                message=str(item.get("message") or ""),
+                status=str(item.get("status") or "running"),
+                **fields,
+            )
+
+    def finish_activities(self, job_id: str, status: str) -> None:
+        with self.lock:
+            job = self.get(job_id)
+            if not job:
+                return
+            now = utc_now()
+            for activity in job.get("activities", []):
+                if activity.get("status") == "running":
+                    activity["status"] = status
+                    activity["completed_at"] = now
+            self._save(job)
+
+    def _status_callback(self, job_id: str) -> Callable[[str], None]:
+        current = {"id": None}
+
+        def status(message: str) -> None:
+            self.log(job_id, message)
+            if current["id"]:
+                self.activity(job_id, activity_id=current["id"], status="completed")
+            kind = self._activity_type(message)
+            current["id"] = self.activity(
+                job_id,
+                type=kind,
+                title=message,
+                message=message,
+                status="running",
+            )
+
+        return status
+
     def submit(self, kind: str, title: str, worker: Callable[[str], dict], payload: dict | None = None) -> dict:
         job_id = uuid.uuid4().hex[:16]
         job = {
@@ -217,7 +353,18 @@ class JobManager:
             self.update(job_id, status="running", progress=0.01, message="Agent شروع به کار کرد")
             self.log(job_id, "برنامهٔ اجرایی تحویل Job Runner شد")
             try:
-                result = worker(job_id)
+                with activity_sink(lambda **fields: self.activity(job_id, **fields)):
+                    result = worker(job_id)
+                self.finish_activities(job_id, "completed")
+                job = self.get(job_id) or {}
+                if isinstance(result, dict):
+                    result = {
+                        **result,
+                        "activities": self._merge_activity_lists(
+                            result.get("activities"),
+                            job.get("activities", []),
+                        ),
+                    }
                 self.update(
                     job_id,
                     status="completed",
@@ -228,6 +375,7 @@ class JobManager:
                 self.log(job_id, "همهٔ ابزارها با موفقیت اجرا شدند")
             except Exception as exc:
                 message = str(exc) or exc.__class__.__name__
+                self.finish_activities(job_id, "failed")
                 self.update(job_id, status="failed", message="اجرا ناموفق بود", error=message[:5000])
                 self.log(job_id, f"خطا: {message[:500]}")
 
@@ -239,7 +387,11 @@ class JobManager:
         return {key: value for key, value in job.items() if key != "payload"}
 
     def _progress(self, job_id: str, start: float, end: float) -> Callable[[float, str], None]:
+        activity_id = uuid.uuid4().hex[:16]
+        started = False
+
         def callback(value: float, message: str) -> None:
+            nonlocal started
             value = min(1.0, max(0.0, value))
             self.update(
                 job_id,
@@ -247,6 +399,16 @@ class JobManager:
                 message=message,
             )
             self.log(job_id, message)
+            kind = self._activity_type(message)
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                type=kind,
+                title=message,
+                message=message,
+                status="completed" if value >= 1 else "running",
+            )
+            started = True
 
         return callback
 
@@ -293,7 +455,7 @@ class JobManager:
                 self.log(job_id, f"حذف سکوت: {silence_result['removed_seconds']} ثانیه؛ {silence_result['segments']} قطعه")
 
             if options:
-                output = new_output_path("arta-edit", ".mp4")
+                output = new_output_path("simorgh-edit", ".mp4")
                 overlay_ass = None
                 title = str(options.get("title") or "")
                 subtitle_text = str(options.get("subtitle_text") or "")
@@ -338,31 +500,31 @@ class JobManager:
                 artifacts.append(video_artifact)
 
             if is_image_source and not options:
-                output = new_output_path("arta-image-video", ".mp4")
+                output = new_output_path("simorgh-image-video", ".mp4")
                 shutil.copyfile(current, output)
                 video_artifact = registry.add(output, name=output.name, kind="video", source="agent")
                 artifacts.append(video_artifact)
 
             if plan.get("silence") and not options:
-                output = new_output_path("arta-silence", ".mp4")
+                output = new_output_path("simorgh-silence", ".mp4")
                 shutil.copyfile(current, output)
                 video_artifact = registry.add(output, name=output.name, kind="video", source="agent")
                 artifacts.append(video_artifact)
 
             if plan.get("audio_only"):
-                output = new_output_path("arta-audio", ".mp3")
+                output = new_output_path("simorgh-audio", ".mp3")
                 self.log(job_id, "ابزار audio.extract: ساخت MP3")
                 extract_audio(current, output, progress=self._progress(job_id, 0.82, 0.91))
                 artifacts.append(registry.add(output, name=output.name, kind="audio", source="agent"))
 
             if plan.get("gif"):
-                output = new_output_path("arta-gif", ".gif")
+                output = new_output_path("simorgh-gif", ".gif")
                 self.log(job_id, "ابزار video.gif: ساخت پالت و GIF")
                 export_gif(current, output, progress=self._progress(job_id, 0.84, 0.94))
                 artifacts.append(registry.add(output, name=output.name, kind="image", source="agent"))
 
             if plan.get("thumbnail"):
-                output = new_output_path("arta-cover", ".jpg")
+                output = new_output_path("simorgh-cover", ".jpg")
                 self.log(job_id, "ابزار video.thumbnail: طراحی کاور")
                 make_thumbnail(current, output, title=str(options.get("title") or ""))
                 artifacts.append(registry.add(output, name=output.name, kind="image", source="agent"))
@@ -393,7 +555,7 @@ class JobManager:
             source = registry.get(file_id)
             if not source or source["kind"] != "video":
                 raise MediaError("Color Grade به ویدیو نیاز دارد.")
-            output = new_output_path("arta-grade", ".mp4")
+            output = new_output_path("simorgh-grade", ".mp4")
             self.log(job_id, f"ابزار video.grade: اعمال رنگ‌بندی {preset}")
             result = color_grade_video(
                 Path(source["path"]), output, preset=preset, progress=self._progress(job_id, 0.08, 0.95)
@@ -414,7 +576,7 @@ class JobManager:
             source = registry.get(file_id)
             if not source or source["kind"] != "video":
                 raise MediaError("این افکت به ویدیو نیاز دارد.")
-            output = new_output_path(f"arta-{effect}", ".mp4")
+            output = new_output_path(f"simorgh-{effect}", ".mp4")
             if effect == "reverse":
                 self.log(job_id, "ابزار video.reverse: معکوس‌کردن تصویر و صدا")
                 result = reverse_video(
@@ -444,7 +606,7 @@ class JobManager:
             source = registry.get(file_id)
             if not source:
                 raise MediaError("فایل صوتی/ویدیویی پیدا نشد.")
-            output = new_output_path("arta-clean-audio", ".mp4" if source["kind"] == "video" else ".m4a")
+            output = new_output_path("simorgh-clean-audio", ".mp4" if source["kind"] == "video" else ".m4a")
             self.log(job_id, f"ابزار audio.{mode}: پردازش و بهبود سیگنال صدا")
             result = repair_audio(
                 Path(source["path"]), output, mode=mode, progress=self._progress(job_id, 0.08, 0.95)
@@ -475,7 +637,7 @@ class JobManager:
                 raise MediaError("واترمارک به ویدیو نیاز دارد.")
             if not watermark or watermark["kind"] != "image":
                 raise MediaError("تصویر واترمارک پیدا نشد.")
-            output = new_output_path("arta-watermark", ".mp4")
+            output = new_output_path("simorgh-watermark", ".mp4")
             self.log(job_id, "ابزار video.watermark: درج نشان روی ویدیو")
             result = watermark_video(
                 Path(source["path"]), Path(watermark["path"]), output,
@@ -497,7 +659,7 @@ class JobManager:
             source = registry.get(file_id)
             if not source or source["kind"] != "image":
                 raise MediaError("حذف پس‌زمینه به تصویر نیاز دارد.")
-            output = new_output_path("arta-cutout", ".png")
+            output = new_output_path("simorgh-cutout", ".png")
             self.log(job_id, "ابزار image.cutout: حذف پس‌زمینهٔ یکدست و ساخت PNG شفاف")
             result = remove_image_background(Path(source["path"]), output, tolerance=tolerance)
             image = registry.add(output, name=output.name, kind="image", source="image-cutout")
@@ -516,7 +678,7 @@ class JobManager:
             source = registry.get(file_id)
             if not source or source["kind"] != "image":
                 raise MediaError("آپ‌اسکیل به تصویر نیاز دارد.")
-            output = new_output_path("arta-upscaled", ".png")
+            output = new_output_path("simorgh-upscaled", ".png")
             self.log(job_id, f"ابزار image.upscale: بزرگ‌نمایی {scale}× با Lanczos")
             result = upscale_image(Path(source["path"]), output, scale=scale)
             image = registry.add(output, name=output.name, kind="image", source="image-upscale")
@@ -535,7 +697,7 @@ class JobManager:
             cues = cues_from_text(text, max(1.0, min(duration, 600)))
             if not cues:
                 raise MediaError("برای ساخت SRT متن معتبر لازم است.")
-            output = new_output_path("arta-subtitles", ".srt")
+            output = new_output_path("simorgh-subtitles", ".srt")
             self.log(job_id, f"ابزار caption.srt: زمان‌بندی {len(cues)} زیرنویس")
             write_srt(output, cues)
             subtitle = registry.add(output, name=output.name, kind="subtitle", source="caption-srt")
@@ -551,11 +713,11 @@ class JobManager:
     def run_brand_kit(self, request: dict) -> Callable[[str], dict]:
         def worker(job_id: str) -> dict:
             registry: FileRegistry = self.registry  # type: ignore[attr-defined]
-            name = str(request.get("name") or "ARTA")[:60]
+            name = str(request.get("name") or "Simorgh")[:60]
             slogan = str(request.get("slogan") or "")[:90]
             palette = str(request.get("palette") or "violet")
             symbol = str(request.get("symbol") or "spark")
-            prefix = f"arta-brand-{uuid.uuid4().hex[:8]}"
+            prefix = f"simorgh-brand-{uuid.uuid4().hex[:8]}"
             self.log(job_id, "ابزار brand.kit: طراحی هم‌زمان لوگو، پوستر و اینترو")
             logo_result = generate_logo(
                 OUTPUT_DIR, name=name, slogan=slogan, palette=palette, symbol=symbol, prefix=prefix
@@ -581,7 +743,7 @@ class JobManager:
                 f"معرفی برند {name} {slogan}",
                 subject=name,
                 headline=name,
-                status=lambda message: self.log(job_id, message),
+                status=self._status_callback(job_id),
                 max_images=2,
             )
             research["motion_mode"] = True
@@ -620,7 +782,7 @@ class JobManager:
             artifacts = []
             for index, aspect in enumerate(("16:9", "9:16", "1:1", "4:5")):
                 self.log(job_id, f"ابزار social.pack: ساخت نسخهٔ {aspect}")
-                output = new_output_path(f"arta-social-{aspect.replace(':', 'x')}", ".mp4")
+                output = new_output_path(f"simorgh-social-{aspect.replace(':', 'x')}", ".mp4")
                 if source["kind"] == "image":
                     temp = TMP_DIR / f"{job_id}-social-{index}.mp4"
                     image_to_video(Path(source["path"]), temp, duration=5, aspect=aspect)
@@ -646,7 +808,7 @@ class JobManager:
                     records.append(record)
             if not records:
                 raise MediaError("برای بسته‌بندی، فایلی پیدا نشد.")
-            output = new_output_path("arta-project", ".zip")
+            output = new_output_path("simorgh-project", ".zip")
             manifest = {
                 "created_at": utc_now(),
                 "files": [
@@ -779,8 +941,8 @@ class JobManager:
     def run_motion(self, motion: dict) -> Callable[[str], dict]:
         def worker(job_id: str) -> dict:
             registry: FileRegistry = self.registry  # type: ignore[attr-defined]
-            output = new_output_path("arta-motion", ".mp4")
-            title = str(motion.get("title") or "آرتا")[:120]
+            output = new_output_path("simorgh-motion", ".mp4")
+            title = str(motion.get("title") or "سیمرغ")[:120]
             subtitle = str(motion.get("subtitle") or "")[:180]
             aspect = str(motion.get("aspect") or "16:9")
             duration = float(motion.get("duration") or 4)
@@ -790,7 +952,7 @@ class JobManager:
                 f"موشن گرافیک {title} {subtitle}",
                 subject=title,
                 headline=title,
-                status=lambda message: self.log(job_id, message),
+                status=self._status_callback(job_id),
                 max_images=3,
             )
             research["motion_mode"] = True
@@ -845,14 +1007,14 @@ class JobManager:
     def run_directed_video(self, request: dict) -> Callable[[str], dict]:
         def worker(job_id: str) -> dict:
             registry: FileRegistry = self.registry  # type: ignore[attr-defined]
-            output = new_output_path("arta-directed", ".mp4")
+            output = new_output_path("simorgh-directed", ".mp4")
             prompt = str(request.get("prompt") or "")
             self.log(job_id, "ابزار google.search: جست‌وجوی Google برای موضوع، منابع متنی، تصویر و ویدیو")
             research = research_video(
                 prompt,
                 subject=request.get("subject"),
                 headline=request.get("headline"),
-                status=lambda message: self.log(job_id, message),
+                status=self._status_callback(job_id),
             )
             self.log(
                 job_id,
@@ -907,7 +1069,7 @@ class JobManager:
                 if music_source:
                     self.log(
                         job_id,
-                        f"منبع موسیقی انتخاب شد: {music_source_label or 'ARTA library'}"
+                        f"منبع موسیقی انتخاب شد: {music_source_label or 'Simorgh library'}"
                         + (
                             f"؛ بازهٔ {music_request.get('start')} تا {music_request.get('end')} ثانیه"
                             if music_request.get("excerpt")
@@ -1027,6 +1189,13 @@ class JobManager:
                 file_id=file_id,
                 subtitle_file_id=subtitle_file_id,
             )
+            self.activity(
+                job_id,
+                type="upload",
+                title="ثبت درخواست در Agent Bridge",
+                message="دستور برای اجرای واقعی به Agent متصل تحویل شد.",
+                status="completed",
+            )
             self.update(
                 job_id,
                 progress=0.08,
@@ -1034,9 +1203,21 @@ class JobManager:
             )
             self.log(job_id, f"پل Agent: درخواست {request['id']} برای Agent ارسال شد")
             deadline = time.monotonic() + 1800.0
+            last_progress = ""
             while time.monotonic() < deadline:
                 current = bridge.get(request["id"])
+                if current:
+                    self._sync_external_activities(job_id, current)
+                    progress_message = str(current.get("progress_message") or "").strip()
+                    if progress_message and progress_message != last_progress:
+                        last_progress = progress_message
+                        changes = {"message": progress_message}
+                        if isinstance(current.get("progress"), (int, float)):
+                            changes["progress"] = max(0.02, min(0.99, float(current["progress"])))
+                        self.update(job_id, **changes)
+                        self.log(job_id, progress_message)
                 if current and current.get("status") == "completed":
+                    self._sync_external_activities(job_id, current)
                     response = current.get("response") or {}
                     answer = str(response.get("answer") or "").strip()
                     extra = response.get("result") or {}
@@ -1045,14 +1226,18 @@ class JobManager:
                         **extra,
                         "answer": answer,
                         "summary": str(extra.get("summary") or "").strip(),
+                        "activities": self._merge_activity_lists(
+                            extra.get("activities"),
+                            current.get("activities"),
+                        ),
                         "bridge": {
                             "request_id": request["id"],
-                            "agent": "Arena Agent",
+                            "agent": "سیمرغ · Agent متصل",
                             "status": "answered",
                         },
                     }
                 time.sleep(0.45)
-            raise MediaError("Agent در این بازه پاسخ نداد. در گفت‌وگوی Arena بگو «پل را وصل کن» و دوباره تلاش کن.")
+            raise MediaError("Agent در این بازه پاسخ نداد. اتصال Agent را بررسی کن و دوباره تلاش کن.")
 
         return worker
 
@@ -1062,6 +1247,16 @@ class JobManager:
 
             query_text = clean_text(query)[:180]
             requested = media_type if media_type in {"image", "video", "all"} else "image"
+            activity_id = uuid.uuid4().hex[:16]
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                type="search",
+                title="جست‌وجوی رسانه",
+                message=f"جست‌وجوی {requested} برای «{query_text}»",
+                query=query_text,
+                status="running",
+            )
             self.log(job_id, f"ابزار media.search: جست‌وجوی {requested} برای «{query_text}»")
             payloads = []
             if requested in {"image", "all"}:
@@ -1080,11 +1275,17 @@ class JobManager:
             errors = [error for payload in payloads for error in (payload.get("errors") or [])]
             providers = [str(payload.get("provider") or "") for payload in payloads if payload.get("provider")]
             status = provider_status()
-            self.log(
-                job_id,
+            summary = (
                 f"ابزار media.search: {len(results)} نتیجهٔ مرتبط"
                 + (f" از {', '.join(dict.fromkeys(providers))}" if providers else "؛ نتیجهٔ مرتبطی پیدا نشد")
-                + (f"؛ خطا: {', '.join(errors[:2])}" if errors else ""),
+                + (f"؛ خطا: {', '.join(errors[:2])}" if errors else "")
+            )
+            self.log(job_id, summary)
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                status="completed" if not errors else "failed",
+                output=summary,
             )
             return {
                 "results": results,
@@ -1115,17 +1316,38 @@ class JobManager:
 
             registry: FileRegistry = self.registry  # type: ignore[attr-defined]
             kind = "video" if media_type == "video" else "image"
-            self.log(job_id, f"ابزار media.download: دریافت {kind} از منبع انتخاب‌شده")
-            resolved = resolve_download({"url": url, "download_url": url, "needs_resolution": False})
-            path = download_remote_media(
-                str(resolved.get("download_url") or resolved.get("url") or url),
-                media_type=kind,
+            activity_id = uuid.uuid4().hex[:16]
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                type="view",
+                title="دریافت رسانه از منبع",
+                message=f"دریافت {kind} از منبع انتخاب‌شده",
+                url=url,
+                status="running",
             )
+            self.log(job_id, f"ابزار media.download: دریافت {kind} از منبع انتخاب‌شده")
+            try:
+                resolved = resolve_download({"url": url, "download_url": url, "needs_resolution": False})
+                path = download_remote_media(
+                    str(resolved.get("download_url") or resolved.get("url") or url),
+                    media_type=kind,
+                )
+            except Exception as exc:
+                self.activity(job_id, activity_id=activity_id, status="failed", output=str(exc)[:1200])
+                raise
             name = Path(title or path.name).name
             suffix = path.suffix.lower()
             if suffix and not name.lower().endswith(suffix):
                 name = f"{name}{suffix}"
             record = registry.add(path, name=name[:160], kind=kind, source="media-download")
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                status="completed",
+                path=record["name"],
+                output=f"{record['size_bytes']} بایت دریافت و بررسی شد.",
+            )
             self.log(job_id, f"دانلود کامل شد: {record['name']} ({record['size_bytes']} بایت)")
             return {
                 "primary": record,
@@ -1138,21 +1360,42 @@ class JobManager:
 
     def run_search(self, query: str, search_type: str = "web") -> Callable[[str], dict]:
         def worker(job_id: str) -> dict:
+            query_text = clean_text(query)[:300]
+            activity_id = uuid.uuid4().hex[:16]
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                type="search",
+                title="جست‌وجوی وب" if search_type != "music" else "جست‌وجوی موسیقی",
+                message=f"جست‌وجوی «{query_text}»",
+                query=query_text,
+                status="running",
+            )
             self.log(job_id, f"ابزار search.{search_type}: {query}")
-            if search_type == "music":
-                result = search_music(query, self._music_catalog(), self.registry.records("audio"))  # type: ignore[attr-defined]
-                records = self.registry.records("audio")  # type: ignore[attr-defined]
-                for item in result.get("results", []):
-                    path = item.pop("path", None)
-                    if path:
-                        match = next((record for record in records if record["path"] == path), None)
-                        if match:
-                            item["file_id"] = match["id"]
-                            item["url"] = f"/api/files/{match['id']}"
-            else:
-                result = web_search(query)
+            try:
+                if search_type == "music":
+                    result = search_music(query, self._music_catalog(), self.registry.records("audio"))  # type: ignore[attr-defined]
+                    records = self.registry.records("audio")  # type: ignore[attr-defined]
+                    for item in result.get("results", []):
+                        path = item.pop("path", None)
+                        if path:
+                            match = next((record for record in records if record["path"] == path), None)
+                            if match:
+                                item["file_id"] = match["id"]
+                                item["url"] = f"/api/files/{match['id']}"
+                else:
+                    result = web_search(query)
+            except Exception as exc:
+                self.activity(job_id, activity_id=activity_id, status="failed", output=str(exc)[:1200])
+                raise
             count = len(result.get("results", []))
             result["summary"] = f"{count} نتیجه از {result.get('provider', 'local')} پیدا شد"
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                status="completed",
+                output=result["summary"],
+            )
             return result
 
         return worker
@@ -1190,9 +1433,9 @@ class JobManager:
                 mood = search.get("mood") or detect_mood(query)
                 music_path = TMP_DIR / f"{job_id}-music.wav"
                 generated = generate_music(music_path, mood=mood, duration=35)
-                chosen = {**generated, "source": "ARTA Original", "license": "original-generated"}
+                chosen = {**generated, "source": "Simorgh Original", "license": "original-generated"}
                 self.log(job_id, f"موسیقی اورجینال {chosen.get('title')} با حال‌وهوای {mood} ساخته شد")
-            output = new_output_path("arta-scored", ".mp4")
+            output = new_output_path("simorgh-scored", ".mp4")
             self.log(job_id, "ابزار audio.mix: ترکیب موسیقی با صدای ویدیو")
             mix_audio(
                 Path(source["path"]),
@@ -1204,14 +1447,14 @@ class JobManager:
             )
             video = registry.add(output, name=output.name, kind="video", source="agent")
             artifacts = [video]
-            if chosen and chosen.get("source") == "ARTA Original" and music_path.exists() and music_path.parent == TMP_DIR:
+            if chosen and chosen.get("source") == "Simorgh Original" and music_path.exists() and music_path.parent == TMP_DIR:
                 artifacts.append(registry.add(music_path, name=music_path.name, kind="audio", source="music"))
             return {
                 "primary": video,
                 "artifacts": artifacts,
                 "music": {key: value for key, value in (chosen or {}).items() if key != "path"},
                 "search_results": search.get("results", [])[:5],
-                "summary": f"موسیقی «{(chosen or {}).get('title', 'ARTA')}» به ویدیو اضافه شد",
+                "summary": f"موسیقی «{(chosen or {}).get('title', 'Simorgh')}» به ویدیو اضافه شد",
             }
 
         worker.registry = self.registry  # type: ignore[attr-defined]
@@ -1237,7 +1480,7 @@ class JobManager:
                 candidate.unlink(missing_ok=True)
                 raise
             audio = registry.add(candidate, name=Path(urllib.parse.urlparse(url).path).name or candidate.name, kind="audio", source="online-music")
-            output = new_output_path("arta-scored", ".mp4")
+            output = new_output_path("simorgh-scored", ".mp4")
             self.log(job_id, "ابزار audio.mix: ترکیب فایل صوتی آنلاین با ویدیو")
             result = mix_audio(
                 Path(source["path"]),
@@ -1267,7 +1510,7 @@ class JobManager:
                 raise MediaError("فایل صوتی پیدا نشد.")
             self.log(job_id, "ابزار audio.listen: تحلیل بلندی، سکوت، طیف و تمپو")
             analysis = analyze_audio(Path(source["path"]))
-            waveform_path = new_output_path("arta-waveform", ".png")
+            waveform_path = new_output_path("simorgh-waveform", ".png")
             _render_waveform(analysis, waveform_path)
             image = registry.add(waveform_path, name=waveform_path.name, kind="image", source="listen")
             return {
@@ -1283,21 +1526,43 @@ class JobManager:
     def run_image_generation(self, request: dict) -> Callable[[str], dict]:
         def worker(job_id: str) -> dict:
             registry: FileRegistry = self.registry  # type: ignore[attr-defined]
-            prompt = str(request.get("prompt") or "ARTA")
+            prompt = str(request.get("prompt") or "Simorgh")
             count = max(1, min(3, int(request.get("count") or 2)))
             artifacts = []
             for index in range(count):
-                output = new_output_path("arta-image", ".png")
-                self.log(job_id, f"ابزار image.generate: واریانت {index + 1} از {count}")
-                generate_poster(
-                    output,
-                    prompt=prompt,
-                    aspect=str(request.get("aspect") or "16:9"),
-                    palette=str(request.get("palette") or "violet"),
-                    style=str(request.get("style") or "neon"),
-                    seed=_seed_for(prompt) + index * 7919,
+                output = new_output_path("simorgh-image", ".png")
+                activity_id = uuid.uuid4().hex[:16]
+                self.activity(
+                    job_id,
+                    activity_id=activity_id,
+                    type="image",
+                    title="رندر تصویر",
+                    message=f"واریانت {index + 1} از {count}",
+                    path=output.name,
+                    status="running",
                 )
-                artifacts.append(registry.add(output, name=output.name, kind="image", source="image-gen"))
+                self.log(job_id, f"ابزار image.generate: واریانت {index + 1} از {count}")
+                try:
+                    generate_poster(
+                        output,
+                        prompt=prompt,
+                        aspect=str(request.get("aspect") or "16:9"),
+                        palette=str(request.get("palette") or "violet"),
+                        style=str(request.get("style") or "neon"),
+                        seed=_seed_for(prompt) + index * 7919,
+                    )
+                except Exception as exc:
+                    self.activity(job_id, activity_id=activity_id, status="failed", output=str(exc)[:1200])
+                    raise
+                artifact = registry.add(output, name=output.name, kind="image", source="image-gen")
+                self.activity(
+                    job_id,
+                    activity_id=activity_id,
+                    status="completed",
+                    path=artifact["name"],
+                    output=f"تصویر {artifact.get('media', {}).get('width', 0)}×{artifact.get('media', {}).get('height', 0)} ساخته شد.",
+                )
+                artifacts.append(artifact)
             return {
                 "primary": artifacts[0],
                 "artifacts": artifacts,
@@ -1310,15 +1575,34 @@ class JobManager:
     def run_logo_generation(self, request: dict) -> Callable[[str], dict]:
         def worker(job_id: str) -> dict:
             registry: FileRegistry = self.registry  # type: ignore[attr-defined]
-            prefix = f"arta-logo-{uuid.uuid4().hex[:8]}"
+            prefix = f"simorgh-logo-{uuid.uuid4().hex[:8]}"
+            activity_id = uuid.uuid4().hex[:16]
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                type="image",
+                title="طراحی لوگو",
+                message="طراحی نشان، SVG و قفل‌بندی لوگو",
+                status="running",
+            )
             self.log(job_id, "ابزار logo.generate: طراحی نشان، SVG و قفل‌بندی لوگو")
-            result = generate_logo(
-                OUTPUT_DIR,
-                name=str(request.get("name") or "ARTA"),
-                slogan=str(request.get("slogan") or ""),
-                palette=str(request.get("palette") or "violet"),
-                symbol=str(request.get("symbol") or "spark"),
-                prefix=prefix,
+            try:
+                result = generate_logo(
+                    OUTPUT_DIR,
+                    name=str(request.get("name") or "Simorgh"),
+                    slogan=str(request.get("slogan") or ""),
+                    palette=str(request.get("palette") or "violet"),
+                    symbol=str(request.get("symbol") or "spark"),
+                    prefix=prefix,
+                )
+            except Exception as exc:
+                self.activity(job_id, activity_id=activity_id, status="failed", output=str(exc)[:1200])
+                raise
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                status="completed",
+                output="فایل‌های SVG و PNG لوگو ساخته شدند.",
             )
             preview = registry.add(Path(result["preview"]), name=Path(result["preview"]).name, kind="image", source="logo")
             artifacts = [preview]
@@ -1339,10 +1623,31 @@ class JobManager:
         def worker(job_id: str) -> dict:
             registry: FileRegistry = self.registry  # type: ignore[attr-defined]
             mood = mood if mood in {"energy", "calm", "epic", "ambient"} else "energy"
-            output = MUSIC_DIR / f"arta-{mood}-{uuid.uuid4().hex[:6]}.wav"
+            output = MUSIC_DIR / f"simorgh-{mood}-{uuid.uuid4().hex[:6]}.wav"
+            activity_id = uuid.uuid4().hex[:16]
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                type="audio",
+                title="ساخت موسیقی اورجینال",
+                message=f"حال‌وهوا: {mood} · مدت: {duration:g} ثانیه",
+                path=output.name,
+                status="running",
+            )
             self.log(job_id, f"ابزار music.generate: ساخت موسیقی اورجینال {mood}")
-            metadata = generate_music(output, mood=mood, duration=duration)
+            try:
+                metadata = generate_music(output, mood=mood, duration=duration)
+            except Exception as exc:
+                self.activity(job_id, activity_id=activity_id, status="failed", output=str(exc)[:1200])
+                raise
             audio = registry.add(output, name=output.name, kind="audio", source="music")
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                status="completed",
+                path=audio["name"],
+                output=f"فایل صوتی {audio['size_bytes']} بایتی ساخته شد.",
+            )
             return {
                 "primary": audio,
                 "artifacts": [audio],
@@ -1358,28 +1663,48 @@ class JobManager:
             if not url.startswith("https://github.com/"):
                 raise MediaError("فقط نشانی مستقیم github.com پذیرفته می‌شود.")
             destination = REPO_DIR / f"repo-{job_id}"
+            clone_command = ["git", "clone", "--depth", "1", "--filter=blob:limit=2m", "--", url, str(destination)]
+            activity_id = uuid.uuid4().hex[:16]
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                type="code",
+                title="دریافت مخزن GitHub",
+                message="دستور git clone روی سرور اجرا می‌شود؛ هیچ کدی از مخزن اجرا نمی‌شود.",
+                command=" ".join(clone_command),
+                status="running",
+            )
             self.log(job_id, "ابزار github.import: git clone --depth 1 (بدون اجرا)")
             try:
                 result = subprocess.run(
-                    [
-                        "git",
-                        "clone",
-                        "--depth",
-                        "1",
-                        "--filter=blob:limit=2m",
-                        "--",
-                        url,
-                        str(destination),
-                    ],
+                    clone_command,
                     capture_output=True,
                     text=True,
                     timeout=180,
                     check=False,
                 )
             except subprocess.TimeoutExpired as exc:
+                self.activity(
+                    job_id,
+                    activity_id=activity_id,
+                    status="failed",
+                    output="مهلت ۱۸۰ ثانیهٔ git clone تمام شد.",
+                )
                 raise MediaError("دریافت مخزن بیش از ۱۸۰ ثانیه طول کشید.") from exc
             if result.returncode != 0:
+                self.activity(
+                    job_id,
+                    activity_id=activity_id,
+                    status="failed",
+                    output=(result.stderr or result.stdout)[-3000:],
+                )
                 raise MediaError("دریافت مخزن ناموفق بود:\n" + (result.stderr or result.stdout)[-1800:])
+            self.activity(
+                job_id,
+                activity_id=activity_id,
+                status="completed",
+                output=(result.stderr or result.stdout)[-2000:] or "git clone با کد خروج ۰ تمام شد.",
+            )
             files = [path for path in destination.rglob("*") if path.is_file() and ".git" not in path.parts]
             markers = {
                 "python": (destination / "requirements.txt").exists() or (destination / "pyproject.toml").exists(),

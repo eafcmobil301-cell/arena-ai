@@ -1,4 +1,4 @@
-"""Subject-specific editorial briefs and art direction for ARTA films.
+"""Subject-specific editorial briefs and art direction for Simorgh films.
 
 The built-in briefs are clearly labelled editorial knowledge, not fabricated
 search results.  Online research, when available, is always preferred for the
@@ -641,7 +641,7 @@ BRIEFS: dict[str, dict] = {
         ],
     },
     "abstract": {
-        "eyebrow": "ARTA / RESEARCH & DESIGN",
+        "eyebrow": "SIMORGH / RESEARCH & DESIGN",
         "lead": "ایده، از متن به تصویر",
         "frames": [],
         "facts": [],
@@ -824,7 +824,7 @@ def subject_brief(topic: str, prompt: str = "", external_facts: Iterable[str] = 
             frames.append((title, fact))
     return {
         "category": category,
-        "eyebrow": base.get("eyebrow") or "ARTA / RESEARCH & DESIGN",
+        "eyebrow": base.get("eyebrow") or "SIMORGH / RESEARCH & DESIGN",
         "lead": base.get("lead") or topic,
         "frames": frames,
         "facts": external or list(base.get("facts") or []),

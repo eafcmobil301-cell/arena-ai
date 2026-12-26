@@ -340,12 +340,26 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
             'models' => $models,
             'conversations' => simorgh_user_conversations((string) $user['id']),
             'notifications' => array_slice($notifications, 0, 20),
+            'agent_options' => simorgh_agent_option_catalog(),
             'settings' => [
                 'subscriptions_enabled' => (bool) (simorgh_settings()['subscriptions_enabled'] ?? false),
                 'google_client_id' => (string) (simorgh_settings()['google_client_id'] ?? ''),
             ],
             'bridge' => arta_bridge_status(arta_read_state()),
             'dispatcher' => simorgh_dispatcher_status(),
+        ]);
+    }
+
+    if ($method === 'GET' && $path === '/api/agent-options') {
+        simorgh_require_user();
+        $categories = [];
+        foreach (simorgh_agent_option_catalog() as $option) {
+            $categories[$option['category']] = true;
+        }
+        arta_json([
+            'brand' => 'سیمرغ',
+            'options' => simorgh_agent_option_catalog(),
+            'categories' => array_keys($categories),
         ]);
     }
 
@@ -416,7 +430,9 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
             $matches[1],
             (string) ($body['content'] ?? ''),
             is_array($body['file_ids'] ?? null) ? $body['file_ids'] : [],
-            (string) ($body['route'] ?? 'auto')
+            (string) ($body['route'] ?? 'auto'),
+            '',
+            (string) ($body['tool'] ?? '')
         );
         arta_json($result, 201);
     }

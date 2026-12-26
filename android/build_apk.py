@@ -117,7 +117,7 @@ def signing_material(tools: dict[str, Path]) -> tuple[Path, str]:
             "-keyalg", "RSA",
             "-keysize", "2048",
             "-validity", "10000",
-            "-dname", "CN=ARTA Studio, OU=Arena, O=Arena AI, C=US",
+            "-dname", "CN=Simorgh Studio, OU=Arena, O=Arena AI, C=US",
             "-storepass", password,
             "-keypass", password,
         ])
