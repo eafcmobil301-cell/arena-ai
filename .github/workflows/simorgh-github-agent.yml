@@ -101,8 +101,9 @@ jobs:
           report=json.loads(report_path.read_text()) if report_path.exists() else {}
           agent_log=Path('/tmp/github-agent.log').read_text(errors='replace')[-7000:] if Path('/tmp/github-agent.log').exists() else ''
           stdout=Path('/tmp/github-agent-stdout.log').read_text(errors='replace')[-4000:] if Path('/tmp/github-agent-stdout.log').exists() else ''
+          self_test_log=Path('/tmp/github-agent-selftest.log').read_text(errors='replace')[-5000:] if Path('/tmp/github-agent-selftest.log').exists() else ''
           ok=os.environ.get('JOB_STATUS')=='success' and (not self_test or bool(report.get('ok')))
-          summary=json.dumps({'self_test':self_test,'report':report,'agent_log_tail':agent_log,'stdout_tail':stdout},ensure_ascii=False,indent=2)
+          summary=json.dumps({'self_test':self_test,'report':report,'self_test_log_tail':self_test_log,'agent_log_tail':agent_log,'stdout_tail':stdout},ensure_ascii=False,indent=2)
           payload={'name':'simorgh-github-agent','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if ok else 'failure','output':{'title':'GitHub-hosted Simorgh Agent','summary':'```json\n'+summary[:60000]+'\n```'}}
           Path('/tmp/github-agent-check.json').write_text(json.dumps(payload,ensure_ascii=False))
           print(summary[:12000])
@@ -114,6 +115,7 @@ jobs:
           name: simorgh-github-agent-evidence
           path: |
             /tmp/github-agent-selftest.json
+            /tmp/github-agent-selftest.log
             /tmp/github-agent.log
             /tmp/github-agent-stdout.log
           if-no-files-found: warn
