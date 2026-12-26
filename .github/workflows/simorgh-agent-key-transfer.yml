@@ -1,0 +1,86 @@
+name: Simorgh Agent Key Transfer (one-off encrypted)
+
+# One-off, workflow_dispatch only. Fetches the host agent-key from protected
+# cPanel storage (same source the bridge relay uses), encrypts it to the
+# ephemeral public key in github-agent/key-transfer.pub, and publishes ONLY
+# the ciphertext + sha256 fingerprint to a check-run. The matching private
+# key exists only in the requesting agent sandbox and is destroyed after use.
+# This workflow must be removed right after the transfer.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  transfer:
+    name: Transfer host agent key encrypted to ephemeral public key
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Fetch host key and publish ciphertext to check-run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIMORGH_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          SIMORGH_CPANEL_HOST: 765433128.cloudylink.com
+          SIMORGH_CPANEL_USER: unsite
+          SIMORGH_DATA_DIR: /home/unsite/arta-studio-data-3b4707a6
+        run: |
+          set -euo pipefail
+          cleanup() { rm -f /tmp/agent-key-plain; }
+          trap cleanup EXIT
+          python3 - <<'PY'
+          import base64, json, os, urllib.parse, urllib.request
+          from pathlib import Path
+          host = os.environ["SIMORGH_CPANEL_HOST"]
+          user = os.environ["SIMORGH_CPANEL_USER"]
+          password = os.environ["SIMORGH_CPANEL_PASS"]
+          data_dir = os.environ["SIMORGH_DATA_DIR"]
+          if not password:
+              raise SystemExit("ARTA_CPANEL_PASS secret is not available to this workflow")
+          query = urllib.parse.urlencode({"dir": data_dir, "file": "agent-key"})
+          req = urllib.request.Request(
+              f"https://{host}:2083/execute/Fileman/get_file_content?{query}",
+              headers={"Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()},
+          )
+          with urllib.request.urlopen(req, timeout=45) as response:
+              data = json.loads(response.read().decode("utf-8"))
+          key = str((data.get("data") or {}).get("content") or "").strip()
+          if data.get("status") != 1 or len(key) < 32:
+              raise SystemExit("Could not retrieve agent-key from protected hosting storage")
+          path = Path("/tmp/agent-key-plain")
+          path.write_text(key, encoding="utf-8")
+          path.chmod(0o600)
+          print(f"host agent-key fetched (length {len(key)})")
+          PY
+          test -f github-agent/key-transfer.pub
+          encrypted=$(openssl pkeyutl -encrypt -pubin -inkey github-agent/key-transfer.pub -pkeyopt rsa_padding_mode:oaep -in /tmp/agent-key-plain | base64 -w0)
+          fingerprint=$(sha256sum /tmp/agent-key-plain | cut -d' ' -f1)
+          cleanup
+          trap - EXIT
+          python3 - "$encrypted" "$fingerprint" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          payload = {
+              "name": "simorgh-agent-key-transfer",
+              "head_sha": os.environ["GITHUB_SHA"],
+              "status": "completed",
+              "conclusion": "success",
+              "output": {
+                  "title": "Simorgh agent key (encrypted to ephemeral public key)",
+                  "summary": json.dumps({
+                      "encrypted_agent_key_b64": sys.argv[1],
+                      "agent_key_fingerprint": sys.argv[2],
+                  }, ensure_ascii=False),
+              },
+          }
+          Path("/tmp/check.json").write_text(json.dumps(payload))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/check.json > /tmp/check-response.json
+          echo "ciphertext published to check-run; fingerprint=${fingerprint}"

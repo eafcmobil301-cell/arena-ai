@@ -44,3 +44,6 @@ tmp/
 !assets/fonts/*.ttf
 !assets/fonts/*.txt
 !assets/vangar_profile_logo.png
+
+# Simorgh agent key (never commit)
+arta_studio/data/
