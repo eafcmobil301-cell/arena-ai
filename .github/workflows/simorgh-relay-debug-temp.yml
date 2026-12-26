@@ -1,0 +1,39 @@
+name: Simorgh relay debug temp
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/simorgh-relay-debug-temp.yml"]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  debug:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run relay briefly and publish sanitized diagnostics
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIMORGH_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          SIMORGH_AGENT_ID: arena-github-agent-01
+          SIMORGH_AGENT_NAME: سیمرغ ایجنت GitHub ابزارمند
+          SIMORGH_AGENT_CAPACITY: "1"
+          SIMORGH_AGENT_MANAGER: "true"
+          SIMORGH_RELAY_POLL_SECONDS: "5"
+        run: |
+          set +e
+          timeout 75s python3 scripts/simorgh_agent_relay.py > /tmp/relay-debug.log 2>&1
+          rc=$?
+          if [ -n "$SIMORGH_CPANEL_PASS" ]; then
+            sed -i "s|$SIMORGH_CPANEL_PASS|[redacted]|g" /tmp/relay-debug.log
+          fi
+          printf '\nrelay_exit=%s\n' "$rc" >> /tmp/relay-debug.log
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "SIMORGH-DEBUG-RELAY $GITHUB_RUN_ID" --body-file /tmp/relay-debug.log
+          exit 0
