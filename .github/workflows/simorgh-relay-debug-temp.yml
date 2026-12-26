@@ -35,8 +35,14 @@ jobs:
           SIMORGH_RELAY_POLL_SECONDS: "5"
         run: |
           set +e
+          gh api rate_limit > /tmp/relay-rate-limit.json 2>/tmp/relay-rate-limit.err || true
           timeout 75s python3 scripts/simorgh_agent_relay.py > /tmp/relay-debug.log 2>&1
           rc=$?
+          printf '
+INSTALLATION_RATE_LIMIT
+' >> /tmp/relay-debug.log
+          cat /tmp/relay-rate-limit.json >> /tmp/relay-debug.log 2>/dev/null || true
+          cat /tmp/relay-rate-limit.err >> /tmp/relay-debug.log 2>/dev/null || true
           if [ -n "$SIMORGH_CPANEL_PASS" ]; then
             sed -i "s|$SIMORGH_CPANEL_PASS|[redacted]|g" /tmp/relay-debug.log
           fi
