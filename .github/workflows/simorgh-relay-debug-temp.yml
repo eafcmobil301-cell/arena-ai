@@ -41,5 +41,23 @@ jobs:
             sed -i "s|$SIMORGH_CPANEL_PASS|[redacted]|g" /tmp/relay-debug.log
           fi
           printf '\nrelay_exit=%s\n' "$rc" >> /tmp/relay-debug.log
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "SIMORGH-DEBUG-RELAY $GITHUB_RUN_ID slot ${{ inputs.slot }}" --body-file /tmp/relay-debug.log
+          tail -c 50000 /tmp/relay-debug.log > /tmp/relay-debug-truncated.log
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "SIMORGH-DEBUG-RELAY $GITHUB_RUN_ID slot ${{ inputs.slot }}" --body-file /tmp/relay-debug-truncated.log || true
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          log = Path('/tmp/relay-debug-truncated.log').read_text(errors='replace') if Path('/tmp/relay-debug-truncated.log').exists() else ''
+          payload = {
+              'name': 'simorgh-relay-debug',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success',
+              'output': {
+                  'title': 'Relay debug log',
+                  'summary': '```text\n' + log[-45000:] + '\n```',
+              },
+          }
+          Path('/tmp/relay-debug-check.json').write_text(json.dumps(payload))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/relay-debug-check.json >/dev/null || true
           exit 0
