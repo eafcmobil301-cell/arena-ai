@@ -25,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           api="https://${HOST}:2083"
           : > /tmp/fetch-errors.txt
           get_file() {
