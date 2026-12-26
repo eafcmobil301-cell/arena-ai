@@ -115,15 +115,32 @@ def bridge(path: str, key: str, *, method: str = "GET", payload: dict | None = N
         return json.loads(response.read().decode("utf-8"))
 
 
-def gh_api(path: str, *, method: str = "GET", fields: dict | None = None) -> dict | list:
-    command = ["gh", "api", path]
+def gh_api(
+    path: str,
+    *,
+    method: str = "GET",
+    fields: dict | None = None,
+    cache_seconds: int = 0,
+) -> dict | list:
+    command = ["gh", "api"]
+    if method == "GET" and cache_seconds > 0:
+        # Comment polling is the hot path.  A short local cache keeps several
+        # fleet Relays below the shared GitHub App installation rate limit.
+        command += ["--cache", f"{max(1, int(cache_seconds))}s"]
+    command += [path]
     if method != "GET":
         command += ["-X", method]
     for key, value in (fields or {}).items():
         command += ["-f", f"{key}={value}"]
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or "GitHub API request failed")
+        detail = result.stderr.strip() or "GitHub API request failed"
+        if "rate limit" in detail.lower():
+            # The installation quota is shared by every Relay.  Back off
+            # instead of multiplying 403 responses across the whole fleet.
+            log("GitHub API rate limit reached; backing off for 300 seconds")
+            time.sleep(300)
+        raise RuntimeError(detail)
     return json.loads(result.stdout or "{}")
 
 
@@ -537,7 +554,10 @@ def main() -> None:
                 if not request_belongs_to_this_relay(state, request_id):
                     continue
                 try:
-                    comments = gh_api(f"repos/{REPO}/issues/{issue_number}/comments?per_page=100")
+                    comments = gh_api(
+                        f"repos/{REPO}/issues/{issue_number}/comments?per_page=100",
+                        cache_seconds=45,
+                    )
                     answer_payload = None
                     for comment in comments if isinstance(comments, list) else []:
                         body = str(comment.get("body") or "").strip()
