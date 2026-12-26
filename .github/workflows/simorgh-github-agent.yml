@@ -10,7 +10,7 @@ on:
       run_seconds:
         description: Worker runtime in seconds
         type: string
-        default: "280"
+        default: "5100"
   push:
     branches: ["arena/**"]
     paths:
@@ -30,13 +30,13 @@ concurrency:
 jobs:
   agent:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 90
     env:
       ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
       GITHUB_TOKEN: ${{ github.token }}
       SIMORGH_AGENT_ID: arena-github-agent-01
       SELF_TEST: ${{ github.event_name == 'push' || inputs.self_test == true }}
-      RUN_SECONDS: ${{ inputs.run_seconds || '280' }}
+      RUN_SECONDS: ${{ inputs.run_seconds || '5100' }}
     steps:
       - uses: actions/checkout@v4
       - name: Load the dedicated Agent token

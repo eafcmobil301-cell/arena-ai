@@ -1,6 +1,12 @@
 name: Simorgh Agent Connectivity Audit
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: status only or real job test
+        type: choice
+        options: [status, test]
+        default: status
   push:
     branches: ["arena/**"]
     paths:
@@ -15,6 +21,7 @@ jobs:
     timeout-minutes: 15
     env:
       ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      AUDIT_MODE: ${{ inputs.mode || 'test' }}
     steps:
       - uses: actions/checkout@v4
       - id: audit

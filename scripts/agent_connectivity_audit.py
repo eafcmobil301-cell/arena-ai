@@ -23,6 +23,7 @@ CPANEL_PASS = os.environ["ARTA_CPANEL_PASS"]
 DATA_DIR = os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707a6")
 AUTH = "Basic " + base64.b64encode(f"{CPANEL_USER}:{CPANEL_PASS}".encode()).decode()
 OUT = Path("/tmp/agent-connectivity-audit.json")
+MODE = os.environ.get("AUDIT_MODE", "test")
 
 
 def cpanel_read(name: str):
