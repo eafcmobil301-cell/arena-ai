@@ -36,6 +36,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install media trimmer
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/tmp/media-apt.log 2>&1
       - name: Retrieve the authorized source segment and encrypt it
         shell: bash
         run: |
