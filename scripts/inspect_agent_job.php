@@ -8,6 +8,53 @@ if (!hash_equals('%%TOKEN%%', (string) ($_GET['token'] ?? ''))) {
 $requestId = '%%REQUEST_ID%%';
 $repair = '%%REPAIR%%' === '1';
 $state = arta_read_state();
+if ($requestId === '__ALL__') {
+    $countStale = static function (array $state): int {
+        $count = 0;
+        foreach ($state['jobs'] as $job) {
+            $rid = (string) ($job['request_id'] ?? '');
+            if ($rid !== '' && ($state['requests'][$rid]['status'] ?? '') === 'completed' && ($job['status'] ?? '') !== 'completed') {
+                $count++;
+            }
+        }
+        return $count;
+    };
+    $staleBefore = $countStale($state);
+    $repaired = 0;
+    if ($repair && $staleBefore > 0) {
+        arta_mutate_state(function (array &$state) use (&$repaired): void {
+            foreach ($state['jobs'] as $jobId => $job) {
+                $rid = (string) ($job['request_id'] ?? '');
+                if ($rid === '' || ($state['requests'][$rid]['status'] ?? '') !== 'completed' || ($job['status'] ?? '') === 'completed') {
+                    continue;
+                }
+                $response = is_array($state['requests'][$rid]['response'] ?? null) ? $state['requests'][$rid]['response'] : [];
+                $job['status'] = 'completed';
+                $job['progress'] = 1.0;
+                $job['stage'] = 'completed';
+                $job['message'] = 'پاسخ و خروجی آماده شد.';
+                $job['result'] = is_array($response['result'] ?? null) ? $response['result'] : ($job['result'] ?? null);
+                $job['error'] = null;
+                $job['updated_at'] = arta_now();
+                $state['jobs'][$jobId] = $job;
+                $repaired++;
+            }
+        });
+        $state = arta_read_state();
+    }
+    $report = [
+        'ok' => true,
+        'mode' => 'all-completed-requests',
+        'stale_before' => $staleBefore,
+        'repaired' => $repaired,
+        'stale_after' => $countStale($state),
+        'secret_exposed' => false,
+    ];
+    @unlink(__FILE__);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($report, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
 $request = $state['requests'][$requestId] ?? null;
 if (!$request) {
     http_response_code(404);
