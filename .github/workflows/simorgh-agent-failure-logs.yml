@@ -40,7 +40,7 @@ jobs:
           if source.get('status') != 'completed' or source.get('conclusion') == 'success':
               raise SystemExit('The source must be a completed unsuccessful Agent run')
           jobs=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/actions/runs/{source_id}/jobs?filter=latest&per_page=100'],text=True)).get('jobs',[])
-          failed_jobs=[job for job in jobs if job.get('conclusion') in {'failure','timed_out'}]
+          failed_jobs=[job for job in jobs if job.get('steps') and job.get('conclusion') in {'failure','timed_out'}]
           if not failed_jobs:
               raise SystemExit('No failed Actions job is available for log collection')
           commands=[]
