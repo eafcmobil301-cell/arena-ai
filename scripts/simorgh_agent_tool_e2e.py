@@ -25,6 +25,7 @@ MESSAGE = os.environ.get(
     "ابهت تخت جمشید را با حال‌وهوای آهنگ «من زادگاه کورش» به یک ویدیوی سینمایی کوتاه تبدیل کن و خروجی را همین‌جا بفرست.",
 )
 EXPECTED_KIND = os.environ.get("SIMORGH_TOOL_KIND", "video")
+TARGET_AGENT = os.environ.get("SIMORGH_TOOL_TARGET_AGENT", "").strip()
 TIMEOUT = int(os.environ.get("SIMORGH_TOOL_TIMEOUT", "900"))
 REPORT_PATH = Path("/tmp/simorgh-tool-e2e-report.json")
 START_PATH = Path("/tmp/simorgh-tool-e2e-start.json")
@@ -93,22 +94,43 @@ def main() -> None:
     CURRENT_REPORT = report
     client = Client()
     user = client.register("tool-agent")
-    _, created, _ = client.call(
-        "/api/conversations",
-        method="POST",
-        expected=201,
-        body={"model": "simorgh-1", "title": "آزمون ابزار Agent Bridge"},
-    )
-    conversation = created["conversation"]
-    _, sent, _ = client.call(
-        f"/api/conversations/{conversation['id']}/messages",
-        method="POST",
-        expected=201,
-        body={"content": MESSAGE, "file_ids": [], "route": "assistant"},
-    )
-    request_id = str(sent.get("request_id") or "")
-    job_id = str((sent.get("job") or {}).get("id") or "")
-    route = str(sent.get("route") or "")
+    if TARGET_AGENT:
+        _, sent, _ = client.call(
+            "/api/meetings",
+            method="POST",
+            expected=201,
+            body={"type": "agent", "agent_id": TARGET_AGENT, "message": MESSAGE},
+        )
+        meeting = sent.get("meeting") if isinstance(sent.get("meeting"), dict) else {}
+        message = sent.get("message") if isinstance(sent.get("message"), dict) else {}
+        request_id = str(message.get("request_id") or "")
+        conversation_id = str(meeting.get("agent_conversation_id") or "")
+        _, detail, _ = client.call(f"/api/conversations/{conversation_id}")
+        messages = detail.get("messages") if isinstance(detail.get("messages"), list) else []
+        user_message = next(
+            (item for item in messages if str(item.get("request_id") or "") == request_id),
+            {},
+        )
+        job_id = str(user_message.get("job_id") or "")
+        route = "assistant"
+        conversation = {"id": conversation_id}
+    else:
+        _, created, _ = client.call(
+            "/api/conversations",
+            method="POST",
+            expected=201,
+            body={"model": "simorgh-1", "title": "آزمون ابزار Agent Bridge"},
+        )
+        conversation = created["conversation"]
+        _, sent, _ = client.call(
+            f"/api/conversations/{conversation['id']}/messages",
+            method="POST",
+            expected=201,
+            body={"content": MESSAGE, "file_ids": [], "route": "assistant"},
+        )
+        request_id = str(sent.get("request_id") or "")
+        job_id = str((sent.get("job") or {}).get("id") or "")
+        route = str(sent.get("route") or "")
     if not request_id or not job_id or route != "assistant":
         raise RuntimeError("Command was not routed to the tool-using Agent Bridge: " + json.dumps(sent, ensure_ascii=False)[:2000])
     start = {
@@ -116,6 +138,7 @@ def main() -> None:
         "request_id": request_id,
         "job_id": job_id,
         "route": route,
+        "target_agent_id": TARGET_AGENT,
         "message": MESSAGE,
         "test_account_email": user["email"],
         "test_account_user_id": (user.get("user") or {}).get("id"),

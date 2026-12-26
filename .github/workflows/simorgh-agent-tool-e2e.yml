@@ -16,6 +16,11 @@ on:
         description: Maximum wait for the Agent
         type: string
         default: "900"
+      target_agent:
+        description: Optional fixed Agent ID for a real direct-agent test
+        required: false
+        default: ""
+        type: string
 
   push:
     branches:
@@ -45,6 +50,7 @@ jobs:
           SIMORGH_TOOL_MESSAGE: ${{ inputs.message }}
           SIMORGH_TOOL_KIND: ${{ inputs.expected_kind }}
           SIMORGH_TOOL_TIMEOUT: ${{ inputs.timeout_seconds }}
+          SIMORGH_TOOL_TARGET_AGENT: ${{ inputs.target_agent }}
         run: |
           set +e
           python3 scripts/simorgh_agent_tool_e2e.py > /tmp/simorgh-tool-e2e.log 2>&1
