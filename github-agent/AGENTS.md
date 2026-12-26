@@ -69,12 +69,19 @@ JSON را بخوان. فیلدهای مهم:
 دستور را در همین محیط اجرا کن. مرحله‌ها را همان‌طور که واقعاً پیش می‌روند گزارش کن:
 
 ```bash
-python3 scripts/simorgh_agent_progress.py   --request-id REQUEST_ID --agent-id arena-github-agent-01   --stage searching --message "در حال جست‌وجو و بررسی منابع…" --progress 0.30
+python3 scripts/simorgh_agent_progress.py --issue ISSUE_NUMBER \
+  --request-id REQUEST_ID --agent-id arena-github-agent-01 \
+  --stage searching --message "در حال جست‌وجو و بررسی منابع…" --progress 0.30
 
-python3 scripts/simorgh_agent_progress.py   --request-id REQUEST_ID --agent-id arena-github-agent-01   --stage image --message "تصویر ساخته شد؛ در حال نمایش پیش‌نمایش…"   --progress 0.72 --artifact /absolute/path/result.png
+python3 scripts/simorgh_agent_progress.py --issue ISSUE_NUMBER \
+  --request-id REQUEST_ID --agent-id arena-github-agent-01 \
+  --stage image --message "تصویر ساخته شد؛ در حال نمایش پیش‌نمایش…" \
+  --progress 0.72 --artifact /absolute/path/result.png
 ```
 
 مرحله‌های مجاز شامل `reading`، `planning`، `searching`، `image`، `video`، `audio`، `coding`، `writing`، `uploading`، `finalizing` و `delivering` است. فقط مرحله‌ای را بفرست که واقعاً در حال انجامش هستی؛ `--artifact` را فقط برای فایل واقعی بده.
+
+`--transport auto` ابتدا مسیر مستقیم HTTPS را می‌آزماید. اگر محیط ایجنت فقط به GitHub دسترسی دارد، مرحلهٔ رمزنگاری‌شده را روی همان Issue می‌گذارد تا Relay آن را به هاست برساند. در چنین محیطی صراحتاً `--transport github --issue ISSUE_NUMBER` بده. فایل پیش‌نمایش ابتدا به Release موقت می‌رود و Relay آن را یک بار به فروشگاه خصوصی سیمرغ منتقل می‌کند؛ پاسخ نهایی دوباره فایل تکراری نمی‌سازد.
 
 فایل نتیجه را با نام معنادار ذخیره کن. برای پاسخ، خلاصه‌ای فارسی و صادقانه بنویس؛ ادعا نکن کاری انجام شده که خروجی آن را نساخته‌ای.
 

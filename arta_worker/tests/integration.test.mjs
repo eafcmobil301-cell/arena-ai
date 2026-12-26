@@ -664,3 +664,107 @@ echo is_file($path) ? file_get_contents($path) : '';
   assert.equal(download.status, 200, serverLog);
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), png);
 });
+
+test('admin panel APIs work as a whole for password admin and manager Agent', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'simorgh-admin-panel-test-'));
+  const appRoot = path.join(work, 'app');
+  copyTree(PUBLIC, appRoot);
+  fs.writeFileSync(path.join(appRoot, 'admin-code.php'), `<?php
+require_once '/app/bootstrap.php';
+$path = arta_data_dir() . '/admin-setup-code.txt';
+echo is_file($path) ? file_get_contents($path) : '';
+`);
+  const port = await freePort();
+  const brainPort = await freePort();
+  const server = spawn(process.execPath, [
+    path.join(HERE, 'server.mjs'),
+    '--root', appRoot,
+    '--port', String(port),
+    '--brain-port', String(brainPort),
+    '--process-id', String(900 + (process.pid % 1000)),
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let serverLog = '';
+  server.stdout.on('data', (chunk) => { serverLog += chunk; });
+  server.stderr.on('data', (chunk) => { serverLog += chunk; });
+  t.after(() => {
+    server.kill('SIGTERM');
+    fs.rmSync(work, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${port}/arta-studio`;
+  await waitFor(`${base}/api/health`);
+  await request(base, '/api/admin/setup-state');
+  const setupCode = (await (await fetch(`${base}/admin-code.php`)).text()).trim();
+  const sections = [
+    '/api/admin/dashboard',
+    '/api/admin/agents',
+    '/api/admin/dispatcher',
+    '/api/admin/users',
+    '/api/admin/tickets',
+    '/api/admin/meetings',
+    '/api/admin/subscriptions',
+    '/api/admin/settings',
+    '/api/admin/content',
+    '/api/admin/audit',
+  ];
+
+  let response = await request(base, '/api/admin/setup', {
+    method: 'POST',
+    body: { username: 'simorgh-panel-admin', password: 'Admin-Test-Pass123!', setup_code: setupCode },
+  });
+  assert.equal(response.status, 201, response.text);
+  const adminCookie = `simorgh_admin=${(response.headers.get('set-cookie').match(/simorgh_admin=([a-f0-9]{64})/) || [])[1]}`;
+  const adminHeaders = { 'X-CSRF-Token': response.data.csrf };
+  for (const section of sections) {
+    response = await request(base, section, { cookie: adminCookie });
+    assert.equal(response.status, 200, `${section}: ${response.text}\n${serverLog}`);
+    assert.ok(response.data && typeof response.data === 'object');
+  }
+
+  response = await request(base, '/api/admin/agents', {
+    method: 'POST', cookie: adminCookie, headers: adminHeaders,
+    body: { id: 'panel-manager', name: 'مدیر پنل', capacity: 2, is_manager: true, bridge_enabled: true },
+  });
+  assert.equal(response.status, 201, response.text);
+  const managerToken = response.data.agent_token;
+  assert.ok(managerToken);
+  response = await request(base, '/api/admin/agents', {
+    method: 'POST', cookie: adminCookie, headers: adminHeaders,
+    body: { id: 'panel-worker', name: 'کارگر پنل', capacity: 1, is_manager: false, bridge_enabled: true },
+  });
+  assert.equal(response.status, 201, response.text);
+  const workerToken = response.data.agent_token;
+
+  const managerHeaders = {
+    'X-Simorgh-Agent-Id': 'panel-manager',
+    'X-Simorgh-Agent-Token': managerToken,
+  };
+  for (const section of sections) {
+    response = await request(base, section, { headers: managerHeaders });
+    assert.equal(response.status, 200, `manager ${section}: ${response.text}\n${serverLog}`);
+  }
+  response = await request(base, '/api/admin/agents', {
+    method: 'POST', headers: managerHeaders,
+    body: { id: 'manager-created-agent', name: 'ایجنت ساختهٔ مدیر', capacity: 1 },
+  });
+  assert.equal(response.status, 201, response.text);
+  assert.ok(response.data.agent_token);
+
+  response = await request(base, '/api/admin/agent-login', {
+    method: 'POST', body: { agent_id: 'panel-manager', agent_token: managerToken },
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.equal(response.data.role, 'agent_manager');
+  const managerCookie = `simorgh_admin=${(response.headers.get('set-cookie').match(/simorgh_admin=([a-f0-9]{64})/) || [])[1]}`;
+  for (const section of sections) {
+    response = await request(base, section, { cookie: managerCookie });
+    assert.equal(response.status, 200, `manager cookie ${section}: ${response.text}\n${serverLog}`);
+  }
+  response = await request(base, '/api/admin/me', { cookie: managerCookie });
+  assert.equal(response.data.auth_type, 'agent');
+  assert.equal(response.data.agent_id, 'panel-manager');
+
+  response = await request(base, '/api/admin/dashboard', {
+    headers: { 'X-Simorgh-Agent-Id': 'panel-worker', 'X-Simorgh-Agent-Token': workerToken },
+  });
+  assert.equal(response.status, 403, response.text);
+});

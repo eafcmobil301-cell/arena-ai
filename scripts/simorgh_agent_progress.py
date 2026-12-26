@@ -12,6 +12,7 @@ import argparse
 import json
 import mimetypes
 import os
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -19,6 +20,11 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from agent_relay_crypto import encrypt_payload  # noqa: E402
+
+PROGRESS_PREFIX = "SIMORGH_PROGRESS_V1 "
+RELAY_PREFIX = "SIMORGH_RELAY_V1 "
 
 KIND_BY_SUFFIX = {
     ".mp4": "video", ".mov": "video", ".mkv": "video", ".webm": "video", ".m4v": "video",
@@ -100,6 +106,11 @@ def upload(base: str, path: Path, request_id: str, agent_key: str, agent_id: str
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--request-id", required=True)
+    parser.add_argument("--issue", type=int, default=int(os.environ.get("SIMORGH_ISSUE_NUMBER", "0") or "0"),
+                        help="GitHub Relay issue; enables progress when direct host access is unavailable")
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "eafcmobil301-cell/arena-ai"))
+    parser.add_argument("--transport", choices=("auto", "direct", "github"), default=os.environ.get("SIMORGH_PROGRESS_TRANSPORT", "auto"))
+    parser.add_argument("--release-tag", default="simorgh-agent-artifacts")
     parser.add_argument("--stage", required=True, help="reading, searching, planning, image, video, coding, writing, finalizing, …")
     parser.add_argument("--message", default="", help="Persian user-facing description of the actual current work")
     parser.add_argument("--progress", type=float, default=0.5)
@@ -120,34 +131,95 @@ def main() -> None:
     if len(agent_key) < 32:
         raise SystemExit("Simorgh Agent key is missing or invalid")
     base = args.base_url.rstrip("/")
-    files = [upload(base, path, args.request_id, agent_key, args.agent_id) for path in args.artifact]
-    result: dict = {}
-    if files:
-        result = {"primary": files[0], "artifacts": files}
-    payload = {
-        "agent_id": args.agent_id,
-        "stage": args.stage,
-        "message": args.message,
-        "progress": args.progress,
-        "result": result,
-    }
-    try:
+
+    def deliver_direct() -> dict:
+        files = [upload(base, path, args.request_id, agent_key, args.agent_id) for path in args.artifact]
+        result: dict = {}
+        if files:
+            result = {"primary": files[0], "artifacts": files}
         response = post_json(
             base,
             f"/api/agent-bridge/requests/{args.request_id}/progress",
-            payload,
+            {
+                "agent_id": args.agent_id,
+                "stage": args.stage,
+                "message": args.message,
+                "progress": args.progress,
+                "result": result,
+            },
             agent_key,
             args.agent_id,
         )
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise SystemExit(f"Progress update failed (HTTP {exc.code}): {detail}") from exc
+        return {
+            "transport": "direct",
+            "progress": response.get("request", {}).get("progress"),
+            "preview_files": [{"id": item.get("id"), "url": item.get("url")} for item in files],
+        }
+
+    def deliver_github() -> dict:
+        if args.issue <= 0:
+            raise RuntimeError("GitHub progress transport requires --issue")
+        # Reuse the exact artifact publisher used by the final reply.  The
+        # relay will import these private-to-the-user files into Simorgh and
+        # forward the stage to the same Job/Conversation.
+        from simorgh_agent_reply import publish_artifact
+
+        files = [
+            publish_artifact(path, args.request_id, args.repo, args.release_tag)
+            for path in args.artifact
+        ]
+        result = {"primary": files[0], "artifacts": files} if files else {}
+        packet = encrypt_payload({
+            "kind": "progress",
+            "request_id": args.request_id,
+            "agent_id": args.agent_id,
+            "stage": args.stage,
+            "message": args.message,
+            "progress": args.progress,
+            "result": result,
+        }, agent_key)
+        if not packet.startswith(RELAY_PREFIX):
+            raise RuntimeError("Unexpected relay encryption envelope")
+        body = PROGRESS_PREFIX + packet[len(RELAY_PREFIX):]
+        completed = subprocess.run(
+            ["gh", "issue", "comment", str(args.issue), "--repo", args.repo, "--body", body],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr.strip() or "Could not post GitHub progress")
+        return {
+            "transport": "github",
+            "progress": args.progress,
+            "preview_files": [
+                {"id": item.get("id"), "source_url": item.get("source_url")} for item in files
+            ],
+        }
+
+    errors: list[str] = []
+    outcome = None
+    if args.transport in {"auto", "direct"}:
+        try:
+            outcome = deliver_direct()
+        except Exception as exc:
+            errors.append(f"direct: {type(exc).__name__}: {exc}")
+            if args.transport == "direct":
+                raise SystemExit("Progress update failed: " + errors[-1]) from exc
+    if outcome is None:
+        try:
+            outcome = deliver_github()
+        except Exception as exc:
+            errors.append(f"github: {type(exc).__name__}: {exc}")
+            raise SystemExit("Progress update failed: " + " | ".join(errors)) from exc
     print(json.dumps({
         "ok": True,
         "request_id": args.request_id,
         "stage": args.stage,
-        "progress": response.get("request", {}).get("progress"),
-        "preview_files": [{"id": item.get("id"), "url": item.get("url")} for item in files],
+        "transport": outcome["transport"],
+        "progress": outcome["progress"],
+        "preview_files": outcome["preview_files"],
+        "fallback_reason": errors[0] if errors else "",
     }, ensure_ascii=False))
 
 

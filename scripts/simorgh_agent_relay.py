@@ -38,6 +38,8 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "eafcmobil301-cell/arena-ai")
 STATE_PATH = Path("/tmp/simorgh_agent_relay_state.json")
 ARTIFACT_DIR = Path("/tmp/simorgh-agent-artifacts")
 ISSUE_PREFIX = "SIMORGH-REQ-"
+PROGRESS_PREFIX = "SIMORGH_PROGRESS_V1 "
+RELAY_PREFIX = "SIMORGH_RELAY_V1 "
 AGENT_ID = os.environ.get("SIMORGH_AGENT_ID", "simorgh-tool-agent").strip() or "simorgh-tool-agent"
 AGENT_NAME = os.environ.get("SIMORGH_AGENT_NAME", AGENT_ID).strip() or AGENT_ID
 AGENT_CAPACITY = max(1, int(os.environ.get("SIMORGH_AGENT_CAPACITY", "1") or "1"))
@@ -169,9 +171,18 @@ def upload_artifact(path: Path, name: str, kind: str, request_id: str, key: str,
     return record
 
 
-def materialize_result(result: dict, request_id: str, key: str) -> dict:
-    """Replace Agent-hosted artifact references with private Simorgh URLs."""
-    cache: dict[str, dict] = {}
+def materialize_result(
+    result: dict,
+    request_id: str,
+    key: str,
+    shared_cache: dict[str, dict] | None = None,
+) -> dict:
+    """Replace Agent-hosted artifact references with private Simorgh URLs.
+
+    ``shared_cache`` is reused across staged progress and the final answer so
+    the same real file is imported once, not duplicated in the user's store.
+    """
+    cache: dict[str, dict] = shared_cache if isinstance(shared_cache, dict) else {}
 
     def materialize(item):
         if not isinstance(item, dict):
@@ -224,11 +235,22 @@ def main() -> None:
     state = load_state()
     state.setdefault("issues", {})
     state.setdefault("answered", [])
+    state.setdefault("progress_comments", [])
+    state.setdefault("issue_agents", {})
+    state.setdefault("artifact_cache", {})
+    state.setdefault("staged_previews", {})
     log("Simorgh tool-agent relay connected; waiting for user commands")
 
     while True:
         try:
-            unanswered = len([item for item in state["issues"] if item not in state["answered"]])
+            # Only this Agent's own unanswered Jobs consume its capacity.
+            # Recovered issues for other Agents must never make this one look
+            # busy to the manager.
+            unanswered = len([
+                request_id for request_id in state["issues"]
+                if request_id not in state["answered"]
+                and state["issue_agents"].get(request_id, AGENT_ID) == AGENT_ID
+            ])
             heartbeat = {
                 "agent_id": AGENT_ID,
                 "name": AGENT_NAME,
@@ -252,7 +274,13 @@ def main() -> None:
                     title = str(issue.get("title") or "")
                     number = int(issue.get("number") or 0)
                     if title.startswith(ISSUE_PREFIX):
-                        state["issues"][title.removeprefix(ISSUE_PREFIX)] = number
+                        recovered_id = title.removeprefix(ISSUE_PREFIX)
+                        state["issues"][recovered_id] = number
+                        try:
+                            recovered = decrypt_payload(str(issue.get("body") or ""), agent_key)
+                            state["issue_agents"][recovered_id] = str(recovered.get("assigned_agent_id") or "")
+                        except Exception:
+                            state["issue_agents"][recovered_id] = ""
                 save_state(state)
 
             pending = inbox.get("requests") or []
@@ -284,6 +312,7 @@ def main() -> None:
                     "body": encrypted,
                 })
                 state["issues"][request_id] = int(issue["number"])
+                state["issue_agents"][request_id] = AGENT_ID
                 save_state(state)
                 log(f"published encrypted request {request_id} as issue #{issue['number']} for {AGENT_ID}")
                 try:
@@ -308,7 +337,45 @@ def main() -> None:
                 answer_payload = None
                 for comment in comments if isinstance(comments, list) else []:
                     body = str(comment.get("body") or "").strip()
-                    if not body.startswith("SIMORGH_RELAY_V1 "):
+                    comment_id = int(comment.get("id") or 0)
+                    if body.startswith(PROGRESS_PREFIX):
+                        if comment_id in state["progress_comments"]:
+                            continue
+                        # Stage updates are optional.  A failure here must not
+                        # block the real final answer from being delivered.
+                        state["progress_comments"].append(comment_id)
+                        state["progress_comments"] = state["progress_comments"][-2000:]
+                        try:
+                            encoded = RELAY_PREFIX + body[len(PROGRESS_PREFIX):]
+                            candidate = decrypt_payload(encoded, agent_key)
+                            if str(candidate.get("request_id") or "") != request_id:
+                                continue
+                            raw_stage_result = candidate.get("result") if isinstance(candidate.get("result"), dict) else {}
+                            request_cache = state["artifact_cache"].setdefault(request_id, {})
+                            stage_result = materialize_result(raw_stage_result, request_id, agent_key, request_cache)
+                            if stage_result:
+                                state["staged_previews"][request_id] = True
+                            stage = str(candidate.get("stage") or "working")
+                            stage_payload = {
+                                "agent_id": AGENT_ID,
+                                "stage": stage,
+                                "message": str(candidate.get("message") or ""),
+                                "progress": candidate.get("progress", 0.5),
+                                "result": stage_result,
+                            }
+                            bridge(
+                                f"/api/agent-bridge/requests/{request_id}/progress",
+                                agent_key,
+                                method="POST",
+                                payload=stage_payload,
+                            )
+                            save_state(state)
+                            log(f"forwarded stage {stage} for {request_id}")
+                        except Exception as exc:
+                            save_state(state)
+                            log(f"stage relay for {request_id} failed: {type(exc).__name__}: {exc}")
+                        continue
+                    if not body.startswith(RELAY_PREFIX):
                         continue
                     try:
                         candidate = decrypt_payload(body, agent_key)
@@ -320,14 +387,50 @@ def main() -> None:
                     continue
                 answer = str(answer_payload.get("answer") or "").strip()
                 raw_result = answer_payload.get("result") if isinstance(answer_payload.get("result"), dict) else {}
-                result = materialize_result(raw_result, request_id, agent_key)
+                request_cache = state["artifact_cache"].setdefault(request_id, {})
+                result = materialize_result(raw_result, request_id, agent_key, request_cache)
                 bridge(
                     f"/api/agent-bridge/requests/{request_id}/claim",
                     agent_key,
                     method="POST",
                     payload={"agent_id": AGENT_ID},
                 )
+                artifacts = []
+                if isinstance(result.get("primary"), dict):
+                    artifacts.append(result["primary"])
+                if isinstance(result.get("artifacts"), list):
+                    artifacts.extend(item for item in result["artifacts"] if isinstance(item, dict))
+                kinds = {str(item.get("kind") or "") for item in artifacts}
+                preview_stage = (
+                    "image" if "image" in kinds
+                    else "video" if "video" in kinds
+                    else "audio" if "audio" in kinds
+                    else "delivering"
+                )
                 try:
+                    # Put the real generated media in the live progress area
+                    # before completing the Job.  A short pause lets the app's
+                    # polling render the preview while it is still a stage,
+                    # rather than showing only a final text bubble.
+                    if artifacts and not state["staged_previews"].get(request_id):
+                        label = {
+                            "image": "تصویر",
+                            "video": "ویدیو",
+                            "audio": "صدا",
+                        }.get(preview_stage, "خروجی")
+                        bridge(
+                            f"/api/agent-bridge/requests/{request_id}/progress",
+                            agent_key,
+                            method="POST",
+                            payload={
+                                "agent_id": AGENT_ID,
+                                "stage": preview_stage,
+                                "message": f"{label} ساخته شد؛ در حال نمایش پیش‌نمایش و بازگرداندن آن به همین گفت‌وگو…",
+                                "progress": 0.9,
+                                "result": result,
+                            },
+                        )
+                        time.sleep(4)
                     bridge(
                         f"/api/agent-bridge/requests/{request_id}/progress",
                         agent_key,
@@ -336,7 +439,7 @@ def main() -> None:
                             "agent_id": AGENT_ID,
                             "stage": "delivering",
                             "message": "خروجی آماده شد؛ در حال بازگرداندن نتیجه به همان گفت‌وگو…",
-                            "progress": 0.95,
+                            "progress": 0.97,
                             "result": result,
                         },
                     )

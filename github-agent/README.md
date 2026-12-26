@@ -31,7 +31,7 @@ Relay هیچ پاسخ یا نتیجه‌ای نمی‌سازد. Worker متنی 
 - `start_monitor.sh`: اجرای پایش با همان Agent ID رله؛ `report_progress.sh`: گزارش مرحله و پیش‌نمایش؛ `reply.sh`: تحویل پاسخ.
 - `build_agent_package.py`: ساخت پوشهٔ واقعی و خودکفای `Simorgh-Agent/` و فایل ZIP بدون هیچ Secret.
 - `../scripts/simorgh_agent_monitor.py`: دریافت رمزگشایی‌شدهٔ دستورهای واقعیِ تخصیص‌یافته به همین ایجنت.
-- `../scripts/simorgh_agent_progress.py`: ثبت مرحله‌های واقعی و بارگذاری پیش‌نمایش تصویر/ویدیو.
+- `../scripts/simorgh_agent_progress.py`: ثبت مرحله‌های واقعی و بارگذاری پیش‌نمایش تصویر/ویدیو؛ در محیط محدود، با `--transport github --issue` از مسیر رمزنگاری‌شدهٔ Relay.
 - `../scripts/simorgh_agent_reply.py`: ارسال پاسخ و پیوست‌کردن خروجی واقعی به GitHub Release.
 - `../scripts/simorgh_agent_relay.py`: انتقال دوطرفه، heartbeat ظرفیت و انتقال فایل به ذخیره‌ساز خصوصی سیمرغ.
 - `../.github/workflows/simorgh-agent-bridge.yml`: اجرای دائمی Relay و نقش مدیر ایجنت.
