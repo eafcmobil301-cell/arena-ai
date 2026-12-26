@@ -1,6 +1,6 @@
 # سیمرغ — راهنمای ایجنت
 
-این مخزن محصول **سیمرغ (ARTA Studio)** است. مسیر اصلی اجرا، **Simorgh Agent Bridge** است: دستور کاربر از گفت‌وگو به ایجنت ابزارمند متصل می‌رسد، ایجنت در محیط خودش با ابزارهای واقعی خروجی می‌سازد و نتیجه را در همان Job/Conversation تحویل می‌دهد.
+این مخزن محصول **سیمرغ (Simorgh)** است. مسیر اصلی اجرا، **Simorgh Agent Bridge** است: دستور کاربر از گفت‌وگو به ایجنت ابزارمند متصل می‌رسد، ایجنت در محیط خودش با ابزارهای واقعی خروجی می‌سازد و نتیجه را در همان Job/Conversation تحویل می‌دهد.
 
 - دستور کامل ایجنت GitHub: [`github-agent/AGENTS.md`](./github-agent/AGENTS.md)
 - راهنمای handoff: [`github-agent/README.md`](./github-agent/README.md)
@@ -34,4 +34,5 @@ python3 -m py_compile \
 
 - برنامه: https://unlimited313.site/arta-studio/
 - مدیریت: https://unlimited313.site/arta-studio/admin.html
-- مخزن: https://github.com/eafcmobil301-cell/arena-ai
+- APK: https://unlimited313.site/arta-studio/static/downloads/Simorgh-Studio.apk
+- مخزن و PR: https://github.com/eafcmobil301-cell/arena-ai/pull/31

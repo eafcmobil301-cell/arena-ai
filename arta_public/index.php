@@ -546,7 +546,7 @@ try {
                     ],
                 ]);
                 if ($route === 'assistant' && empty($result['worker_id'])) {
-                    $result['worker_id'] = 'arena-tool-agent';
+                    $result['worker_id'] = 'simorgh-tool-agent';
                 }
                 $job['status'] = 'completed';
                 $job['progress'] = 1.0;

@@ -76,9 +76,16 @@ gh workflow run simorgh-agent-tool-e2e.yml \
 
 سپس Issue جدید را در پایش ببین، ویدیو را با ابزارهای خودت بساز و پاسخ بده. نتیجهٔ پذیرش در check-run با نام `simorgh-agent-tool-e2e` ثبت می‌شود. این آزمون یک کاربر واقعی می‌سازد و خودش هیچ پاسخی تولید نمی‌کند.
 
+## نشانی‌ها
+
+- برنامه: https://unlimited313.site/arta-studio/
+- مدیریت: https://unlimited313.site/arta-studio/admin.html
+- APK: https://unlimited313.site/arta-studio/static/downloads/Simorgh-Studio.apk
+- مخزن و PR: https://github.com/eafcmobil301-cell/arena-ai/pull/31
+
 ## امنیت و محدوده
 
-- `agent-key`، توکن ایجنت، `ARTA_CPANEL_PASS`، رمز مدیریت و کلیدهای API را در Git، Issue، PR، لاگ یا گفتگو قرار نده.
+- `agent-key`، توکن ایجنت، secret اتصال هاست، رمز مدیریت و کلیدهای API را در Git، Issue، PR، لاگ یا گفتگو قرار نده.
 - روی شاخهٔ فعلی کار کن؛ شاخهٔ دیگر نساز و branch را عوض نکن.
 - Worker/Connector را جایگزین اجرای ابزار نکن.
 - از فایل `github-agent/agent.json` برای مسیرها و نام Workflow استفاده کن؛ توکن را در آن ننویس.

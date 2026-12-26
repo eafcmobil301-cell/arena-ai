@@ -140,7 +140,7 @@ function arta_agent_key(): string
 function arta_authorized(): bool
 {
     $expected = arta_agent_key();
-    $candidate = (string) ($_SERVER['HTTP_X_ARTA_AGENT_KEY'] ?? '');
+    $candidate = (string) ($_SERVER['HTTP_X_SIMORGH_AGENT_KEY'] ?? ($_SERVER['HTTP_X_ARTA_AGENT_KEY'] ?? ''));
     return $expected !== '' && $candidate !== '' && hash_equals($expected, $candidate);
 }
 

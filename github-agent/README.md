@@ -1,6 +1,6 @@
 # ایجنت GitHub سیمرغ — ابزارمند و اجرایی
 
-این پوشه برای گفتگویی است که GitHub مخزن `eafcmobil301-cell/arena-ai` را در اختیار دارد. نسخهٔ قبلی این handoff فقط یک Connector با مغز متنی روشن می‌کرد. نسخهٔ تازه **ARTA Agent Bridge** را در قالب سیمرغ برمی‌گرداند: دستور واقعی کاربر به محیط ایجنت متصل می‌آید، ایجنت با ابزارهای خودش فایل می‌سازد و نتیجه به همان Job و Conversation برمی‌گردد.
+این پوشه برای گفتگویی است که GitHub مخزن `eafcmobil301-cell/arena-ai` را در اختیار دارد. نسخهٔ قبلی این handoff فقط یک Connector با مغز متنی روشن می‌کرد. نسخهٔ تازه **پل اجرایی سیمرغ** را برمی‌گرداند: دستور واقعی کاربر به محیط ایجنت متصل می‌آید، ایجنت با ابزارهای خودش فایل می‌سازد و نتیجه به همان Job و Conversation برمی‌گردد.
 
 ## معماری
 
@@ -41,6 +41,13 @@ Relay هیچ پاسخ یا نتیجه‌ای نمی‌سازد. Worker متنی 
 3. Relay را فعال و Monitor را در محیط خودت persistent اجرا کن.
 4. `self_test.py` قدیمی را به‌عنوان مدرک ساخت رسانه قبول نکن؛ آن فقط پاسخ متنی Connector را می‌سنجد.
 5. برای اثبات ابزار، `Simorgh Agent Tool E2E` را اجرا کن؛ سپس دستور Issue را با ابزارهای خودت انجام بده.
+
+## نشانی‌ها
+
+- برنامه: https://unlimited313.site/arta-studio/
+- مدیریت: https://unlimited313.site/arta-studio/admin.html
+- APK: https://unlimited313.site/arta-studio/static/downloads/Simorgh-Studio.apk
+- مخزن و PR: https://github.com/eafcmobil301-cell/arena-ai/pull/31
 
 ## امنیت
 

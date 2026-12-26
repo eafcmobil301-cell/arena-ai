@@ -345,7 +345,7 @@ echo 'KEY_WRITTEN';
   const base = `${origin}/arta-studio`;
   await waitFor(`${base}/api/health`);
   assert.equal(await (await fetch(`${origin}/write-key.php`)).text(), 'KEY_WRITTEN');
-  const agentHeaders = { 'X-ARTA-Agent-Key': 'integration-global-key' };
+  const agentHeaders = { 'X-Simorgh-Agent-Key': 'integration-global-key' };
 
   let response = await request(base, '/api/agent-bridge/heartbeat', {
     method: 'POST', body: {}, headers: agentHeaders,

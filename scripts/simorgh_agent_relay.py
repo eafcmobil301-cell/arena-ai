@@ -29,11 +29,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from agent_relay_crypto import decrypt_payload, encrypt_payload  # noqa: E402
 
-HOST = os.environ.get("ARTA_CPANEL_HOST", "765433128.cloudylink.com")
-CPANEL_USER = os.environ.get("ARTA_CPANEL_USER", "unsite")
-CPANEL_PASS = os.environ.get("ARTA_CPANEL_PASS", "")
-DATA_DIR = os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707a6")
-BASE = os.environ.get("ARTA_PUBLIC_BASE", "https://unlimited313.site/arta-studio").rstrip("/")
+HOST = os.environ.get("SIMORGH_CPANEL_HOST", os.environ.get("ARTA_CPANEL_HOST", "765433128.cloudylink.com"))
+CPANEL_USER = os.environ.get("SIMORGH_CPANEL_USER", os.environ.get("ARTA_CPANEL_USER", "unsite"))
+CPANEL_PASS = os.environ.get("SIMORGH_CPANEL_PASS", os.environ.get("ARTA_CPANEL_PASS", ""))
+DATA_DIR = os.environ.get("SIMORGH_DATA_DIR", os.environ.get("ARTA_DATA_DIR", "/home/unsite/arta-studio-data-3b4707a6"))
+BASE = os.environ.get("SIMORGH_PUBLIC_BASE", os.environ.get("ARTA_PUBLIC_BASE", "https://unlimited313.site/arta-studio")).rstrip("/")
 REPO = os.environ.get("GITHUB_REPOSITORY", "eafcmobil301-cell/arena-ai")
 STATE_PATH = Path("/tmp/simorgh_agent_relay_state.json")
 ARTIFACT_DIR = Path("/tmp/simorgh-agent-artifacts")
@@ -65,6 +65,7 @@ def bridge(path: str, key: str, *, method: str = "GET", payload: dict | None = N
         data=body,
         method=method,
         headers={
+            "X-Simorgh-Agent-Key": key,
             "X-ARTA-Agent-Key": key,
             "Content-Type": "application/json",
             "Cache-Control": "no-store",
@@ -147,6 +148,7 @@ def upload_artifact(path: Path, name: str, kind: str, request_id: str, key: str,
         data=body,
         method="POST",
         headers={
+            "X-Simorgh-Agent-Key": key,
             "X-ARTA-Agent-Key": key,
             "Content-Type": f"multipart/form-data; boundary={boundary}",
             "Content-Length": str(len(body)),
@@ -211,7 +213,7 @@ def materialize_result(result: dict, request_id: str, key: str) -> dict:
 
 def main() -> None:
     if not CPANEL_PASS:
-        raise SystemExit("ARTA_CPANEL_PASS is not configured")
+        raise SystemExit("SIMORGH_CPANEL_PASS or the host secret is not configured")
     agent_key = cpanel_agent_key()
     state = load_state()
     state.setdefault("issues", {})
@@ -266,7 +268,7 @@ def main() -> None:
                 answer_payload = None
                 for comment in comments if isinstance(comments, list) else []:
                     body = str(comment.get("body") or "").strip()
-                    if not (body.startswith("SIMORGH_RELAY_V1 ") or body.startswith("ARTA_RELAY_V1 ")):
+                    if not body.startswith("SIMORGH_RELAY_V1 "):
                         continue
                     try:
                         candidate = decrypt_payload(body, agent_key)

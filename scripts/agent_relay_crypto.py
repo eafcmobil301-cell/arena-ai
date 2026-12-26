@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Authenticated encryption for ARTA's public GitHub issue relay.
+"""Authenticated encryption for Simorgh's public GitHub issue relay.
 
 Only the request/response ciphertext is written to GitHub.  The shared key is
 derived from the ARTA Agent key, which stays in the hosting data directory and
@@ -15,7 +15,6 @@ import secrets
 import subprocess
 
 VERSION = "SIMORGH_RELAY_V1"
-LEGACY_VERSIONS = ("ARTA_RELAY_V1",)
 
 
 def b64url(value: bytes) -> str:
@@ -27,7 +26,7 @@ def from_b64url(value: str) -> bytes:
 
 
 def relay_key(agent_key: str) -> bytes:
-    return hashlib.sha256(b"ARTA GitHub issue relay v1\0" + agent_key.encode("utf-8")).digest()
+    return hashlib.sha256(b"Simorgh GitHub issue relay v1\0" + agent_key.encode("utf-8")).digest()
 
 
 def encrypt_payload(payload: dict, agent_key: str) -> str:
@@ -52,9 +51,8 @@ def encrypt_payload(payload: dict, agent_key: str) -> str:
 
 def decrypt_payload(encoded: str, agent_key: str) -> dict:
     text = encoded.strip()
-    prefixes = [VERSION + " "] + [item + " " for item in LEGACY_VERSIONS]
-    prefix = next((candidate for candidate in prefixes if text.startswith(candidate)), "")
-    if prefix == "":
+    prefix = VERSION + " "
+    if not text.startswith(prefix):
         raise ValueError("unsupported relay payload")
     packet = json.loads(from_b64url(text[len(prefix):]))
     key = relay_key(agent_key)

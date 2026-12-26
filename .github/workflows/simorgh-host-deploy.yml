@@ -1,4 +1,4 @@
-name: ARTA Public Bridge Deploy
+name: Simorgh Host Deploy
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
       - "arena/**"
     paths:
       - "arta_public/**"
-      - ".github/workflows/arta-public-deploy.yml"
+      - ".github/workflows/simorgh-host-deploy.yml"
 
 permissions:
   contents: read
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy ARTA public PHP bridge
+    name: Deploy Simorgh public bridge
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -33,9 +33,9 @@ jobs:
         shell: bash
         run: |
           python3 arta_public/build_public_bridge.py
-          printf '%s\n' 'ARTA public bridge owned directory' > arta_public/dist/.arta-public-owned
+          printf '%s\n' 'Simorgh public bridge owned directory' > arta_public/dist/.arta-public-owned
 
-      - name: Verify target directories are new or ARTA-owned
+      - name: Verify target directories are new or Simorgh-owned
         shell: bash
         run: |
           set -u
@@ -80,9 +80,9 @@ jobs:
           from pathlib import Path
           data=json.loads(Path('/tmp/arta_public_marker.json').read_text())
           content=str((data.get('data') or {}).get('content') or '')
-          if data.get('status') != 1 or 'ARTA public bridge owned directory' not in content:
-              raise SystemExit('Refusing to touch an existing non-ARTA public_html/arta-studio directory')
-          print('Existing public target is ARTA-owned')
+          if data.get('status') != 1 or not any(marker in content for marker in ('Simorgh public bridge owned directory', 'ARTA public bridge owned directory')):
+              raise SystemExit('Refusing to touch an existing non-Simorgh public_html/arta-studio directory')
+          print('Existing public target is Simorgh-owned')
           PY
           else
             mkdir_code=$(curl -sS -o /tmp/arta_public_mkdir.json -w '%{http_code}' \
@@ -142,14 +142,14 @@ jobs:
             cat /tmp/arta_data_mkdir.json
           fi
 
-      - name: Upload ARTA files and preserve agent key
+      - name: Upload Simorgh files and preserve agent key
         id: upload
         shell: bash
         run: |
           exec > >(tee /tmp/arta_upload.log) 2>&1
           set -u
           api="https://${HOST}:2083"
-          mkdir -p /tmp/arta-agent-key
+          mkdir -p /tmp/simorgh-agent-key
           key_response_code=$(curl -sS -o /tmp/arta_existing_key.json -w '%{http_code}' \
             --connect-timeout 15 --max-time 45 \
             -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
@@ -170,13 +170,13 @@ jobs:
           )
           if [ -n "$existing_key" ]; then
             agent_key="$existing_key"
-            echo "Reusing existing ARTA agent key"
+            echo "Reusing existing Simorgh agent key"
           else
             agent_key=$(openssl rand -hex 32)
-            echo "Generated a new ARTA agent key"
+            echo "Generated a new Simorgh agent key"
           fi
-          printf '%s' "$agent_key" > /tmp/arta-agent-key/agent-key
-          chmod 600 /tmp/arta-agent-key/agent-key
+          printf '%s' "$agent_key" > /tmp/simorgh-agent-key/agent-key
+          chmod 600 /tmp/simorgh-agent-key/agent-key
 
           upload_file() {
             local local_path="$1"
@@ -239,7 +239,7 @@ jobs:
             upload_file "$local_path" "$remote_dir" || failed=1
           done < <(find arta_public/dist -type f | sort)
           if [ "$failed" != "0" ]; then
-            echo "One or more ARTA files failed to upload"
+            echo "One or more Simorgh files failed to upload"
             exit 1
           fi
 
@@ -287,7 +287,7 @@ jobs:
           )
           if [ -n "$existing_web_private" ]; then
             web_private="$existing_web_private"
-            echo "Reusing existing ARTA web private key"
+            echo "Reusing existing Simorgh web private key"
           else
             openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /tmp/arta_web_private.pem 2>/tmp/arta_web_keygen.log
             web_private=$(cat /tmp/arta_web_private.pem)
@@ -398,7 +398,7 @@ jobs:
           fi
           gofile_http=''
           if [ -n "$server" ]; then
-            echo "Uploading ARTA APK to GoFile server: $server"
+            echo "Uploading Simorgh APK to GoFile server: $server"
             gofile_http=$(curl -sS -o /tmp/arta_gofile_upload.json -w '%{http_code}' \
               --connect-timeout 20 --max-time 180 \
               -F "file=@/tmp/arta_public_apk.apk" \
@@ -462,12 +462,12 @@ jobs:
               report['upload_log']=log_path.read_text(errors='replace')[-30000:]
           summary='```json\n'+json.dumps(report, ensure_ascii=False, indent=2)[:50000]+'\n```'
           payload={
-              'name':'arta-public-deploy-report',
+              'name':'simorgh-host-deploy-report',
               'head_sha':os.environ['GITHUB_SHA'],
               'status':'completed',
               'conclusion':'success' if report.get('health_http')=='200' else 'failure',
               'output':{
-                  'title':'ARTA public HTTPS deployment',
+                  'title':'Simorgh public HTTPS deployment',
                   'summary':summary,
               },
           }
@@ -480,7 +480,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: arta-agent-key
-          path: /tmp/arta-agent-key/agent-key
+          name: simorgh-agent-key
+          path: /tmp/simorgh-agent-key/agent-key
           retention-days: 1
           if-no-files-found: error

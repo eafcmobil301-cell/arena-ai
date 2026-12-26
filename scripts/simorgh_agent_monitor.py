@@ -47,9 +47,7 @@ def main() -> None:
                 for issue in issues if isinstance(issues, list) else []:
                     number = int(issue.get("number") or 0)
                     title = str(issue.get("title") or "")
-                    if number in seen or not (
-                        title.startswith("SIMORGH-REQ-") or title.startswith("ARTA-REQ-")
-                    ):
+                    if number in seen or not title.startswith("SIMORGH-REQ-"):
                         continue
                     payload = decrypt_payload(str(issue.get("body") or ""), agent_key)
                     payload["issue_number"] = number
