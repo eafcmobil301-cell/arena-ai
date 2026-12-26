@@ -1039,7 +1039,7 @@ function simorgh_send_user_message(array $user, string $conversationId, string $
     });
     $model = simorgh_model_catalog()[$modelId];
     $assignedAgentId = '';
-    $job = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $user, $conversation, $modelId, $model, $now, $assignedAgentId, $route, $context) {
+    $job = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $user, $conversation, $modelId, $model, $now, $assignedAgentId, $pinnedAgentId, $route, $context) {
         $state['requests'][$requestId] = [
             'id' => $requestId,
             'message' => $message['content'],
