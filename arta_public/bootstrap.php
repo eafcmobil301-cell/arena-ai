@@ -238,6 +238,9 @@ function arta_bridge_status(array $state): array
 function arta_public_job(array $job): array
 {
     unset($job['request_id'], $job['payload']);
+    if (($job['display_mode'] ?? 'technical') === 'clean' && function_exists('simorgh_clean_job')) {
+        $job = simorgh_clean_job($job);
+    }
     return $job;
 }
 

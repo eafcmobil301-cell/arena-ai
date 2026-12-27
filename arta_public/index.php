@@ -399,7 +399,7 @@ try {
             $item['answered_at'] = arta_now();
             $item['response'] = [
                 'answer' => function_exists('mb_substr') ? mb_substr($answer, 0, 30000) : substr($answer, 0, 30000),
-                'result' => $result,
+                'result' => simorgh_result_for_display($result, (string) ($item['display_mode'] ?? 'technical')),
             ];
             $state['requests'][$requestId] = $item;
             return $item;
@@ -407,6 +407,7 @@ try {
         if (!$request) {
             arta_error('درخواست پیدا نشد.', 404);
         }
+        $result = simorgh_result_for_display($result, (string) ($request['display_mode'] ?? 'technical'));
         if (empty($result['stages']) && !empty($request['stages']) && is_array($request['stages'])) {
             $result['stages'] = $request['stages'];
         }
@@ -533,12 +534,14 @@ try {
         $jobId = arta_id();
         $now = arta_now();
         $reply = 'پیامت مستقیم برای Agent متصل رفت؛ همین‌جا پاسخ را می‌گیرد.';
-        $job = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $fileId, $subtitleId, $now, $reply) {
+        $displayMode = ($body['display_mode'] ?? 'technical') === 'clean' ? 'clean' : 'technical';
+        $job = arta_mutate_state(function (array &$state) use ($requestId, $jobId, $message, $fileId, $subtitleId, $now, $reply, $displayMode) {
             $state['requests'][$requestId] = [
                 'id' => $requestId,
                 'message' => $message,
                 'file_id' => $fileId,
                 'subtitle_file_id' => $subtitleId,
+                'display_mode' => $displayMode,
                 'status' => 'pending',
                 'created_at' => $now,
                 'claimed_at' => null,
@@ -554,6 +557,7 @@ try {
                 'status' => 'running',
                 'progress' => 0.08,
                 'message' => 'درخواست برای Agent ارسال شد؛ در حال خواندن و پاسخ…',
+                'display_mode' => $displayMode,
                 'created_at' => $now,
                 'updated_at' => $now,
                 'logs' => [

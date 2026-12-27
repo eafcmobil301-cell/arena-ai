@@ -84,19 +84,32 @@ class AgentBridge:
         *,
         file_id: str | None = None,
         subtitle_file_id: str | None = None,
+        display_mode: str = "technical",
     ) -> dict:
         request_id = uuid.uuid4().hex[:16]
+        clean = display_mode == "clean"
         item = {
             "id": request_id,
             "message": message[:4000],
             "file_id": file_id,
             "subtitle_file_id": subtitle_file_id,
+            "display_mode": "clean" if clean else "technical",
             "status": "pending",
             "created_at": utc_now(),
             "claimed_at": None,
             "answered_at": None,
             "response": None,
             "execution_contract": (
+                "Use real tools only. Report each actual high-level stage to "
+                f"/api/agent-bridge/requests/{request_id}/progress with "
+                "activity={id,type,status,title,message}; reuse the same activity id "
+                "for running/completed updates. Do not report source code, shell "
+                "commands, local paths, or raw terminal output in user-facing "
+                "activities. Keep the final answer short and user-facing; do not "
+                "include code or implementation details unless the user explicitly "
+                "asked for code. Never invent thinking, progress, sources, files, "
+                "or results. Deliver final files in result.primary/result.artifacts."
+                if clean else
                 "Use real tools only. Report each actual operation to "
                 f"/api/agent-bridge/requests/{request_id}/progress with "
                 "activity={id,type,status,title,message,code|command,query,url,path,output}. "

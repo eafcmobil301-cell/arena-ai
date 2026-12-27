@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from .clean_view import clean_job
 from .config import DATA_DIR, JOB_DIR, JOB_WORKERS, MUSIC_DIR, OUTPUT_DIR, REPO_DIR, TMP_DIR, ensure_data_dirs
 from .director import create_directed_video
 from .image_studio import (
@@ -330,7 +331,15 @@ class JobManager:
 
         return status
 
-    def submit(self, kind: str, title: str, worker: Callable[[str], dict], payload: dict | None = None) -> dict:
+    def submit(
+        self,
+        kind: str,
+        title: str,
+        worker: Callable[[str], dict],
+        payload: dict | None = None,
+        *,
+        display_mode: str = "technical",
+    ) -> dict:
         job_id = uuid.uuid4().hex[:16]
         job = {
             "id": job_id,
@@ -342,6 +351,7 @@ class JobManager:
             "created_at": utc_now(),
             "updated_at": utc_now(),
             "payload": payload or {},
+            "display_mode": display_mode if display_mode in {"clean", "technical"} else "technical",
             "logs": [],
             "result": None,
             "error": None,
@@ -384,7 +394,8 @@ class JobManager:
 
     @staticmethod
     def public(job: dict) -> dict:
-        return {key: value for key, value in job.items() if key != "payload"}
+        visible = clean_job(job) if job.get("display_mode") == "clean" else dict(job)
+        return {key: value for key, value in visible.items() if key != "payload"}
 
     def _progress(self, job_id: str, start: float, end: float) -> Callable[[float, str], None]:
         activity_id = uuid.uuid4().hex[:16]
@@ -1180,6 +1191,7 @@ class JobManager:
         message: str,
         file_id: str | None = None,
         subtitle_file_id: str | None = None,
+        display_mode: str = "technical",
     ) -> Callable[[str], dict]:
         def worker(job_id: str) -> dict:
             from .agent_bridge import bridge
@@ -1188,6 +1200,7 @@ class JobManager:
                 message,
                 file_id=file_id,
                 subtitle_file_id=subtitle_file_id,
+                display_mode=display_mode,
             )
             self.activity(
                 job_id,

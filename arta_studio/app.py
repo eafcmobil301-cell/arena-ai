@@ -102,6 +102,8 @@ class CommandRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     file_id: str | None = None
     subtitle_file_id: str | None = None
+    agent_mode: bool = False
+    display_mode: str = Field(default="technical", pattern=r"^(clean|technical)$")
 
 
 FAST_OPTION_LINES = "\n".join([
@@ -771,6 +773,37 @@ async def agent_bridge_respond(
 
 @app.post("/api/agent/command")
 async def agent_command(payload: CommandRequest) -> dict:
+    # Clean mode is the product's "100% Arena" contract: it must not silently
+    # fall back to the local planner or the direct Worker fast lane.
+    if payload.agent_mode or payload.display_mode == "clean":
+        media_record = files.get(payload.file_id) if payload.file_id else None
+        plan = {
+            "intent": "arena_agent",
+            "reply": "انجام کار را کامل به آرنا سپردم؛ فقط مرحلهٔ اصلی و خروجی نهایی را اینجا می‌بینی.",
+            "steps": [
+                {"tool": "arena.agent", "label": "انجام کامل کار با ابزارهای واقعی آرنا"}
+            ],
+            "requires_media": False,
+        }
+        job = jobs.submit(
+            "agent-bridge",
+            "انجام کامل با آرنا",
+            jobs.run_agent_bridge(
+                payload.message,
+                media_record["id"] if media_record else None,
+                payload.subtitle_file_id,
+                "clean",
+            ),
+            payload={"message": payload.message, "file_id": payload.file_id, "bridge": True, "agent_mode": True},
+            display_mode="clean",
+        )
+        job["display_mode"] = "clean"
+        return {
+            "plan": plan,
+            "reply": plan["reply"],
+            "job": job,
+            "agent": {"mode": "arena_100", "online": bridge.is_online()},
+        }
     fast = fast_local_answer(payload.message) if not payload.file_id else None
     if fast is not None:
         return {

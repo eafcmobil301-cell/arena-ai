@@ -12,6 +12,7 @@ let attachedFile = null;
 let subtitleFile = null;
 let busy = false;
 let toastTimer = null;
+let focusMode = localStorage.getItem("simorgh-focus-mode") !== "0";
 
 const toolLabels = {
   "research.search": "جست‌وجوی موضوع",
@@ -55,6 +56,22 @@ function toast(message) {
   toastTimer = setTimeout(() => { node.hidden = true; }, 4200);
 }
 
+function applyFocusMode() {
+  document.body.classList.toggle("focus-mode", focusMode);
+  const toggle = byId("focus-toggle");
+  if (toggle) {
+    toggle.setAttribute("aria-pressed", focusMode ? "true" : "false");
+    toggle.title = focusMode ? "حالت ۱۰۰٪ آرنا فعال است؛ برای جزئیات فنی بزن" : "حالت فنی فعال است؛ برای نمای ساده بزن";
+  }
+  const label = byId("focus-toggle-label");
+  if (label) label.textContent = focusMode ? "آرنا ۱۰۰٪" : "نمای فنی";
+  const description = byId("welcome-description");
+  if (description) description.textContent = focusMode
+    ? "فقط موضوع را بنویس. انجام کار را کامل به آرنا می‌سپارم و اینجا فقط مرحلهٔ اصلی و خروجی نهایی را می‌بینی؛ بدون کد و شلوغی."
+    : "موضوع را بنویس؛ برنامه، ابزارها و جزئیات اجرای واقعی را نیز در نمای فنی می‌بینی.";
+  if (input) input.placeholder = focusMode ? "فقط بگو چه می‌خواهی؛ بقیه‌اش با آرنا…" : "موضوع، سبک و خروجی موردنظر را بنویس…";
+}
+
 function scrollToEnd(force = false) {
   const distance = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
   if (force || distance < 360) {
@@ -93,6 +110,7 @@ function addAgentMessage(initialText = "") {
           <ul class="trace-list"></ul>
           <button class="trace-more" type="button" hidden>نمایش همهٔ مراحل</button>
         </div>
+        <div class="clean-progress"><i></i></div>
         <div class="working" hidden></div>
         <div class="result"></div>
       </div>
@@ -108,6 +126,8 @@ function addAgentMessage(initialText = "") {
     traceState: article.querySelector(".trace-state"),
     traceMore: article.querySelector(".trace-more"),
     working: article.querySelector(".working"),
+    progress: article.querySelector(".clean-progress"),
+    progressBar: article.querySelector(".clean-progress i"),
     result: article.querySelector(".result"),
     expandedLogs: false,
     lastJob: null,
@@ -172,6 +192,18 @@ function showJob(message, job) {
   const logs = Array.isArray(job.logs) ? job.logs : [];
   const activities = Array.isArray(job.activities) ? job.activities.filter((item) => item && (item.title || item.message || item.code || item.command)) : [];
   const finished = ["completed", "failed"].includes(job.status);
+  if (focusMode) {
+    message.trace.hidden = true;
+    message.traceMore.hidden = true;
+    const failed = job.status === "failed";
+    message.working.hidden = finished;
+    message.working.textContent = job.message || "آرنا در حال انجام کار است…";
+    if (message.progress) message.progress.style.display = finished ? "none" : "";
+    const progress = Math.max(0.06, Math.min(1, Number(job.progress) || 0.08));
+    if (message.progressBar) message.progressBar.style.width = `${Math.round(progress * 100)}%`;
+    if (!failed) scrollToEnd();
+    return;
+  }
   message.trace.hidden = false;
   if (activities.length) {
     const visible = message.expandedLogs ? activities : activities.slice(-7);
@@ -528,6 +560,46 @@ function renderResult(message, result, { nested = false, openResearch = false } 
     container.className = "result";
     message.result.appendChild(container);
   }
+  if (focusMode && !nested) {
+    const answer = String(result.answer || "").trim();
+    if (answer) {
+      const answerNode = document.createElement("div");
+      answerNode.className = "agent-answer";
+      answerNode.textContent = answer;
+      container.appendChild(answerNode);
+    }
+    const candidates = [];
+    const seen = new Set();
+    const collect = (item) => {
+      if (!item || typeof item !== "object") return;
+      const key = item.id || item.url;
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      // Bridge deliveries normally carry a file id.  Keep an external or
+      // hand-built deliverable visible even when only its URL is available.
+      candidates.push(item.id ? item : { ...item, id: `deliverable-${candidates.length}` });
+    };
+    collect(result.primary);
+    (Array.isArray(result.artifacts) ? result.artifacts : []).forEach(collect);
+    (Array.isArray(result.sections) ? result.sections : []).forEach((section) => {
+      collect(section?.primary);
+      (Array.isArray(section?.artifacts) ? section.artifacts : []).forEach(collect);
+    });
+    if (candidates.length) {
+      const primary = result.primary && candidates.includes(result.primary) ? result.primary : candidates[0];
+      container.appendChild(artifactGroup(primary, candidates, new Set()));
+    } else if (!answer && result.summary) {
+      const summaryNode = document.createElement("div");
+      summaryNode.className = "result-summary";
+      summaryNode.textContent = String(result.summary);
+      container.appendChild(summaryNode);
+    }
+    requestAnimationFrame(() => {
+      const top = message.result.getBoundingClientRect().top + window.scrollY - 86;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    });
+    return;
+  }
   if (result.answer) {
     const answer = document.createElement("div");
     answer.className = "agent-answer";
@@ -675,7 +747,9 @@ async function submitCommand(rawText) {
   addUserMessage(text);
   input.value = "";
   input.style.height = "42px";
-  const message = addAgentMessage("دستور برای اجرا به سرور سیمرغ ارسال شد.");
+  const message = addAgentMessage(focusMode
+    ? "انجام کار را کامل به آرنا سپردم؛ اینجا فقط مرحلهٔ اصلی و خروجی نهایی را می‌بینی."
+    : "دستور برای اجرا به سرور سیمرغ ارسال شد.");
   try {
     const response = await fetch("/api/agent/command", {
       method: "POST",
@@ -684,12 +758,14 @@ async function submitCommand(rawText) {
         message: text,
         file_id: attachedFile?.id || null,
         subtitle_file_id: subtitleFile?.id || null,
+        agent_mode: focusMode,
+        display_mode: focusMode ? "clean" : "technical",
       }),
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.detail || "دستور برای اجرا پذیرفته نشد.");
     if (payload.plan) showPlan(message, payload.plan);
-    if (payload.reply && message.answer.querySelector("p")?.textContent === "دستور برای اجرا به سرور سیمرغ ارسال شد.") {
+    if (payload.reply && ["دستور برای اجرا به سرور سیمرغ ارسال شد.", "انجام کار را کامل به آرنا سپردم؛ اینجا فقط مرحلهٔ اصلی و خروجی نهایی را می‌بینی."].includes(message.answer.querySelector("p")?.textContent)) {
       message.answer.innerHTML = `<p>${escapeHtml(payload.reply)}</p>`;
     }
     if (payload.fast_path) {
@@ -781,17 +857,32 @@ async function checkHealth() {
     const response = await fetch("/api/health", { cache: "no-store" });
     if (!response.ok) throw new Error();
     const health = await response.json();
-    serverStatus.classList.toggle("offline", !health.ok);
-    serverStatus.querySelector("span:last-child").textContent = health.ok
-      ? health.agent_bridge?.online
-        ? "آنلاین · پل Agent فعال"
-        : "آنلاین · آمادهٔ کار"
-      : "آفلاین";
+    const online = Boolean(health.ok && (!focusMode || health.agent_bridge?.online));
+    serverStatus.classList.toggle("offline", !online);
+    serverStatus.querySelector("span:last-child").textContent = !health.ok
+      ? "آفلاین"
+      : focusMode
+        ? health.agent_bridge?.online
+          ? "آنلاین · آرنا آمادهٔ انجام کار"
+          : "آرنا آفلاین · درخواست در صف می‌ماند"
+        : health.agent_bridge?.online
+          ? "آنلاین · پل Agent فعال"
+          : "آنلاین · آمادهٔ کار";
   } catch (_) {
     serverStatus.classList.add("offline");
     serverStatus.querySelector("span:last-child").textContent = "ارتباط قطع است";
   }
 }
 
+byId("focus-toggle").addEventListener("click", () => {
+  focusMode = !focusMode;
+  localStorage.setItem("simorgh-focus-mode", focusMode ? "1" : "0");
+  applyFocusMode();
+  toast(focusMode
+    ? "حالت ۱۰۰٪ آرنا فعال شد؛ درخواست بعدی کامل با آرنا انجام می‌شود."
+    : "نمای فنی فعال شد؛ جزئیات اجرا برای درخواست‌های بعدی نمایش داده می‌شود.");
+});
+
+applyFocusMode();
 checkHealth();
 setInterval(checkHealth, 30000);

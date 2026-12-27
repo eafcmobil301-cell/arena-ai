@@ -481,3 +481,90 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .activity-entry.running .activity-glyph,
   .activity-entry.running::after { animation: none !important; }
 }
+
+/* 100% Arena focus mode: clean delegation, no technical worklog. */
+.focus-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.focus-toggle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+.focus-toggle[aria-pressed="false"] {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--border);
+}
+.focus-toggle[aria-pressed="false"] .focus-toggle-dot {
+  background: var(--faint);
+  box-shadow: none;
+}
+.focus-promise {
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 18px;
+}
+.focus-promise span {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  font-size: 9px;
+}
+body.focus-mode .focus-promise { display: flex; }
+body.focus-mode .model-picker,
+body.focus-mode .tools-trigger,
+body.focus-mode .tool-context,
+body.focus-mode .worklog-stream,
+body.focus-mode .worklog-badge,
+body.focus-mode .activity-history,
+body.focus-mode .message-actions {
+  display: none !important;
+}
+.worklog-progress {
+  height: 4px;
+  margin-top: 13px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 10%, var(--border));
+}
+.worklog-progress > i {
+  display: block;
+  width: 8%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width .35s ease;
+}
+body:not(.focus-mode) .worklog-progress { display: none; }
+body.focus-mode .worklog-bubble {
+  border-color: color-mix(in srgb, var(--primary) 28%, var(--border));
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+}
+body.focus-mode .worklog-current {
+  white-space: normal;
+  line-height: 1.9;
+}
+@media (max-width: 760px) {
+  .focus-toggle { padding: 0 9px; font-size: 9px; }
+  .focus-toggle-dot { display: none; }
+}

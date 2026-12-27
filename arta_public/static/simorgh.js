@@ -18,6 +18,7 @@ const $ = (id) => document.getElementById(id);
 const API_BASE = location.pathname === "/arta-studio" || location.pathname.startsWith("/arta-studio/") ? "/arta-studio" : "";
 const api = (path) => `${API_BASE}${path}`;
 const faNumber = new Intl.NumberFormat("fa-IR");
+const savedFocusMode = localStorage.getItem("simorgh-focus-mode");
 const state = {
   user: null,
   csrf: "",
@@ -38,9 +39,32 @@ const state = {
   worklogSignature: "",
   agentOptions: [],
   selectedTool: "",
-  toolCategory: "\u0647\u0645\u0647"
+  toolCategory: "\u0647\u0645\u0647",
+  focusMode: savedFocusMode === null ? true : savedFocusMode === "1",
+  agentOnline: null,
+  activeJob: null
 };
 let toastTimer = null;
+function applyFocusMode() {
+  document.body.classList.toggle("focus-mode", state.focusMode);
+  const toggle = $("focus-toggle");
+  if (toggle) {
+    toggle.setAttribute("aria-pressed", state.focusMode ? "true" : "false");
+    toggle.title = state.focusMode ? "حالت ۱۰۰٪ آرنا فعال است؛ برای جزئیات فنی بزن" : "حالت فنی فعال است؛ برای نمای ساده بزن";
+  }
+  const label = $("focus-toggle-label");
+  if (label) label.textContent = state.focusMode ? "آرنا ۱۰۰٪" : "نمای فنی";
+  const description = $("welcome-description");
+  if (description) description.textContent = state.focusMode
+    ? "فقط بگو چه می‌خواهی؛ آرنا می‌خواند، انجام می‌دهد و فایل نهایی را همین‌جا می‌آورد. بدون کد و جزئیات فنی."
+    : "پیامت را بنویس؛ مسیر اجرا، ابزارها و جزئیات فنی را هم در نمای پیشرفته می‌بینی.";
+  const input = $("message-input");
+  if (input) input.placeholder = state.focusMode ? "فقط بگو چه می‌خواهی؛ بقیه‌اش با آرنا…" : "برای سیمرغ بنویس…";
+  if (state.focusMode) {
+    state.selectedTool = "";
+    if ($("tool-context")) updateToolContext();
+  }
+}
 function escapeHtml(value) {
   return String(value != null ? value : "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[char]);
 }
@@ -352,7 +376,7 @@ function messageNode(message) {
       bubble.appendChild(music);
     }
     const activities = jobActivities({ result });
-    if (activities.length) {
+    if (!state.focusMode && activities.length) {
       const details = document.createElement("details");
       details.className = "activity-history";
       const summary = document.createElement("summary");
@@ -526,7 +550,7 @@ function addWorklog(job = {}) {
   const article = document.createElement("article");
   article.className = "message assistant";
   article.id = "worklog-message";
-  article.innerHTML = `<div class="message-avatar"><img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A"></div><div class="message-body"><div class="message-meta"><b>\u0633\u06CC\u0645\u0631\u063A</b><span id="worklog-meta">\u062f\u0631 \u062d\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u0628\u0647 \u0633\u0631\u0648\u0631</span></div><div class="bubble worklog-bubble"><div class="worklog-head"><span class="worklog-live"><i></i><b id="worklog-title">\u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u062F\u0631\u062E\u0648\u0627\u0633\u062A</b></span><span class="worklog-badge">LIVE</span></div><p class="worklog-current" id="worklog-current">\u062F\u0633\u062A\u0648\u0631 \u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u0648 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0627\u062C\u0631\u0627\u0633\u062A\u2026</p><div class="worklog-stream" id="worklog-stream"></div></div></div>`;
+  article.innerHTML = `<div class="message-avatar"><img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A"></div><div class="message-body"><div class="message-meta"><b>\u0633\u06CC\u0645\u0631\u063A</b><span id="worklog-meta">\u062f\u0631 \u062d\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u0628\u0647 \u0633\u0631\u0648\u0631</span></div><div class="bubble worklog-bubble"><div class="worklog-head"><span class="worklog-live"><i></i><b id="worklog-title">\u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u062F\u0631\u062E\u0648\u0627\u0633\u062A</b></span><span class="worklog-badge">LIVE</span></div><p class="worklog-current" id="worklog-current">\u062F\u0633\u062A\u0648\u0631 \u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u0648 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0627\u062C\u0631\u0627\u0633\u062A\u2026</p><div class="worklog-progress" id="worklog-progress"><i id="worklog-progress-bar"></i></div><div class="worklog-stream" id="worklog-stream"></div></div></div>`;
   $("messages").appendChild(article);
   updateWorklog(job, true);
   scrollToEnd(true);
@@ -537,6 +561,7 @@ function updateWorklog(job = {}, force = false) {
     addWorklog(job);
     return;
   }
+  state.activeJob = job;
   const activities = activityRows(job);
   const stage = job.stage || job.progress_stage || (job.status === "completed" ? "completed" : "reading");
   const title = progressStageLabel(stage);
@@ -557,6 +582,24 @@ function updateWorklog(job = {}, force = false) {
   current.textContent = message;
   const activeCount = activities.filter((item) => item.status === "running").length;
   const meta = $("worklog-meta");
+  if (state.focusMode) {
+    titleNode.textContent = job.status === "completed"
+      ? "انجام شد"
+      : job.status === "failed"
+        ? "انجام کار متوقف شد"
+        : "آرنا در حال انجام کار";
+    const progress = Math.max(0.06, Math.min(1, Number(job.progress) || 0.08));
+    const bar = $("worklog-progress-bar");
+    if (bar) bar.style.width = `${Math.round(progress * 100)}%`;
+    if (meta) meta.textContent = job.status === "completed"
+      ? "خروجی آماده شد"
+      : job.status === "failed"
+        ? "انجام کار متوقف شد"
+        : "در حال انجام توسط آرنا";
+    stream.innerHTML = "";
+    scrollToEnd();
+    return;
+  }
   if (meta) meta.textContent = job.status === "completed"
     ? "\u0627\u062c\u0631\u0627\u06cc \u0648\u0627\u0642\u0639\u06cc \u06a9\u0627\u0645\u0644 \u0634\u062f"
     : activeCount
@@ -573,6 +616,7 @@ function updateWorklog(job = {}, force = false) {
 function removeWorklog() {
   var _a, _b;
   state.worklogSignature = "";
+  state.activeJob = null;
   (_a = $("worklog-message")) == null ? void 0 : _a.remove();
 }
 async function ensureConversation() {
@@ -590,6 +634,9 @@ async function sendMessage() {
   const input = $("message-input");
   const content = input.value.trim();
   if (!content && !state.attached.length || state.busy) return;
+  if (state.focusMode && state.agentOnline === false) {
+    toast("آرنا فعلاً آفلاین است؛ درخواست در صف می‌ماند و به Worker محلی داده نمی‌شود.");
+  }
   state.busy = true;
   $("send-button").disabled = true;
   try {
@@ -615,7 +662,9 @@ async function sendMessage() {
       json: {
         content,
         file_ids: state.attached.map((item) => item.id),
-        tool: state.selectedTool || ""
+        tool: state.focusMode ? "" : (state.selectedTool || ""),
+        route: state.focusMode ? "assistant" : "auto",
+        display_mode: state.focusMode ? "clean" : "technical"
       }
     });
     state.attached = [];
@@ -989,9 +1038,16 @@ function showBillingStep(planId, data) {
 }
 function updateConnection(bridge, dispatcher) {
   const workerOnline = Number((dispatcher == null ? void 0 : dispatcher.online_workers) || 0) > 0;
-  const online = Boolean(bridge == null ? void 0 : bridge.online) || workerOnline;
+  state.agentOnline = Boolean(bridge == null ? void 0 : bridge.online);
+  const online = state.focusMode ? state.agentOnline : state.agentOnline || workerOnline;
   $("connection-status").classList.toggle("online", online);
-  $("connection-status").textContent = workerOnline ? "\u0622\u0646\u0644\u0627\u06CC\u0646 \xB7 Worker \u0622\u0645\u0627\u062F\u0647\u0654 \u067E\u0627\u0633\u062E" : online ? "\u0622\u0646\u0644\u0627\u06CC\u0646 \xB7 \u062F\u0633\u062A\u06CC\u0627\u0631 \u0645\u062A\u0635\u0644" : "\u062F\u0631 \u0627\u0646\u062A\u0638\u0627\u0631 \u0627\u062A\u0635\u0627\u0644 \u0627\u06CC\u062C\u0646\u062A";
+  if (state.focusMode) {
+    $("connection-status").textContent = state.agentOnline
+      ? "آنلاین · آرنا آمادهٔ انجام کار"
+      : "آرنا آفلاین · درخواست در صف می‌ماند";
+    return;
+  }
+  $("connection-status").textContent = workerOnline ? "آنلاین · Worker آمادهٔ پاسخ" : online ? "آنلاین · دسترسی متصل" : "در انتظار اتصال ایجنت";
 }
 async function loadSupportTickets() {
   const data = await request("/api/support/tickets");
@@ -1245,6 +1301,16 @@ $("tool-context-clear").addEventListener("click", () => {
 });
 if ($("tool-search-input")) $("tool-search-input").addEventListener("input", renderToolGrid);
 $("theme-toggle").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+$("focus-toggle").addEventListener("click", () => {
+  state.focusMode = !state.focusMode;
+  localStorage.setItem("simorgh-focus-mode", state.focusMode ? "1" : "0");
+  const hadWorklog = Boolean($("worklog-message"));
+  applyFocusMode();
+  renderMessages();
+  if (hadWorklog && state.activeJob) addWorklog(state.activeJob);
+  checkHealth();
+  toast(state.focusMode ? "حالت ۱۰۰٪ آرنا فعال شد؛ فقط نتیجه را نشان می‌دهم." : "نمای فنی فعال شد؛ جزئیات اجرا هم نمایش داده می‌شود.");
+});
 $("new-chat").addEventListener("click", resetConversationView);
 $("menu-button").addEventListener("click", openSidebar);
 $("sidebar-close").addEventListener("click", closeSidebar);
@@ -1445,6 +1511,7 @@ async function checkHealth() {
 (async function boot() {
   const savedTheme = localStorage.getItem("simorgh-theme");
   setTheme(savedTheme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+  applyFocusMode();
   setupGoogle();
   try {
     const me = await request("/api/auth/me");

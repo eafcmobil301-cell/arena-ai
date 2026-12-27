@@ -432,7 +432,8 @@ function simorgh_handle_platform_routes(string $method, string $path): bool
             is_array($body['file_ids'] ?? null) ? $body['file_ids'] : [],
             (string) ($body['route'] ?? 'auto'),
             '',
-            (string) ($body['tool'] ?? '')
+            (string) ($body['tool'] ?? ''),
+            (string) ($body['display_mode'] ?? 'technical')
         );
         arta_json($result, 201);
     }
