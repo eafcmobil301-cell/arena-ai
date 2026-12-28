@@ -40,10 +40,36 @@ function render(state) {
   } else {
     health.textContent = "نامشخص";
   }
+
   $("auto").checked = Boolean(state.settings.autoReconnect);
   for (const kind of ["newChat", "input", "send"]) {
     $(`pick-${kind}`).textContent = state.settings.selectors[kind] ? "✓" : "○";
   }
+
+  const fleet = state.fleet;
+  $("fleet-start").disabled = Boolean(fleet?.running);
+  $("fleet-stop").disabled = !fleet?.running;
+  $("fleet-start").textContent = fleet?.running ? "در حال اتصال…" : "اتصال ۳۰ Agent";
+  if (fleet?.running) {
+    const current = fleet.currentSlot ? ` · slot ${String(fleet.currentSlot).padStart(2, "0")}` : "";
+    $("fleet-progress").textContent = `پیشرفت ${fleet.processed || 0}/${fleet.total}${current}`;
+  } else if (fleet?.finishedAt) {
+    $("fleet-progress").textContent = `پایان مرحلهٔ اتصال: ${fleet.processed || 0}/${fleet.total}`;
+  } else {
+    $("fleet-progress").textContent = "آمادهٔ شروع";
+  }
+  const errors = (fleet?.errors || []).slice(-3);
+  $("fleet-errors").textContent = errors
+    .map((item) => `slot ${String(item.slot).padStart(2, "0")}: ${item.error}`)
+    .join("\n");
+
+  const broadcast = state.broadcast;
+  $("broadcast").disabled = Boolean(broadcast?.running);
+  $("broadcast").textContent = broadcast?.running ? "در حال ارسال فرمان…" : "ارسال به همه";
+  $("broadcast-progress").textContent = broadcast
+    ? `ارسال ${broadcast.sent || 0} از ${broadcast.total || 0}${broadcast.failed?.length ? ` · خطا ${broadcast.failed.length}` : ""}`
+    : "";
+
   const list = $("sessions");
   list.textContent = "";
   const sessions = Object.values(state.sessions || {}).sort((a, b) => a.slot - b.slot);
@@ -58,12 +84,19 @@ function render(state) {
     const title = document.createElement("b");
     const live = state.status?.agents?.[session.agentId];
     const liveLabel = live ? (live.online ? "آنلاین" : "آفلاین") : "وضعیت نامشخص";
-    title.textContent = `slot ${String(session.slot).padStart(2, "0")} · ${liveLabel}`;
+    const sendLabel = session.status === "error" ? " · خطا در ارسال" : "";
+    title.textContent = `slot ${String(session.slot).padStart(2, "0")} · ${liveLabel}${sendLabel}`;
     const agent = document.createElement("small");
     agent.textContent = session.agentId;
     copy.append(title, agent);
+    if (session.lastError) {
+      const error = document.createElement("small");
+      error.className = "session-error";
+      error.textContent = session.lastError;
+      copy.appendChild(error);
+    }
     const button = document.createElement("button");
-    button.textContent = "وصل شو";
+    button.textContent = session.status === "error" ? "تلاش دوباره" : "وصل شو";
     button.addEventListener("click", () => reconnect(session.slot));
     row.append(copy, button);
     list.appendChild(row);
@@ -75,13 +108,46 @@ async function refresh() {
   render(state);
 }
 
+async function startFleet() {
+  $("fleet-start").disabled = true;
+  showMessage("Fleet شروع شد؛ گفتگوها و دستورها پشت‌سرهم ساخته می‌شوند.", false);
+  try {
+    await call("START_FLEET");
+    await refresh();
+  } catch (error) {
+    showMessage(error.message);
+  }
+}
+
+async function stopFleet() {
+  try {
+    await call("STOP_FLEET");
+    showMessage("Fleet متوقف شد.", false);
+    await refresh();
+  } catch (error) {
+    showMessage(error.message);
+  }
+}
+
+async function broadcast() {
+  const text = $("broadcast-text").value;
+  $("broadcast").disabled = true;
+  try {
+    await call("BROADCAST", { text });
+    showMessage("فرمان گروهی در حال ارسال است.", false);
+    await refresh();
+  } catch (error) {
+    showMessage(error.message);
+  }
+}
+
 async function start() {
   const slot = Number($("slot").value);
   $("start").disabled = true;
   showMessage("در حال ساخت گفتگو و ارسال دستور اتصال…", false);
   try {
     await call("START_SLOT", { slot });
-    showMessage("دستور اتصال ارسال شد. وضعیت را در پنل مدیریت سیمرغ بررسی کن.", false);
+    showMessage("دستور اتصال ارسال شد.", false);
     await refresh();
   } catch (error) {
     showMessage(error.message);
@@ -115,6 +181,9 @@ for (const button of document.querySelectorAll("[data-pick]")) {
   });
 }
 
+$("fleet-start").addEventListener("click", startFleet);
+$("fleet-stop").addEventListener("click", stopFleet);
+$("broadcast").addEventListener("click", broadcast);
 $("start").addEventListener("click", start);
 $("reconnect").addEventListener("click", () => reconnect($("slot").value));
 $("refresh").addEventListener("click", async () => {
@@ -139,3 +208,6 @@ $("auto").addEventListener("change", async (event) => {
 });
 
 refresh().catch((error) => showMessage(error.message));
+setInterval(() => {
+  refresh().catch(() => {});
+}, 2000);

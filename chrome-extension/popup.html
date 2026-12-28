@@ -3,41 +3,64 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Simorgh Fleet Pilot</title>
+  <title>Simorgh Fleet Commander</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header>
     <div>
-      <b>Simorgh Fleet Pilot</b>
-      <small>اتصال گفتگوهای Arena Agent به سیمرغ</small>
+      <b>Simorgh Fleet Commander</b>
+      <small>مدیریت خودکار ۳۰ Agent در Arena</small>
     </div>
     <span id="health" class="badge">نامشخص</span>
   </header>
 
   <main>
-    <section class="card">
-      <label for="slot">شمارهٔ Worker (02 تا 31)</label>
-      <input id="slot" type="number" min="2" max="31" value="2">
-      <div class="row">
-        <button id="start" class="primary">گفتگوی جدید + اتصال</button>
-        <button id="reconnect">وصل شدن دوباره</button>
+    <section class="card fleet-card">
+      <div class="fleet-title">
+        <div>
+          <h2>Fleet خودکار</h2>
+          <p>slot 02 تا 31؛ slot 01 دست نمی‌خورد.</p>
+        </div>
+        <span class="count">30</span>
       </div>
+      <div class="row">
+        <button id="fleet-start" class="primary">اتصال ۳۰ Agent</button>
+        <button id="fleet-stop" class="danger">توقف</button>
+      </div>
+      <div id="fleet-progress" class="progress">آمادهٔ شروع</div>
+      <div id="fleet-errors" class="errors"></div>
       <label class="switch">
-        <input id="auto" type="checkbox">
-        <span>اگر سیمرغ قطع شد، خودکار پیام وصل‌شدن بفرست</span>
+        <input id="auto" type="checkbox" checked>
+        <span>پایش و وصل‌شدن خودکار در صورت قطع‌شدن</span>
       </label>
     </section>
 
     <section class="card">
-      <h2>معرفی یک‌بارهٔ صفحهٔ Arena</h2>
-      <p>در تب Agent Mode، هر دکمه را بزن و سپس روی عنصر مربوط در صفحه کلیک کن. نیازی به رمز یا کوکی نیست.</p>
-      <div class="setup">
-        <button data-pick="newChat">۱. گفتگوی جدید <span id="pick-newChat">○</span></button>
-        <button data-pick="input">۲. کادر پیام <span id="pick-input">○</span></button>
-        <button data-pick="send">۳. دکمهٔ ارسال <span id="pick-send">○</span></button>
-      </div>
+      <h2>فرمان گروهی</h2>
+      <p>این متن را به گفتگوی همهٔ Workerهای دارای تب Arena می‌فرستد.</p>
+      <textarea id="broadcast-text" rows="3" placeholder="مثلاً: وضعیت Relay و Monitor را گزارش کن"></textarea>
+      <button id="broadcast" class="wide">ارسال به همه</button>
+      <div id="broadcast-progress" class="progress"></div>
     </section>
+
+    <details class="card">
+      <summary>اتصال دستی و تنظیمات صفحه</summary>
+      <div class="manual">
+        <label for="slot">شمارهٔ Worker (02 تا 31)</label>
+        <input id="slot" type="number" min="2" max="31" value="2">
+        <div class="row">
+          <button id="start">گفتگوی جدید + اتصال</button>
+          <button id="reconnect">وصل شدن دوباره</button>
+        </div>
+        <p>اگر شناسگری صفحهٔ Arena تغییر کرد، عنصرها را دوباره معرفی کن.</p>
+        <div class="setup">
+          <button data-pick="newChat">۱. گفتگوی جدید <span id="pick-newChat">○</span></button>
+          <button data-pick="input">۲. کادر پیام <span id="pick-input">○</span></button>
+          <button data-pick="send">۳. دکمهٔ ارسال <span id="pick-send">○</span></button>
+        </div>
+      </div>
+    </details>
 
     <section class="card">
       <div class="section-head">

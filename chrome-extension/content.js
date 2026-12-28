@@ -1,8 +1,14 @@
 (() => {
-  if (window.__simorghFleetPilotLoaded) return;
+  const VERSION = "0.2.0";
+  if (window.__simorghFleetPilotVersion === VERSION) return;
+  window.__simorghFleetPilotVersion = VERSION;
   window.__simorghFleetPilotLoaded = true;
 
   const PICKER_TIMEOUT_MS = 45000;
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
 
   function escapeAttr(value) {
     return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -46,6 +52,257 @@
       node = parent;
     }
     return parts.join(" > ");
+  }
+
+  function isVisible(element) {
+    if (!(element instanceof Element)) return false;
+    const style = window.getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) {
+      return false;
+    }
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function describe(element) {
+    return [
+      element.getAttribute("placeholder"),
+      element.getAttribute("aria-label"),
+      element.getAttribute("title"),
+      element.getAttribute("data-testid"),
+      element.getAttribute("name"),
+      element.textContent
+    ].filter(Boolean).join(" ").toLowerCase();
+  }
+
+  function findInput(configuredSelector = "") {
+    if (configuredSelector) {
+      try {
+        const selected = document.querySelector(configuredSelector);
+        const configured = selected?.closest?.(
+          "textarea, input, [contenteditable='true'], [role='textbox']"
+        ) || selected;
+        if (configured && isVisible(configured)) return configured;
+      } catch (_) {
+        // Fall through to automatic detection.
+      }
+    }
+    const selector = [
+      "textarea",
+      "input[type='text']",
+      "input:not([type])",
+      "[role='textbox'][contenteditable='true']",
+      "[contenteditable='true']",
+      "[role='textbox']"
+    ].join(",");
+    const candidates = Array.from(document.querySelectorAll(selector))
+      .filter((element) => isVisible(element) && !element.disabled && !element.readOnly);
+    let best = null;
+    let bestScore = -1;
+    for (const element of candidates) {
+      const text = describe(element);
+      const rect = element.getBoundingClientRect();
+      let score = 0;
+      if (element.tagName === "TEXTAREA") score += 8;
+      if (element.getAttribute("contenteditable") === "true") score += 7;
+      if (element.getAttribute("role") === "textbox") score += 5;
+      if (/ask|anything|message|prompt|chat|پیام|سوال|بپرس/.test(text)) score += 12;
+      if (/search|جستجو/.test(text)) score -= 12;
+      score += Math.max(0, rect.top) / Math.max(1, window.innerHeight) * 4;
+      score += Math.min(4, (rect.width * rect.height) / 50000);
+      if (score > bestScore) {
+        best = element;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  function findSend(configuredSelector = "", input = null) {
+    if (configuredSelector) {
+      try {
+        const selected = document.querySelector(configuredSelector);
+        const configured = selected?.closest?.(
+          "button, [role='button'], input[type='submit']"
+        ) || selected;
+        if (configured && isVisible(configured)) return configured;
+      } catch (_) {
+        // Fall through to automatic detection.
+      }
+    }
+    const roots = [];
+    let node = input;
+    for (let depth = 0; node && depth < 7; depth += 1) {
+      roots.push(node);
+      node = node.parentElement;
+    }
+    const form = input?.closest?.("form");
+    if (form) roots.unshift(form);
+    const candidates = new Set();
+    for (const root of roots) {
+      for (const button of root.querySelectorAll("button, [role='button'], input[type='submit']")) {
+        if (isVisible(button)) candidates.add(button);
+      }
+    }
+    if (!candidates.size) {
+      for (const button of document.querySelectorAll("button, [role='button'], input[type='submit']")) {
+        if (isVisible(button)) candidates.add(button);
+      }
+    }
+    const inputRect = input?.getBoundingClientRect?.();
+    let best = null;
+    let bestScore = 0;
+    for (const button of candidates) {
+      const text = describe(button);
+      let score = 0;
+      if (/send|submit|ارسال|فرستادن|ask|run/.test(text)) score += 20;
+      if (/send|submit/.test(String(button.getAttribute("data-testid") || "").toLowerCase())) score += 12;
+      if (button.getAttribute("type") === "submit") score += 10;
+      if (button.querySelector?.("svg")) score += 3;
+      if (button.disabled || button.getAttribute("aria-disabled") === "true") score -= 40;
+      if (inputRect) {
+        const rect = button.getBoundingClientRect();
+        const dx = rect.left - inputRect.right;
+        const dy = rect.top - inputRect.top;
+        score -= Math.min(12, Math.hypot(dx, dy) / 100);
+      }
+      if (score > bestScore) {
+        best = button;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  function insertText(element, text) {
+    element.focus();
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      const prototype = element instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+      if (setter) setter.call(element, text);
+      else element.value = text;
+      element.dispatchEvent(new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertText",
+        data: text
+      }));
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    let inserted = false;
+    try {
+      inserted = document.execCommand("insertText", false, text);
+    } catch (_) {
+      inserted = false;
+    }
+    if (!inserted || !String(element.textContent || "").includes(text.slice(0, 30))) {
+      if (typeof DataTransfer !== "undefined" && typeof ClipboardEvent !== "undefined") {
+        const data = new DataTransfer();
+        data.setData("text/plain", text);
+        element.dispatchEvent(new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true
+        }));
+      }
+    }
+    if (!String(element.textContent || "").includes(text.slice(0, 30))) {
+      element.textContent = text;
+      element.dispatchEvent(new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertText",
+        data: text
+      }));
+    }
+  }
+
+  function dispatchEnter(element) {
+    for (const type of ["keydown", "keypress", "keyup"]) {
+      element.dispatchEvent(new KeyboardEvent(type, {
+        key: "Enter",
+        code: "Enter",
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true
+      }));
+    }
+  }
+
+  function currentText(element) {
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      return String(element.value || "");
+    }
+    return String(element.textContent || "");
+  }
+
+  async function waitReady(timeoutMs = 20000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const settings = (await chrome.storage.local.get("settings")).settings || {};
+      const input = findInput(settings.selectors?.input || "");
+      if (input) return { ok: true };
+      await sleep(500);
+    }
+    throw new Error("کادر پیام پیدا نشد؛ ابتدا در Arena لاگین کن و صفحهٔ Agent Mode را کامل باز کن.");
+  }
+
+  async function sendPrompt(text) {
+    const settings = (await chrome.storage.local.get("settings")).settings || {};
+    const selectors = settings.selectors || {};
+    const input = findInput(selectors.input || "");
+    if (!input) throw new Error("کادر پیام Arena پیدا نشد؛ صفحه را تازه‌سازی کن.");
+    const startUrl = location.href;
+    insertText(input, text);
+    await sleep(900);
+
+    let send = findSend(selectors.send || "", input);
+    const deadline = Date.now() + 3500;
+    while (send && Date.now() < deadline) {
+      const disabled = send.disabled || send.getAttribute("aria-disabled") === "true";
+      if (!disabled) break;
+      await sleep(250);
+      send = findSend(selectors.send || "", input);
+    }
+    if (send && (send.disabled || send.getAttribute("aria-disabled") === "true")) {
+      const automatic = findSend("", input);
+      if (automatic) send = automatic;
+    }
+
+    let method = "button";
+    if (send && !send.disabled && send.getAttribute("aria-disabled") !== "true") {
+      send.scrollIntoView?.({ block: "center", inline: "center" });
+      send.click();
+    } else {
+      const form = input.closest?.("form");
+      if (form && typeof form.requestSubmit === "function") {
+        method = "form";
+        form.requestSubmit();
+      } else {
+        method = "enter";
+        dispatchEnter(input);
+      }
+    }
+
+    await sleep(1400);
+    let remaining = currentText(input);
+    if (remaining.includes(text.slice(0, 40)) && location.href === startUrl) {
+      dispatchEnter(input);
+      await sleep(1200);
+      remaining = currentText(input);
+    }
+    if (remaining.includes(text.slice(0, 40)) && location.href === startUrl) {
+      throw new Error("متن هنوز در کادر مانده و ارسال تأیید نشد؛ Selector دکمهٔ ارسال را دوباره معرفی کن.");
+    }
+    return { ok: true, method, url: location.href };
   }
 
   function pickElement(kind) {
@@ -124,96 +381,45 @@
     });
   }
 
-  function findConfigured(selector, label) {
-    if (!selector) throw new Error(`اول «${label}» را در تنظیمات افزونه معرفی کن.`);
-    const element = document.querySelector(selector);
-    if (!element) throw new Error(`«${label}» در صفحه پیدا نشد؛ Selector را دوباره معرفی کن.`);
-    return element;
-  }
-
-  function insertText(element, text) {
-    element.focus();
-    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
-      const prototype = element instanceof HTMLTextAreaElement
-        ? HTMLTextAreaElement.prototype
-        : HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
-      if (setter) setter.call(element, text);
-      else element.value = text;
-      element.dispatchEvent(new Event("input", { bubbles: true }));
-      element.dispatchEvent(new Event("change", { bubbles: true }));
-      return;
-    }
-    const selection = window.getSelection();
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    let inserted = false;
-    try {
-      inserted = document.execCommand("insertText", false, text);
-    } catch (_) {
-      inserted = false;
-    }
-    if (!inserted) {
-      const data = new DataTransfer();
-      data.setData("text/plain", text);
-      const pasted = element.dispatchEvent(new ClipboardEvent("paste", {
-        clipboardData: data,
-        bubbles: true,
-        cancelable: true
-      }));
-      if (!pasted && !String(element.textContent || "").includes(text.slice(0, 30))) {
-        element.textContent = text;
-        element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
-      }
-    }
-  }
-
-  async function clickNewChat() {
-    const settings = await chrome.storage.local.get("settings");
-    const selector = settings?.settings?.selectors?.newChat;
-    if (!selector) return { ok: true, skipped: true };
-    const button = findConfigured(selector, "دکمهٔ گفتگوی جدید");
-    button.click();
-    return { ok: true };
-  }
-
-  async function sendPrompt(text) {
-    const settings = (await chrome.storage.local.get("settings")).settings || {};
-    const selectors = settings.selectors || {};
-    const input = findConfigured(selectors.input, "کادر پیام");
-    insertText(input, text);
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    const send = findConfigured(selectors.send, "دکمهٔ ارسال");
-    if (send.disabled || send.getAttribute("aria-disabled") === "true") {
-      throw new Error("دکمهٔ ارسال فعال نشد؛ کادر پیام و Selector را دوباره بررسی کن.");
-    }
-    send.click();
-    return { ok: true, url: location.href };
+  function clickNewChat() {
+    const settingsPromise = chrome.storage.local.get("settings");
+    return settingsPromise.then((data) => {
+      const selector = data?.settings?.selectors?.newChat;
+      if (!selector) return { ok: true, skipped: true };
+      const button = document.querySelector(selector);
+      if (!button) throw new Error("دکمهٔ گفتگوی جدید پیدا نشد.");
+      button.click();
+      return { ok: true };
+    });
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.type === "PING") {
-      sendResponse({ ok: true });
+    if (message?.type === "SF2_PING") {
+      sendResponse({ ok: true, version: VERSION });
       return false;
     }
-    if (message?.type === "PICK_ELEMENT") {
-      pickElement(message.kind).then(sendResponse).catch((error) => {
-        sendResponse({ error: error?.message || String(error) });
-      });
+    if (message?.type === "SF2_WAIT_READY") {
+      waitReady(Number(message.timeoutMs) || 20000)
+        .then(sendResponse)
+        .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
-    if (message?.type === "CLICK_NEW_CHAT") {
-      clickNewChat().then(sendResponse).catch((error) => {
-        sendResponse({ error: error?.message || String(error) });
-      });
+    if (message?.type === "SF2_SEND_PROMPT") {
+      sendPrompt(String(message.text || ""))
+        .then(sendResponse)
+        .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
-    if (message?.type === "SEND_PROMPT") {
-      sendPrompt(String(message.text || "")).then(sendResponse).catch((error) => {
-        sendResponse({ error: error?.message || String(error) });
-      });
+    if (message?.type === "SF2_PICK_ELEMENT") {
+      pickElement(message.kind)
+        .then(sendResponse)
+        .catch((error) => sendResponse({ error: error?.message || String(error) }));
+      return true;
+    }
+    if (message?.type === "SF2_CLICK_NEW_CHAT") {
+      clickNewChat()
+        .then(sendResponse)
+        .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
     return false;

@@ -4,9 +4,14 @@ const DEFAULTS = {
   agentStatusUrl: "https://unlimited313.site/arta-studio/api/agents/status",
   repository: "eafcmobil301-cell/arena-ai",
   branch: "arena/3b4707a6-arena-ai",
-  autoReconnect: false,
-  reconnectEveryMinutes: 10,
-  maxReconnectAttempts: 3,
+  autoReconnect: true,
+  reconnectEveryMinutes: 5,
+  maxReconnectAttempts: 0,
+  fleet: {
+    startSlot: 2,
+    endSlot: 31,
+    delayMs: 2500
+  },
   selectors: {
     newChat: "",
     input: "",
@@ -14,10 +19,14 @@ const DEFAULTS = {
   }
 };
 
+let fleetBusy = false;
+let broadcastBusy = false;
+
 function cleanSettings(value = {}) {
   return {
     ...DEFAULTS,
     ...value,
+    fleet: { ...DEFAULTS.fleet, ...(value.fleet || {}) },
     selectors: { ...DEFAULTS.selectors, ...(value.selectors || {}) }
   };
 }
@@ -42,8 +51,30 @@ async function saveSessions(sessions) {
   await chrome.storage.local.set({ sessions });
 }
 
+async function getFleet() {
+  const data = await chrome.storage.local.get("fleet");
+  return data.fleet || null;
+}
+
+async function saveFleet(fleet) {
+  await chrome.storage.local.set({ fleet });
+}
+
+async function getBroadcast() {
+  const data = await chrome.storage.local.get("broadcast");
+  return data.broadcast || null;
+}
+
+async function saveBroadcast(broadcast) {
+  await chrome.storage.local.set({ broadcast });
+}
+
 async function setStatus(status) {
   await chrome.storage.local.set({ status });
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function agentIdForSlot(slot) {
@@ -81,67 +112,76 @@ Monitor را دوباره فعال کن و وضعیت واقعی branch.ok، Rel
 اگر امکان اتصال نداری، دلیل واقعی را بگو و پاسخ جعلی نساز.`;
 }
 
-function waitForTabComplete(tabId, timeoutMs = 30000) {
-  return new Promise(async (resolve, reject) => {
-    let done = false;
-    const finish = (error) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      chrome.tabs.onUpdated.removeListener(listener);
-      error ? reject(error) : resolve();
-    };
-    const listener = (updatedId, info) => {
-      if (updatedId === tabId && info.status === "complete") finish();
-    };
-    const timer = setTimeout(() => finish(new Error("صفحهٔ Arena کامل بارگذاری نشد.")), timeoutMs);
-    chrome.tabs.onUpdated.addListener(listener);
-    try {
-      const tab = await chrome.tabs.get(tabId);
-      if (tab.status === "complete") finish();
-    } catch (error) {
-      finish(error);
-    }
-  });
+async function waitForTabComplete(tabId, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === "complete") return tab;
+    await sleep(400);
+  }
+  throw new Error("صفحهٔ Arena کامل بارگذاری نشد.");
 }
 
 async function ensureContent(tabId) {
   await waitForTabComplete(tabId);
   try {
-    await chrome.tabs.sendMessage(tabId, { type: "PING" });
+    const pong = await chrome.tabs.sendMessage(tabId, { type: "SF2_PING" });
+    if (pong?.ok) return;
   } catch (_) {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-    await chrome.tabs.sendMessage(tabId, { type: "PING" });
+    // The content script may not be injected yet.
   }
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+  const pong = await chrome.tabs.sendMessage(tabId, { type: "SF2_PING" });
+  if (!pong?.ok) throw new Error("اسکریپت افزونه در صفحهٔ Arena فعال نشد.");
 }
 
-async function sendToSession(session, text, { newChat = false } = {}) {
+async function sendToSession(session, text) {
   const tab = await chrome.tabs.get(session.tabId);
   if (!tab || !String(tab.url || "").startsWith("https://arena.ai/")) {
     throw new Error("تب Arena پیدا نشد؛ ابتدا در Arena لاگین کن.");
   }
   await ensureContent(session.tabId);
-  if (newChat) {
-    const settings = await getSettings();
-    if (settings.selectors.newChat) {
-      await chrome.tabs.sendMessage(session.tabId, { type: "CLICK_NEW_CHAT" });
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-    }
-  }
-  const result = await chrome.tabs.sendMessage(session.tabId, { type: "SEND_PROMPT", text });
+  const ready = await chrome.tabs.sendMessage(session.tabId, {
+    type: "SF2_WAIT_READY",
+    timeoutMs: 20000
+  });
+  if (!ready?.ok) throw new Error(ready?.error || "کادر پیام Arena آماده نشد.");
+  const result = await chrome.tabs.sendMessage(session.tabId, { type: "SF2_SEND_PROMPT", text });
   if (!result?.ok) throw new Error(result?.error || "ارسال پیام در Arena انجام نشد.");
   const updated = await chrome.tabs.get(session.tabId);
-  return { ...session, url: updated.url || session.url, status: "sent", updatedAt: new Date().toISOString() };
+  const now = new Date().toISOString();
+  return {
+    ...session,
+    url: updated.url || session.url,
+    status: "sent",
+    lastError: null,
+    lastSentAt: now,
+    lastReconnectAt: Date.now(),
+    updatedAt: now
+  };
 }
 
-async function startSlot(slot) {
+async function markSessionError(slot, error) {
+  const sessions = await getSessions();
+  const key = String(Number(slot));
+  if (!sessions[key]) return;
+  sessions[key] = {
+    ...sessions[key],
+    status: "error",
+    lastError: error?.message || String(error),
+    updatedAt: new Date().toISOString()
+  };
+  await saveSessions(sessions);
+}
+
+async function startSlot(slot, { active = true } = {}) {
   const number = Number(slot);
   if (!Number.isInteger(number) || number < 2 || number > 31) {
     throw new Error("slot باید عددی بین 02 تا 31 باشد.");
   }
   const settings = await getSettings();
   const sessions = await getSessions();
-  const tab = await chrome.tabs.create({ url: settings.arenaUrl, active: true });
+  const tab = await chrome.tabs.create({ url: settings.arenaUrl, active });
   const session = {
     slot: number,
     agentId: agentIdForSlot(number),
@@ -150,51 +190,100 @@ async function startSlot(slot) {
     status: "starting",
     createdAt: new Date().toISOString(),
     reconnectAttempts: 0,
-    lastReconnectAt: 0
+    lastReconnectAt: Date.now(),
+    lastError: null
   };
   sessions[String(number)] = session;
   await saveSessions(sessions);
-  const updated = await sendToSession(session, handoffPrompt(number, settings), { newChat: true });
-  sessions[String(number)] = updated;
-  await saveSessions(sessions);
   try {
-    await chrome.notifications.create(`simorgh-start-${number}`, {
-      type: "basic",
-      iconUrl: "icon.png",
-      title: "سیمرغ Fleet",
-      message: `گفتگوی slot ${String(number).padStart(2, "0")} ساخته و دستور اتصال ارسال شد.`
-    });
-  } catch (_) {
-    // Notifications are optional; the session itself was already created.
+    const updated = await sendToSession(session, handoffPrompt(number, settings));
+    const saved = await getSessions();
+    saved[String(number)] = updated;
+    await saveSessions(saved);
+    return updated;
+  } catch (error) {
+    await markSessionError(number, error);
+    throw error;
   }
-  return updated;
 }
 
 async function reconnectSlot(slot) {
+  const number = Number(slot);
   const sessions = await getSessions();
-  const key = String(Number(slot));
+  const key = String(number);
   const session = sessions[key];
   if (!session) throw new Error("برای این slot هنوز گفتگویی ساخته نشده است.");
-  let updated;
+  const attempts = Number(session.reconnectAttempts || 0) + 1;
+  const attemptedAt = Date.now();
   try {
-    updated = await sendToSession(session, reconnectPrompt(session.slot));
-  } catch (_) {
-    updated = await startSlot(session.slot);
+    let updated;
+    try {
+      const text = session.status === "sent" && session.lastSentAt
+        ? reconnectPrompt(number)
+        : handoffPrompt(number, await getSettings());
+      updated = await sendToSession(session, text);
+    } catch (error) {
+      if (!String(error?.message || "").includes("تب Arena پیدا نشد")) throw error;
+      updated = await startSlot(number);
+    }
+    updated.reconnectAttempts = attempts;
+    updated.lastReconnectAt = attemptedAt;
+    const saved = await getSessions();
+    saved[key] = updated;
+    await saveSessions(saved);
+    return updated;
+  } catch (error) {
+    const saved = await getSessions();
+    if (saved[key]) {
+      saved[key] = {
+        ...saved[key],
+        reconnectAttempts: attempts,
+        lastReconnectAt: attemptedAt,
+        status: "error",
+        lastError: error?.message || String(error),
+        updatedAt: new Date().toISOString()
+      };
+      await saveSessions(saved);
+    }
+    throw error;
   }
-  updated.reconnectAttempts = Number(session.reconnectAttempts || 0) + 1;
-  updated.lastReconnectAt = Date.now();
-  sessions[key] = updated;
-  await saveSessions(sessions);
-  return updated;
+}
+
+async function fetchAgentStatuses(agentIds) {
+  const ids = [...new Set(agentIds.filter(Boolean))];
+  if (!ids.length) return {};
+  const settings = await getSettings();
+  const query = encodeURIComponent(ids.join(","));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(`${settings.agentStatusUrl}?ids=${query}`, {
+      cache: "no-store",
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    if (!Array.isArray(payload?.agents)) throw new Error("پاسخ وضعیت Agentها نامعتبر است.");
+    const agents = {};
+    for (const agent of payload.agents) {
+      if (agent?.id) agents[String(agent.id)] = {
+        online: agent.online === true,
+        status: agent.status || "offline"
+      };
+    }
+    return agents;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function checkHealth({ allowReconnect = false } = {}) {
   const settings = await getSettings();
   const sessions = await getSessions();
+  const agentIds = [...new Set(Object.values(sessions).map((session) => session.agentId).filter(Boolean))];
+  let online = false;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
-  let online = false;
-  let agents = null;
   try {
     const response = await fetch(settings.healthUrl, { cache: "no-store", signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -202,75 +291,254 @@ async function checkHealth({ allowReconnect = false } = {}) {
     online = health?.agent_bridge?.online === true;
   } catch (_) {
     online = false;
+  } finally {
+    clearTimeout(timer);
   }
-  const agentIds = [...new Set(Object.values(sessions).map((session) => session.agentId).filter(Boolean))];
-  if (agentIds.length) {
-    try {
-      const query = encodeURIComponent(agentIds.join(","));
-      const response = await fetch(`${settings.agentStatusUrl}?ids=${query}`, {
-        cache: "no-store",
-        signal: controller.signal
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.json();
-      if (Array.isArray(payload?.agents)) {
-        agents = {};
-        for (const agent of payload.agents) {
-          if (agent?.id) agents[String(agent.id)] = { online: agent.online === true, status: agent.status };
-        }
-      }
-    } catch (_) {
-      agents = null;
-    }
+
+  let agents = null;
+  try {
+    agents = await fetchAgentStatuses(agentIds);
+  } catch (_) {
+    agents = null;
   }
-  clearTimeout(timer);
   const status = { online, at: new Date().toISOString(), agents };
   await setStatus(status);
+
   const onlineAgents = agents
     ? Object.values(agents).filter((agent) => agent.online).length
     : 0;
   await chrome.action.setBadgeBackgroundColor({
-    color: agents ? (onlineAgents ? "#188038" : "#b3261e") : (online ? "#188038" : "#b3261e")
+    color: agents ? (onlineAgents ? "#188038" : "#b3261e") : (online ? "#6b5f24" : "#b3261e")
   });
   await chrome.action.setBadgeText({
-    text: agents ? `${onlineAgents}/${agentIds.length}` : (online ? "ON" : "OFF")
+    text: agents ? `${onlineAgents}/${agentIds.length}` : "?"
   });
 
   let changed = false;
   const reconnectQueue = [];
-  for (const session of Object.values(sessions)) {
-    const agentOnline = agents
-      ? agents[session.agentId]?.online === true
-      : online;
-    if (agentOnline) {
-      if (session.reconnectAttempts || session.lastReconnectAt) {
-        session.reconnectAttempts = 0;
-        session.lastReconnectAt = 0;
-        changed = true;
+  if (agents) {
+    for (const session of Object.values(sessions)) {
+      const agentOnline = agents[session.agentId]?.online === true;
+      if (agentOnline) {
+        if (session.reconnectAttempts || session.lastReconnectAt) {
+          session.reconnectAttempts = 0;
+          session.lastReconnectAt = 0;
+          changed = true;
+        }
+        continue;
       }
-      continue;
+      if (!allowReconnect || !settings.autoReconnect) continue;
+      const attempts = Number(session.reconnectAttempts || 0);
+      if (settings.maxReconnectAttempts > 0 && attempts >= settings.maxReconnectAttempts) continue;
+      const elapsed = Date.now() - Number(session.lastReconnectAt || 0);
+      if (elapsed < settings.reconnectEveryMinutes * 60 * 1000) continue;
+      reconnectQueue.push(session.slot);
     }
-    if (!allowReconnect || !settings.autoReconnect || (!agents && online)) continue;
-    const attempts = Number(session.reconnectAttempts || 0);
-    const elapsed = Date.now() - Number(session.lastReconnectAt || 0);
-    if (attempts >= settings.maxReconnectAttempts) continue;
-    if (elapsed < settings.reconnectEveryMinutes * 60 * 1000) continue;
-    reconnectQueue.push(session.slot);
   }
   if (changed) await saveSessions(sessions);
   for (const slot of reconnectQueue) {
     try {
       await reconnectSlot(slot);
     } catch (_) {
-      // The next alarm will retry within the configured attempt limit.
+      // The next alarm retries within the configured policy.
     }
   }
   return status;
 }
 
+async function ensureFleetSlot(slot) {
+  const settings = await getSettings();
+  const sessions = await getSessions();
+  const key = String(slot);
+  const session = sessions[key];
+  if (session?.tabId) {
+    const tab = await chrome.tabs.get(session.tabId).catch(() => null);
+    if (tab && String(tab.url || "").startsWith("https://arena.ai/")) {
+      const sentRecently = session.lastSentAt
+        && Date.now() - Date.parse(session.lastSentAt) < 120000;
+      if (session.status === "sent" && sentRecently) return session;
+      const text = session.status === "sent" && session.lastSentAt
+        ? reconnectPrompt(slot)
+        : handoffPrompt(slot, settings);
+      const updated = await sendToSession(session, text);
+      sessions[key] = updated;
+      await saveSessions(sessions);
+      return updated;
+    }
+  }
+  return startSlot(slot, { active: true });
+}
+
+async function startFleet() {
+  const existing = await getFleet();
+  if (existing?.running) return existing;
+  const settings = await getSettings();
+  const start = Math.max(2, Number(settings.fleet.startSlot) || 2);
+  const end = Math.min(31, Number(settings.fleet.endSlot) || 31);
+  if (end < start) throw new Error("بازهٔ slotهای Fleet نامعتبر است.");
+  const slots = [];
+  for (let slot = start; slot <= end; slot += 1) slots.push(slot);
+  const ids = slots.map(agentIdForSlot);
+  const agents = await fetchAgentStatuses(ids);
+  const queue = slots.filter((slot) => agents[agentIdForSlot(slot)]?.online !== true);
+  const fleet = {
+    running: true,
+    stopRequested: false,
+    queue,
+    total: slots.length,
+    processed: slots.length - queue.length,
+    currentSlot: null,
+    errors: [],
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    lastError: null
+  };
+  await saveFleet(fleet);
+  processFleetQueue().catch(async (error) => {
+    const current = await getFleet();
+    if (current) await saveFleet({
+      ...current,
+      running: false,
+      currentSlot: null,
+      lastError: error?.message || String(error),
+      finishedAt: new Date().toISOString()
+    });
+  });
+  return fleet;
+}
+
+async function processFleetQueue() {
+  if (fleetBusy) return;
+  fleetBusy = true;
+  try {
+    while (true) {
+      let fleet = await getFleet();
+      if (!fleet?.running || fleet.stopRequested || !fleet.queue?.length) break;
+      const slot = fleet.queue[0];
+      fleet.currentSlot = slot;
+      await saveFleet(fleet);
+      try {
+        await ensureFleetSlot(slot);
+        fleet = await getFleet();
+        if (fleet.queue?.[0] === slot) fleet.queue.shift();
+        fleet.processed = Number(fleet.processed || 0) + 1;
+        fleet.errors = (fleet.errors || []).filter((item) => item.slot !== slot);
+        fleet.lastError = null;
+        await saveFleet(fleet);
+      } catch (error) {
+        const message = error?.message || String(error);
+        fleet = await getFleet();
+        if (fleet.queue?.[0] === slot) fleet.queue.shift();
+        fleet.processed = Number(fleet.processed || 0) + 1;
+        fleet.errors = [
+          ...(fleet.errors || []).filter((item) => item.slot !== slot),
+          { slot, error: message }
+        ].slice(-30);
+        fleet.lastError = message;
+        if (/لاگین|کادر پیام|دکمهٔ ارسال|صفحهٔ Arena کامل|بارگذاری/.test(message)) {
+          fleet.running = false;
+          fleet.currentSlot = null;
+          fleet.finishedAt = new Date().toISOString();
+          await saveFleet(fleet);
+          break;
+        }
+        await saveFleet(fleet);
+      }
+      const settings = await getSettings();
+      await sleep(settings.fleet.delayMs);
+    }
+    const fleet = await getFleet();
+    if (fleet?.running && (!fleet.queue?.length || fleet.stopRequested)) {
+      await saveFleet({
+        ...fleet,
+        running: false,
+        currentSlot: null,
+        finishedAt: new Date().toISOString()
+      });
+    }
+  } finally {
+    fleetBusy = false;
+  }
+}
+
+async function stopFleet() {
+  const fleet = await getFleet();
+  if (!fleet) return null;
+  const stopped = {
+    ...fleet,
+    running: false,
+    stopRequested: true,
+    currentSlot: null,
+    finishedAt: new Date().toISOString()
+  };
+  await saveFleet(stopped);
+  return stopped;
+}
+
+async function runBroadcast(text) {
+  if (broadcastBusy) throw new Error("یک فرمان گروهی هنوز در حال ارسال است.");
+  const clean = String(text || "").trim();
+  if (!clean) throw new Error("متن فرمان گروهی خالی است.");
+  const sessions = Object.values(await getSessions()).filter((session) => session.tabId);
+  if (!sessions.length) throw new Error("هنوز Workerی برای ارسال فرمان وجود ندارد.");
+  broadcastBusy = true;
+  const state = {
+    running: true,
+    total: sessions.length,
+    processed: 0,
+    sent: 0,
+    failed: [],
+    startedAt: new Date().toISOString(),
+    finishedAt: null
+  };
+  await saveBroadcast(state);
+  (async () => {
+    try {
+      for (const session of sessions) {
+        try {
+          const updated = await sendToSession(session, clean);
+          const saved = await getSessions();
+          saved[String(session.slot)] = updated;
+          await saveSessions(saved);
+          state.sent += 1;
+        } catch (error) {
+          state.failed.push({
+            slot: session.slot,
+            error: error?.message || String(error)
+          });
+        }
+        state.processed += 1;
+        await saveBroadcast({ ...state });
+        await sleep(1500);
+      }
+      await saveBroadcast({
+        ...state,
+        running: false,
+        finishedAt: new Date().toISOString()
+      });
+    } catch (error) {
+      await saveBroadcast({
+        ...state,
+        running: false,
+        lastError: error?.message || String(error),
+        finishedAt: new Date().toISOString()
+      });
+    } finally {
+      broadcastBusy = false;
+    }
+  })().catch(() => {
+    broadcastBusy = false;
+  });
+  return state;
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   const data = await chrome.storage.local.get("settings");
-  if (!data.settings) await saveSettings(DEFAULTS);
+  if (!data.settings) {
+    await saveSettings(DEFAULTS);
+  } else {
+    await saveSettings({ ...data.settings, autoReconnect: true });
+  }
   chrome.alarms.create("simorgh-health", { periodInMinutes: 1 });
   await checkHealth();
 });
@@ -278,10 +546,18 @@ chrome.runtime.onInstalled.addListener(async () => {
 chrome.runtime.onStartup.addListener(() => {
   chrome.alarms.create("simorgh-health", { periodInMinutes: 1 });
   checkHealth();
+  getFleet().then((fleet) => {
+    if (fleet?.running) processFleetQueue();
+  });
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "simorgh-health") checkHealth({ allowReconnect: true });
+  if (alarm.name === "simorgh-health") {
+    checkHealth({ allowReconnect: true });
+    getFleet().then((fleet) => {
+      if (fleet?.running && !fleetBusy) processFleetQueue();
+    });
+  }
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -289,12 +565,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     switch (message?.type) {
       case "GET_STATE": {
-        const [settings, sessions, status] = await Promise.all([
+        const [settings, sessions, status, fleet, broadcast] = await Promise.all([
           getSettings(),
           getSessions(),
-          chrome.storage.local.get("status").then((data) => data.status || null)
+          chrome.storage.local.get("status").then((data) => data.status || null),
+          getFleet(),
+          getBroadcast()
         ]);
-        return { settings, sessions, status };
+        return { settings, sessions, status, fleet, broadcast };
       }
       case "SAVE_SETTINGS":
         return { settings: await saveSettings(message.settings || {}) };
@@ -305,7 +583,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         await ensureContent(tab.id);
         const result = await chrome.tabs.sendMessage(tab.id, {
-          type: "PICK_ELEMENT",
+          type: "SF2_PICK_ELEMENT",
           kind: message.kind
         });
         if (!result?.selector) throw new Error("عنصری انتخاب نشد.");
@@ -318,6 +596,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { session: await startSlot(message.slot) };
       case "RECONNECT_SLOT":
         return { session: await reconnectSlot(message.slot) };
+      case "START_FLEET":
+        return { fleet: await startFleet() };
+      case "STOP_FLEET":
+        return { fleet: await stopFleet() };
+      case "BROADCAST":
+        return { broadcast: await runBroadcast(message.text) };
       case "CHECK_HEALTH":
         return { status: await checkHealth() };
       default:
