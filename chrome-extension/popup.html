@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simorgh Fleet Pilot</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div>
+      <b>Simorgh Fleet Pilot</b>
+      <small>اتصال گفتگوهای Arena Agent به سیمرغ</small>
+    </div>
+    <span id="health" class="badge">نامشخص</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <label for="slot">شمارهٔ Worker (02 تا 31)</label>
+      <input id="slot" type="number" min="2" max="31" value="2">
+      <div class="row">
+        <button id="start" class="primary">گفتگوی جدید + اتصال</button>
+        <button id="reconnect">وصل شدن دوباره</button>
+      </div>
+      <label class="switch">
+        <input id="auto" type="checkbox">
+        <span>اگر سیمرغ قطع شد، خودکار پیام وصل‌شدن بفرست</span>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>معرفی یک‌بارهٔ صفحهٔ Arena</h2>
+      <p>در تب Agent Mode، هر دکمه را بزن و سپس روی عنصر مربوط در صفحه کلیک کن. نیازی به رمز یا کوکی نیست.</p>
+      <div class="setup">
+        <button data-pick="newChat">۱. گفتگوی جدید <span id="pick-newChat">○</span></button>
+        <button data-pick="input">۲. کادر پیام <span id="pick-input">○</span></button>
+        <button data-pick="send">۳. دکمهٔ ارسال <span id="pick-send">○</span></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Workerها</h2>
+        <button id="refresh" class="link">بررسی وضعیت</button>
+      </div>
+      <div id="sessions" class="sessions">هنوز Workerی ساخته نشده است.</div>
+    </section>
+
+    <p id="message" class="message" role="status"></p>
+    <a class="admin" href="https://unlimited313.site/arta-studio/admin.html" target="_blank" rel="noreferrer">باز کردن پنل مدیریت سیمرغ</a>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -28,6 +28,13 @@ def main() -> None:
         apk = STATIC / "downloads" / apk_name
         if apk.is_file():
             shutil.copy2(apk, DIST / "static" / "downloads" / apk.name)
+    extension = ROOT / "chrome-extension"
+    if extension.is_dir():
+        shutil.make_archive(
+            str(DIST / "static" / "downloads" / "Simorgh-Fleet-Pilot"),
+            "zip",
+            root_dir=extension,
+        )
     subprocess.run(
         [
             sys.executable,

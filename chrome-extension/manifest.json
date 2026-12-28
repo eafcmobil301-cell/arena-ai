@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Simorgh Fleet Pilot",
+  "version": "0.1.0",
+  "description": "با لاگین خود کاربر، گفتگوی Arena Agent را برای اتصال امن به سیمرغ آماده و در قطع‌شدن، پیام وصل‌شدن می‌فرستد.",
+  "permissions": ["storage", "tabs", "alarms", "scripting", "notifications"],
+  "host_permissions": [
+    "https://arena.ai/*",
+    "https://unlimited313.site/arta-studio/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Simorgh Fleet Pilot"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://arena.ai/agent*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "128": "icon.png"
+  }
+}

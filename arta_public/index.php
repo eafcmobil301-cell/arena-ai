@@ -72,6 +72,34 @@ try {
         ]);
     }
 
+    // Lightweight, read-only heartbeat status for a small set of Agent IDs.
+    // This intentionally exposes no tokens, messages, jobs, or user data; it
+    // lets a user-owned browser companion reconnect only its own workers.
+    if ($method === 'GET' && $path === '/api/agents/status') {
+        $rawIds = (string) ($_GET['ids'] ?? '');
+        $ids = array_values(array_unique(array_filter(array_map(
+            static fn($id) => trim($id),
+            explode(',', $rawIds)
+        ), static fn($id) => (bool) preg_match('/^[a-zA-Z0-9_-]{1,80}$/', $id))));
+        $ids = array_slice($ids, 0, 40);
+        $store = simorgh_store_read('agents');
+        $agents = [];
+        foreach ($ids as $agentId) {
+            $agent = $store['agents'][$agentId] ?? null;
+            $online = is_array($agent)
+                && empty($agent['removed_at'])
+                && simorgh_agent_is_online($agent);
+            $agents[] = [
+                'id' => $agentId,
+                'online' => $online,
+                'status' => $online
+                    ? (((int) ($agent['active_jobs'] ?? 0)) > 0 ? 'busy' : 'online')
+                    : 'offline',
+            ];
+        }
+        arta_json(['agents' => $agents]);
+    }
+
     if ($method === 'GET' && $path === '/api/tools') {
         arta_json(['tools' => []]);
     }

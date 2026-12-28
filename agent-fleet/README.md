@@ -14,6 +14,10 @@
 
 هیچ Secretی در این پوشه نیست. `arta_studio/data/` و فایل `agent-key` در `.gitignore` هستند.
 
+## همراه Chrome (اختیاری)
+
+پوشهٔ [`chrome-extension/`](../chrome-extension/) یک افزونهٔ MV3 برای مالک است: با لاگین خود کاربر، گفتگوی Arena Agent می‌سازد، دستور Handoff را با slot مشخص ارسال می‌کند و در قطع‌شدن، با فاصلهٔ محدود پیام وصل‌شدن می‌فرستد. این افزونه Secret یا کوکی نمی‌خواند؛ Selectorهای صفحه را کاربر یک‌بار معرفی می‌کند و وضعیت Workerها را از endpoint فقط‌خواندنی `/api/agents/status` می‌گیرد. نصب و مرزهای آن در [README افزونه](../chrome-extension/README.md) آمده است.
+
 ## شروع سریع برای مالک
 
 برای هر گفتگوی تازه یک slot متفاوت بده:
