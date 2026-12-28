@@ -34,7 +34,19 @@ function cleanSettings(value = {}) {
 
 async function getSettings() {
   const data = await chrome.storage.local.get("settings");
-  return cleanSettings(data.settings || {});
+  const stored = data.settings;
+  if (!stored) return cleanSettings(DEFAULTS);
+  if (Number(stored.settingsVersion || 1) < 2) {
+    const migrated = {
+      ...stored,
+      autoReconnect: true,
+      settingsVersion: 2,
+      selectors: { ...DEFAULTS.selectors }
+    };
+    await chrome.storage.local.set({ settings: migrated });
+    return cleanSettings(migrated);
+  }
+  return cleanSettings(stored);
 }
 
 async function saveSettings(value) {
