@@ -1,0 +1,59 @@
+name: Simorgh Studio Live E2E
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - "scripts/public_studio_e2e.py"
+      - ".github/workflows/simorgh-studio-e2e.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  studio-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run live Studio, app, market and isolation checks
+        id: test
+        shell: bash
+        env:
+          STUDIO_REPORT: /tmp/studio-report.json
+        run: |
+          set +e
+          python3 scripts/public_studio_e2e.py > /tmp/studio-e2e.log 2>&1
+          rc=$?
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          cat /tmp/studio-e2e.log
+          exit 0
+      - name: Publish evidence
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_EXIT: ${{ steps.test.outputs.exit_code }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          report_path=Path('/tmp/studio-report.json')
+          report=json.loads(report_path.read_text()) if report_path.exists() else {}
+          log_path=Path('/tmp/studio-e2e.log')
+          log=log_path.read_text(errors='replace')[-20000:] if log_path.exists() else ''
+          ok=os.environ.get('TEST_EXIT') == '0' and not report.get('errors')
+          summary='```json\n'+json.dumps(report,ensure_ascii=False,indent=2)[:50000]+'\n```\n\nLog tail:\n```\n'+log[-8000:]+'\n```'
+          payload={'name':'simorgh-studio-live-e2e','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success' if ok else 'failure','output':{'title':'Simorgh live Studio E2E','summary':summary}}
+          Path('/tmp/studio-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          Path('/tmp/studio-ok').write_text('yes' if ok else 'no')
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/studio-check.json >/dev/null
+          test "$(cat /tmp/studio-ok)" = yes
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simorgh-studio-e2e-report
+          path: /tmp/studio-report.json
+          if-no-files-found: warn

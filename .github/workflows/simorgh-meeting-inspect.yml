@@ -1,0 +1,63 @@
+name: Simorgh Meeting Inspect
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/simorgh-meeting-inspect.yml"]
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      DATA_DIR: /home/unsite/arta-studio-data-3b4707a6
+    steps:
+      - name: Read meeting and agent stores without secrets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="https://${HOST}:2083"
+          get_file() {
+            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+              --get "${api}/execute/Fileman/get_file_content" \
+              --data-urlencode "dir=${DATA_DIR}" --data-urlencode "file=$1"
+          }
+          get_file simorgh-agents.json > /tmp/agents-response.json
+          get_file simorgh-identity.json > /tmp/identity-response.json
+          get_file state.json > /tmp/state-response.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def content(path):
+              data=json.loads(Path(path).read_text())
+              return json.loads(str((data.get('data') or {}).get('content') or '{}'))
+          agents=content('/tmp/agents-response.json')
+          identity=content('/tmp/identity-response.json')
+          state=content('/tmp/state-response.json')
+          users={uid:{'id':uid,'name':u.get('name'),'email':u.get('email')} for uid,u in (identity.get('users') or {}).items()}
+          agent_rows=[]
+          for a in (agents.get('agents') or {}).values():
+              agent_rows.append({k:a.get(k) for k in ('id','name','last_heartbeat','bridge_enabled','capacity','active_jobs','removed_at')})
+          meetings=sorted((agents.get('meetings') or {}).values(), key=lambda m:str(m.get('created_at') or ''), reverse=True)
+          commands=sorted((agents.get('commands') or {}).values(), key=lambda c:str(c.get('created_at') or ''), reverse=True)
+          report={
+              'agents':agent_rows,
+              'meetings':[{**{k:m.get(k) for k in ('id','title','type','meeting_kind','agent_ids','user_id','status','created_at','updated_at','conversation_id','agent_conversation_id')},'user':users.get(m.get('user_id')),'messages':m.get('messages',[])[-10:]} for m in meetings[:15]],
+              'commands':[{k:c.get(k) for k in ('id','agent_id','type','content','payload','status','created_at','claimed_at','completed_at','response')} for c in commands[:50]],
+              'meeting_requests':[{k:r.get(k) for k in ('id','message','status','route','assigned_agent_id','pinned_agent_id','conversation_id','user_meeting_id','created_at')} for r in (state.get('requests') or {}).values() if r.get('user_meeting_id')],
+          }
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          payload={'name':'simorgh-meeting-inspect','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success','output':{'title':'Simorgh meeting transport','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)[:55000]+'\n```'}}
+          Path('/tmp/meeting-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/meeting-check.json >/dev/null

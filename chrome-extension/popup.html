@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simorgh Fleet Commander</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div>
+      <b>Simorgh Fleet Commander</b>
+      <small>مدیریت خودکار ۳۰ Agent در Arena</small>
+    </div>
+    <span id="health" class="badge">نامشخص</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>صف پیام سیمرغ</h2>
+      <p>هر گفتگوی سیمرغ به یک گفتگوی ثابت در Arena وصل می‌شود. کلید را فقط یک بار اینجا وارد کن.</p>
+      <input id="relay-key" type="password" autocomplete="off" placeholder="کلید Agent سیمرغ">
+      <input id="relay-worker" type="text" value="phone-1" maxlength="60">
+      <div class="row">
+        <button id="relay-save" class="primary">ذخیره و شروع</button>
+      </div>
+      <div id="relay-status" class="progress">وضعیت صف: نامشخص</div>
+    </section>
+
+    <section class="card fleet-card">
+      <div class="fleet-title">
+        <div>
+          <h2>Fleet خودکار</h2>
+          <p>slot 02 تا 31؛ slot 01 دست نمی‌خورد.</p>
+        </div>
+        <span class="count">30</span>
+      </div>
+      <div class="row">
+        <button id="fleet-start" class="primary">اتصال ۳۰ Agent</button>
+        <button id="fleet-stop" class="danger">توقف</button>
+      </div>
+      <div id="fleet-progress" class="progress">آمادهٔ شروع</div>
+      <div id="fleet-errors" class="errors"></div>
+      <div id="bridge-status" class="progress">پل فرمان: فعال</div>
+      <label class="switch">
+        <input id="auto" type="checkbox" checked>
+        <span>پایش و وصل‌شدن خودکار در صورت قطع‌شدن</span>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>فرمان گروهی</h2>
+      <p>این متن را به گفتگوی همهٔ Workerهای دارای تب Arena می‌فرستد.</p>
+      <textarea id="broadcast-text" rows="3" placeholder="مثلاً: وضعیت Relay و Monitor را گزارش کن"></textarea>
+      <button id="broadcast" class="wide">ارسال به همه</button>
+      <div id="broadcast-progress" class="progress"></div>
+    </section>
+
+    <details class="card">
+      <summary>اتصال دستی و تنظیمات صفحه</summary>
+      <div class="manual">
+        <label for="slot">شمارهٔ Worker (02 تا 31)</label>
+        <input id="slot" type="number" min="2" max="31" value="2">
+        <div class="row">
+          <button id="start">گفتگوی جدید + اتصال</button>
+          <button id="reconnect">وصل شدن دوباره</button>
+        </div>
+        <p>اگر شناسگری صفحهٔ Arena تغییر کرد، عنصرها را دوباره معرفی کن.</p>
+        <div class="setup">
+          <button data-pick="newChat">۱. گفتگوی جدید <span id="pick-newChat">○</span></button>
+          <button data-pick="input">۲. کادر پیام <span id="pick-input">○</span></button>
+          <button data-pick="send">۳. دکمهٔ ارسال <span id="pick-send">○</span></button>
+        </div>
+      </div>
+    </details>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Workerها</h2>
+        <button id="refresh" class="link">بررسی وضعیت</button>
+      </div>
+      <div id="sessions" class="sessions">هنوز Workerی ساخته نشده است.</div>
+    </section>
+
+    <p id="message" class="message" role="status"></p>
+    <a class="admin" href="https://unlimited313.site/arta-studio/admin.html" target="_blank" rel="noreferrer">باز کردن پنل مدیریت سیمرغ</a>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

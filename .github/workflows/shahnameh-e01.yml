@@ -34,6 +34,26 @@ on:
         options:
           - "1920x1080"
           - "1280x720"
+      film_payload:
+        description: "Optional encrypted Simorgh film payload"
+        required: false
+        default: ""
+        type: string
+      film_request_id:
+        description: "Optional Simorgh film request id"
+        required: false
+        default: ""
+        type: string
+      film_issue_number:
+        description: "Optional Simorgh Relay issue number"
+        required: false
+        default: "0"
+        type: string
+      film_agent_id:
+        description: "Optional owning Simorgh Agent ID"
+        required: false
+        default: "arena-github-agent-01"
+        type: string
 
 permissions:
   contents: write
@@ -45,6 +65,7 @@ concurrency:
 jobs:
   build:
     name: Build Shahnameh E01 (Keyumars)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.film_payload == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -325,3 +346,18 @@ jobs:
               print(f"- Blocked reason: `{sl.get('blocked_reason')}`")
               print(f"- Next resume after UTC: `{sl.get('next_resume_after_utc')}`")
           PY
+
+  film:
+    name: Simorgh encrypted Text-to-Video film
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.film_payload != '' }}
+    permissions:
+      contents: write
+      issues: write
+      checks: write
+    uses: ./.github/workflows/simorgh-film.yml
+    with:
+      request_id: ${{ inputs.film_request_id }}
+      payload: ${{ inputs.film_payload }}
+      issue_number: ${{ inputs.film_issue_number }}
+      agent_id: ${{ inputs.film_agent_id }}
+    secrets: inherit

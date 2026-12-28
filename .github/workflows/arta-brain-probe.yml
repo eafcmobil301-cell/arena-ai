@@ -1,0 +1,34 @@
+name: Simorgh cPanel Brain Probe
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/arta-brain-probe.yml"
+      - "scripts/cpanel_brain_probe.py"
+      - "arta_public/worker-tick.php"
+permissions:
+  contents: read
+  checks: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ARTA_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+        run: python3 scripts/cpanel_brain_probe.py | tee /tmp/brain-probe.log
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path('/tmp/cpanel-brain-probe.json')
+          report=json.loads(p.read_text()) if p.exists() else {}
+          payload={'name':'simorgh-cpanel-brain-probe','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success','output':{'title':'Real LLM providers from cPanel','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'}}
+          Path('/tmp/brain-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/brain-check.json >/dev/null

@@ -1,0 +1,17 @@
+Options -Indexes
+DirectoryIndex index.html
+
+RewriteEngine On
+RewriteRule ^data/ - [F,L]
+RewriteRule ^(?:bootstrap)\.php$ - [F,L]
+
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+RewriteRule ^ index.php [L]
+
+<FilesMatch "\.(?:json|key|log|tmp)$">
+  Require all denied
+</FilesMatch>
+
+AddType application/vnd.android.package-archive .apk

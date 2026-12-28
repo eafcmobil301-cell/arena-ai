@@ -1,0 +1,48 @@
+name: ARTA GoFile Link Verify
+
+on:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - ".github/workflows/arta-gofile-verify.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check GoFile download page
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          code=$(curl -L -sS -o /tmp/arta_gofile_page.html -w '%{http_code}' \
+            --connect-timeout 20 --max-time 90 "https://gofile.io/d/jK5fh8Vy")
+          echo "GoFile page HTTP $code"
+          wc -c /tmp/arta_gofile_page.html
+          python3 - "$code" <<'PY'
+          import json, os, re, sys
+          from pathlib import Path
+          code=sys.argv[1]
+          html=Path('/tmp/arta_gofile_page.html').read_text(errors='replace') if Path('/tmp/arta_gofile_page.html').exists() else ''
+          title=''
+          match=re.search(r'<title[^>]*>(.*?)</title>', html, re.I|re.S)
+          if match:
+              title=re.sub(r'\s+', ' ', match.group(1)).strip()
+          report={'url':'https://gofile.io/d/jK5fh8Vy','http':code,'title':title,'bytes':len(html)}
+          payload={
+              'name':'arta-gofile-link-report','head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed','conclusion':'success' if code == '200' else 'failure',
+              'output':{'title':'ARTA GoFile download link','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/arta_gofile_check.json').write_text(json.dumps(payload))
+          print(json.dumps(report,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/arta_gofile_check.json >/dev/null
+          test "$code" = "200"

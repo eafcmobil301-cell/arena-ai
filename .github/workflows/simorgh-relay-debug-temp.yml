@@ -1,0 +1,67 @@
+name: Simorgh relay debug temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: Fleet slot
+        required: true
+        default: "03"
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/simorgh-relay-debug-temp.yml"]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  debug:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run relay briefly and publish sanitized diagnostics
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIMORGH_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          SIMORGH_AGENT_ID: ${{ format('arena-github-agent-{0}', inputs.slot) }}
+          SIMORGH_AGENT_NAME: ${{ format('سیمرغ ایجنت GitHub {0}', inputs.slot) }}
+          SIMORGH_AGENT_CAPACITY: "1"
+          SIMORGH_AGENT_MANAGER: "false"
+          SIMORGH_RELAY_POLL_SECONDS: "5"
+        run: |
+          set +e
+          gh api rate_limit > /tmp/relay-rate-limit.json 2>/tmp/relay-rate-limit.err || true
+          timeout 75s python3 scripts/simorgh_agent_relay.py > /tmp/relay-debug.log 2>&1
+          rc=$?
+          printf '\n%s\n' 'INSTALLATION_RATE_LIMIT' >> /tmp/relay-debug.log
+          cat /tmp/relay-rate-limit.json >> /tmp/relay-debug.log 2>/dev/null || true
+          cat /tmp/relay-rate-limit.err >> /tmp/relay-debug.log 2>/dev/null || true
+          if [ -n "$SIMORGH_CPANEL_PASS" ]; then
+            sed -i "s|$SIMORGH_CPANEL_PASS|[redacted]|g" /tmp/relay-debug.log
+          fi
+          printf '\nrelay_exit=%s\n' "$rc" >> /tmp/relay-debug.log
+          tail -c 50000 /tmp/relay-debug.log > /tmp/relay-debug-truncated.log
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "SIMORGH-DEBUG-RELAY $GITHUB_RUN_ID slot ${{ inputs.slot }}" --body-file /tmp/relay-debug-truncated.log || true
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          log = Path('/tmp/relay-debug-truncated.log').read_text(errors='replace') if Path('/tmp/relay-debug-truncated.log').exists() else ''
+          payload = {
+              'name': 'simorgh-relay-debug',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success',
+              'output': {
+                  'title': 'Relay debug log',
+                  'summary': '```text\n' + log[-45000:] + '\n```',
+              },
+          }
+          Path('/tmp/relay-debug-check.json').write_text(json.dumps(payload))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/relay-debug-check.json >/dev/null || true
+          exit 0

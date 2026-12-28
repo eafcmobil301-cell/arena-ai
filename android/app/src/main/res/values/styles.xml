@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="arta_background">#FFFFFF</color>
+    <color name="arta_foreground">#050505</color>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/arta_foreground</item>
+        <item name="android:windowBackground">@color/arta_background</item>
+        <item name="android:statusBarColor">@color/arta_background</item>
+        <item name="android:navigationBarColor">@color/arta_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <!-- Keep the WebView clear of Android 15's enforced status/navigation bars. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

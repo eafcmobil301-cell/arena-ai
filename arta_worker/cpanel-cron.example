@@ -1,0 +1,4 @@
+# cPanel Cron: starts one bounded Connector every minute. The Connector exits
+# cleanly after max_runtime seconds, so this keeps it alive without a permanent
+# SSH session. Use one line per Worker and a separate config/state/log per line.
+* * * * * /usr/bin/php /home/unsite/arta-worker/connector.php --config /home/unsite/arta-worker/worker-01.json >> /home/unsite/arta-worker/worker-01-cron.log 2>&1

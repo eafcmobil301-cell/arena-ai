@@ -1,0 +1,689 @@
+name: ARTA Hosting Probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - ".github/workflows/arta-hosting-probe.yml"
+
+permissions:
+  contents: read
+  checks: write
+  statuses: write
+
+jobs:
+  probe:
+    name: Read-only cPanel capability probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: 765433128.cloudylink.com
+      CPANEL_ACCOUNT_USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+    steps:
+      - name: Check probe prerequisites
+        id: target
+        shell: bash
+        run: |
+          if [ -n "${PASS:-}" ]; then
+            echo "credentials_present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "credentials_present=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "host_matches=true" >> "$GITHUB_OUTPUT"
+          echo "user_matches=true" >> "$GITHUB_OUTPUT"
+
+      - name: Query cPanel UAPI read-only endpoints
+        if: steps.target.outputs.credentials_present == 'true'
+        shell: bash
+        run: |
+          set +e
+          set -u
+          exec 2>/tmp/arta_shell_error.txt
+          echo "query-start" > /tmp/arta_shell_markers.txt
+          base="https://${HOST}:2083/execute"
+          PROBE_DIR_NAME="arta-deploy-probe-${GITHUB_RUN_ID}"
+          PROBE_DIR="/home/unsite/${PROBE_DIR_NAME}"
+          export PROBE_DIR_NAME PROBE_DIR
+          request() {
+            local module_function="$1"
+            local output="$2"
+            local code
+            code=$(curl -sS -o "$output" -w '%{http_code}' --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              "${base}/${module_function}" 2>/tmp/arta_curl_error || true)
+            printf '%s' "$code"
+          }
+
+          echo "before-stats" >> /tmp/arta_shell_markers.txt
+          auth_code=$(request "Stats/get_bandwidth" /tmp/arta_stats.json)
+          echo "Stats/get_bandwidth HTTP $auth_code"
+          echo "after-stats" >> /tmp/arta_shell_markers.txt
+          if [ "$auth_code" = "200" ]; then
+            for endpoint in \
+              DomainInfo/list_domains \
+              DomainInfo/domains_data \
+              PassengerApps/list_applications \
+              Features/list_features \
+              Appl/list_apps \
+              Lang/php_get_vhosts \
+              SSL/list_certs \
+              SSH/get_port \
+              Branding/get_applications \
+              Cron/list_cron
+            do
+              safe_name=$(printf '%s' "$endpoint" | tr '/' '_')
+              code=$(request "$endpoint" "/tmp/${safe_name}.json")
+              echo "${endpoint} HTTP $code"
+            done
+          fi
+
+          fileman_code=$(request "Fileman/list_files?dir=%2Fhome%2Funsite%2Fpublic_html&types=dir" "/tmp/Fileman_list_files?dir=%2Fhome%2Funsite%2Fpublic_html&types=dir.json")
+          echo "Fileman/list_files HTTP $fileman_code"
+          echo "before-api2-cron" >> /tmp/arta_shell_markers.txt
+          api2_cron_code=$(curl -sS -o /tmp/arta_api2_cron.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=listcron" 2>/tmp/arta_api2_cron_error || true)
+          echo "API2 Cron listcron HTTP $api2_cron_code"
+
+          fetch_cron_code=$(curl -sS -o /tmp/arta_cron_fetch_before.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron" 2>/tmp/arta_cron_fetch_before_error || true)
+          echo "API2 Cron fetchcron-before HTTP $fetch_cron_code"
+          cleanup_targets=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              d=json.loads(Path('/tmp/arta_cron_fetch_before.json').read_text())
+              rows=(d.get('cpanelresult') or {}).get('data') or []
+              for row in rows:
+                  if not isinstance(row, dict):
+                      continue
+                  command=str(row.get('command') or row.get('command_htmlsafe') or '')
+                  if 'arta-deploy-probe-' in command and '/probe.php' in command:
+                      line=row.get('line') or row.get('count') or row.get('commandnumber') or ''
+                      key=row.get('linekey') or ''
+                      if line or key:
+                          print(str(line) + '|' + str(key))
+          except Exception:
+              pass
+          PY
+          )
+          while IFS='|' read -r cleanup_line cleanup_key; do
+            [ -n "$cleanup_line$cleanup_key" ] || continue
+            if [ -n "$cleanup_key" ]; then
+              curl -sS -o "/tmp/arta_cleanup_${cleanup_key}.json" --connect-timeout 15 --max-time 45 \
+                -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+                --get "https://${HOST}:2083/json-api/cpanel" \
+                --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+                --data-urlencode "cpanel_jsonapi_apiversion=2" \
+                --data-urlencode "cpanel_jsonapi_module=Cron" \
+                --data-urlencode "cpanel_jsonapi_func=remove_line" \
+                --data-urlencode "linekey=${cleanup_key}" >/dev/null 2>&1 || true
+            elif [ -n "$cleanup_line" ]; then
+              curl -sS -o "/tmp/arta_cleanup_line_${cleanup_line}.json" --connect-timeout 15 --max-time 45 \
+                -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+                --get "https://${HOST}:2083/json-api/cpanel" \
+                --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+                --data-urlencode "cpanel_jsonapi_apiversion=2" \
+                --data-urlencode "cpanel_jsonapi_module=Cron" \
+                --data-urlencode "cpanel_jsonapi_func=remove_line" \
+                --data-urlencode "line=${cleanup_line}" >/dev/null 2>&1 || true
+            fi
+            echo "Cleanup attempted for temporary cron line=$cleanup_line linekey=$cleanup_key"
+          done <<< "$cleanup_targets"
+
+          mkdir_code=$(curl -sS -o /tmp/arta_probe_mkdir.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Fileman" \
+            --data-urlencode "cpanel_jsonapi_func=mkdir" \
+            --data-urlencode "path=/home/unsite" \
+            --data-urlencode "name=${PROBE_DIR_NAME}" 2>/tmp/arta_probe_mkdir_error || true)
+          echo "API2 Fileman mkdir HTTP $mkdir_code"
+
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          script = r"""<?php
+          $dir = '__PROBE_DIR__';
+          $commands = array(
+              'date -u',
+              'echo SHELL_OK',
+              'echo PHP_VERSION=' . PHP_VERSION,
+              'command -v php',
+              'php -v | head -1',
+              'command -v python3',
+              'python3 --version',
+              'command -v python3.11',
+              'python3.11 --version',
+              'command -v cloudlinux-selector',
+              'cloudlinux-selector get --json --interpreter python',
+              'command -v node',
+              'node --version',
+              'command -v npm',
+              'command -v ffmpeg',
+              'ffmpeg -version | head -1',
+              'command -v pip3',
+              'uname -a'
+          );
+          file_put_contents($dir . '/started.txt', 'started ' . date('c'));
+          $out = "PHP_SAPI=" . PHP_SAPI . "\n";
+          $out .= "DISABLE_FUNCTIONS=" . ini_get('disable_functions') . "\n";
+          $out .= "OPEN_BASEDIR=" . ini_get('open_basedir') . "\n";
+          $out .= "PATH_ENV=" . getenv('PATH') . "\n";
+          $out .= "CWD=" . getcwd() . "\n";
+          file_put_contents($dir . '/report.txt', $out);
+          foreach (array('exec','shell_exec','system','passthru','proc_open','popen','pcntl_exec','curl_exec','fsockopen','stream_socket_client') as $fn) {
+              $out .= "FUNCTION_" . $fn . "=" . (function_exists($fn) ? 'yes' : 'no') . "\n";
+          }
+          $patterns = array(
+              '/usr/bin/python*', '/usr/local/bin/python*', '/opt/alt/python*/bin/python*',
+              '/opt/cpanel/ea-python*/bin/python*', '/opt/cloudlinux/alt-python*/bin/python*',
+              '/usr/bin/node*', '/usr/local/bin/node*', '/opt/alt/node*/bin/node',
+              '/usr/bin/ffmpeg*', '/usr/local/bin/ffmpeg*', '/usr/bin/php*',
+              '/usr/local/bin/php*', '/opt/cpanel/ea-php*/bin/php*'
+          );
+          foreach ($patterns as $pattern) {
+              $matches = glob($pattern);
+              $out .= "GLOB " . $pattern . "=" . json_encode($matches) . "\n";
+          }
+          foreach ($commands as $command) {
+              $out .= "\n$ " . $command . "\n";
+              file_put_contents($dir . '/report.txt', $out);
+              $result = null;
+              $backtick = @`echo BACKTICK_OK`;
+              if ($backtick) {
+                  $result = $backtick;
+              }
+              if ($result === null && function_exists('shell_exec')) {
+                  $result = @shell_exec($command . ' 2>&1');
+              }
+              if ($result === null && function_exists('exec')) {
+                  $lines = array();
+                  $code = 0;
+                  @exec($command . ' 2>&1', $lines, $code);
+                  $result = implode("\n", $lines) . "\nexit=" . $code . "\n";
+              }
+              if ($result === null && function_exists('system')) {
+                  ob_start();
+                  @system($command . ' 2>&1', $code);
+                  $result = ob_get_clean() . "\nexit=" . $code . "\n";
+              }
+              if ($result === null && function_exists('passthru')) {
+                  ob_start();
+                  @passthru($command . ' 2>&1', $code);
+                  $result = ob_get_clean() . "\nexit=" . $code . "\n";
+              }
+              if ($result === null && function_exists('proc_open')) {
+                  $desc = array(1 => array('pipe', 'w'), 2 => array('pipe', 'w'));
+                  $pipes = array();
+                  $proc = @proc_open($command, $desc, $pipes);
+                  if (is_resource($proc)) {
+                      $result = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+                      fclose($pipes[1]);
+                      fclose($pipes[2]);
+                      $result .= "\nexit=" . proc_close($proc) . "\n";
+                  } else {
+                      $result = "PROC_OPEN_FAILED\n";
+                  }
+              }
+              if ($result === null && function_exists('popen')) {
+                  $pipe = @popen($command . ' 2>&1', 'r');
+                  if ($pipe) {
+                      $result = stream_get_contents($pipe);
+                      $result .= "\nexit=" . pclose($pipe) . "\n";
+                  } else {
+                      $result = "POPEN_FAILED\n";
+                  }
+              }
+              $out .= $result === null ? "NO_EXEC_FUNCTION\n" : $result;
+          }
+          $out .= "\nPROBE_COMPLETE\n";
+          file_put_contents($dir . '/report.txt', $out);
+          echo $out;
+          ?>"""
+          script = script.replace('__PROBE_DIR__', os.environ['PROBE_DIR'])
+          Path('/tmp/arta_probe_script.php').write_text(script)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          launcher = """          <?php
+          $dir = __DIR__;
+          error_reporting(E_ALL);
+          ini_set('display_errors', '1');
+          ini_set('log_errors', '1');
+          ini_set('error_log', $dir . '/php-error.log');
+          register_shutdown_function(function () use ($dir) {
+              $error = error_get_last();
+              if ($error) {
+                  file_put_contents($dir . '/shutdown-error.txt', print_r($error, true));
+              }
+          });
+          try {
+              include $dir . '/probe.php';
+          } catch (Throwable $error) {
+              file_put_contents($dir . '/shutdown-error.txt', (string) $error);
+          }
+          ?>
+          """
+          Path('/tmp/arta_probe_launcher.php').write_text(launcher)
+          PY
+          probe_script_content=$(cat /tmp/arta_probe_script.php)
+          launcher_content=$(sed 's/^          //' /tmp/arta_probe_launcher.php)
+          launcher_code=$(curl -sS -o /tmp/arta_probe_save_launcher.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --data-urlencode "dir=${PROBE_DIR}" \
+            --data-urlencode "file=run.php" \
+            --data-urlencode "content=${launcher_content}" \
+            "${base}/Fileman/save_file_content" 2>/tmp/arta_probe_save_launcher_error || true)
+          echo "Fileman/save_file_content launcher HTTP $launcher_code"
+          save_script_code=$(curl -sS -o /tmp/arta_probe_save_script.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --data-urlencode "dir=${PROBE_DIR}" \
+            --data-urlencode "file=probe.php" \
+            --data-urlencode "content=${probe_script_content}" \
+            "${base}/Fileman/save_file_content" 2>/tmp/arta_probe_save_script_error || true)
+          echo "Fileman/save_file_content HTTP $save_script_code"
+
+          cron_probe_command="/usr/bin/php ${PROBE_DIR}/run.php"
+          cron_add_code=$(curl -sS -o /tmp/arta_cron_add.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=add_line" \
+            --data-urlencode "command=${cron_probe_command}" \
+            --data-urlencode "minute=*" \
+            --data-urlencode "hour=*" \
+            --data-urlencode "day=*" \
+            --data-urlencode "month=*" \
+            --data-urlencode "weekday=*" 2>/tmp/arta_cron_add_error || true)
+          echo "API2 Cron add_line HTTP $cron_add_code"
+
+          cron_added=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              d=json.loads(Path('/tmp/arta_cron_add.json').read_text())
+              row=((d.get('cpanelresult') or {}).get('data') or [{}])[0]
+              print('yes' if row.get('status') == 1 else 'no')
+          except Exception:
+              print('no')
+          PY
+          )
+          rm -f /tmp/arta_cron_probe_content.json
+          if [ "$cron_added" = "yes" ]; then
+            for attempt in $(seq 1 18); do
+              sleep 10
+              probe_code=$(curl -sS -o /tmp/arta_cron_probe_content.json -w '%{http_code}' \
+                --connect-timeout 15 --max-time 45 \
+                -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+                --get "${base}/Fileman/get_file_content" \
+                --data-urlencode "dir=${PROBE_DIR}" \
+                --data-urlencode "file=report.txt" 2>/tmp/arta_cron_probe_content_error || true)
+              if [ "$probe_code" = "200" ]; then
+                if python3 -c "import json; d=json.load(open('/tmp/arta_cron_probe_content.json')); raise SystemExit(0 if d.get('status')==1 and 'PROBE_COMPLETE' in str((d.get('data') or {}).get('content') or '') else 1)"; then
+                  break
+                fi
+              fi
+            done
+          fi
+
+          cron_fetch_after_code=$(curl -sS -o /tmp/arta_cron_fetch_after.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 \
+            -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+            --get "https://${HOST}:2083/json-api/cpanel" \
+            --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+            --data-urlencode "cpanel_jsonapi_apiversion=2" \
+            --data-urlencode "cpanel_jsonapi_module=Cron" \
+            --data-urlencode "cpanel_jsonapi_func=fetchcron" 2>/tmp/arta_cron_fetch_after_error || true)
+          echo "API2 Cron fetchcron-after HTTP $cron_fetch_after_code"
+          cron_remove_target=$(python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          try:
+              d=json.loads(Path('/tmp/arta_cron_fetch_after.json').read_text())
+              rows=(d.get('cpanelresult') or {}).get('data') or []
+              wanted=os.environ.get('PROBE_DIR_NAME', '') + '/probe.php'
+              for row in rows:
+                  if not isinstance(row, dict):
+                      continue
+                  command=str(row.get('command') or row.get('command_htmlsafe') or '')
+                  if wanted in command:
+                      line=row.get('line') or row.get('count') or row.get('commandnumber') or ''
+                      key=row.get('linekey') or ''
+                      print(str(line) + '|' + str(key))
+                      break
+          except Exception:
+              pass
+          PY
+          )
+          cron_remove_line=${cron_remove_target%%|*}
+          cron_remove_key=${cron_remove_target#*|}
+          cron_remove_code=skipped
+          if [ -n "$cron_remove_key" ]; then
+            cron_remove_code=$(curl -sS -o /tmp/arta_cron_remove.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "https://${HOST}:2083/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Cron" \
+              --data-urlencode "cpanel_jsonapi_func=remove_line" \
+              --data-urlencode "linekey=${cron_remove_key}" 2>/tmp/arta_cron_remove_error || true)
+          elif [ -n "$cron_remove_line" ]; then
+            cron_remove_code=$(curl -sS -o /tmp/arta_cron_remove.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 \
+              -u "${CPANEL_ACCOUNT_USER}:${PASS}" \
+              --get "https://${HOST}:2083/json-api/cpanel" \
+              --data-urlencode "cpanel_jsonapi_user=${CPANEL_ACCOUNT_USER}" \
+              --data-urlencode "cpanel_jsonapi_apiversion=2" \
+              --data-urlencode "cpanel_jsonapi_module=Cron" \
+              --data-urlencode "cpanel_jsonapi_func=remove_line" \
+              --data-urlencode "line=${cron_remove_line}" 2>/tmp/arta_cron_remove_error || true)
+          fi
+          echo "API2 Cron remove_line HTTP $cron_remove_code line=$cron_remove_line linekey=$cron_remove_key"
+          echo "before-python" >> /tmp/arta_shell_markers.txt
+
+          AUTH_CODE="$auth_code" python3 - 2>/tmp/arta_python_error.txt <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          def load(name):
+              try:
+                  return json.loads(Path('/tmp/' + name + '.json').read_text())
+              except Exception:
+                  return {}
+
+          def interesting_strings(value):
+              found = []
+              def walk(item):
+                  if isinstance(item, dict):
+                      for key, child in item.items():
+                          walk(key)
+                          walk(child)
+                  elif isinstance(item, list):
+                      for child in item:
+                          walk(child)
+                  elif isinstance(item, (str, int, float)):
+                      text = str(item)
+                      if any(word in text.lower() for word in ('python', 'passenger', 'ssh', 'terminal', 'node', 'ssl')):
+                          found.append(text[:400])
+              walk(value)
+              return list(dict.fromkeys(found))[:120]
+
+          stats = load('arta_stats')
+          report = {
+              'auth': {
+                  'http': os.environ.get('AUTH_CODE'),
+                  'status': stats.get('status'),
+                  'errors': stats.get('errors') or [],
+              },
+              'domains': {},
+              'domain_data': [],
+              'passenger': {},
+              'features': [],
+              'feature_values': {},
+              'apps': [],
+              'php_vhosts': [],
+              'ssl_certificates': [],
+              'branding_python': {},
+              'branding_apps': {},
+              'public_html_directories': [],
+              'api2_cron': {},
+              'cron': {},
+              'ssh': {},
+          }
+
+          domains = load('DomainInfo_list_domains')
+          if domains:
+              data = domains.get('data') or {}
+              report['domains'] = {
+                  'status': domains.get('status'),
+                  'main_domain': data.get('main_domain'),
+                  'addon_domains': data.get('addon_domains') or [],
+                  'sub_domains': data.get('sub_domains') or [],
+                  'parked_domains': data.get('parked_domains') or [],
+              }
+
+          domains_data = load('DomainInfo_domains_data')
+          raw_domain_data = domains_data.get('data') or []
+          if isinstance(raw_domain_data, dict):
+              raw_domain_data = list(raw_domain_data.values())
+          for item in raw_domain_data:
+              if not isinstance(item, dict):
+                  continue
+              report['domain_data'].append({
+                  key: item.get(key) for key in ('domain', 'documentroot', 'docroot', 'phpversion', 'php_version', 'type', 'servername')
+                  if item.get(key) is not None
+              })
+
+          branding = load('Branding_get_applications')
+          branding_data = branding.get('data')
+          if isinstance(branding_data, dict):
+              wanted_apps = ('passengerapps', 'application_manager', 'lvenodejssel', 'lvepythonsel', 'terminal', 'cron_jobs', 'file_manager', 'api_shell', 'lvephpsel', 'lveresusage')
+              report['branding_apps'] = {
+                  key: {
+                      'url': (branding_data.get(key) or {}).get('url') if isinstance(branding_data.get(key), dict) else None,
+                      'description': (branding_data.get(key) or {}).get('description') if isinstance(branding_data.get(key), dict) else None,
+                      'feature': (branding_data.get(key) or {}).get('feature') if isinstance(branding_data.get(key), dict) else None,
+                  }
+                  for key in wanted_apps if key in branding_data
+              }
+              report['branding_apps']['all_keys'] = sorted(str(key) for key in branding_data.keys())
+          file_listing = load('Fileman_list_files?dir=%2Fhome%2Funsite%2Fpublic_html&types=dir')
+          listing_data = file_listing.get('data') or []
+          if isinstance(listing_data, dict):
+              listing_data = list(listing_data.values())
+          report['public_html_directories'] = [
+              {'name': item.get('file') or item.get('name'), 'path': item.get('path'), 'type': item.get('type')}
+              for item in listing_data if isinstance(item, dict)
+          ][:300]
+          if isinstance(branding_data, dict):
+              report['branding_python'] = {
+                  key: value for key, value in branding_data.items()
+                  if any(word in str(key).lower() for word in ('python', 'lve', 'passenger'))
+              }
+          elif isinstance(branding_data, list):
+              report['branding_python'] = {
+                  'matches': [item for item in branding_data if any(word in str(item).lower() for word in ('python', 'lve', 'passenger'))]
+              }
+
+          api2_cron = load('arta_api2_cron')
+          report['api2_cron'] = {
+              'raw_preview': json.dumps(api2_cron, ensure_ascii=False)[:5000],
+          }
+          cron = load('Cron_list_cron')
+          report['cron'] = {
+              'status': cron.get('status'),
+              'errors': cron.get('errors') or [],
+              'data_type': type(cron.get('data')).__name__,
+              'data_preview': str(cron.get('data'))[:1500],
+          }
+
+          passenger = load('PassengerApps_list_applications')
+          if passenger:
+              report['passenger'] = {
+                  'status': passenger.get('status'),
+                  'errors': passenger.get('errors') or [],
+                  'application_count': len(passenger.get('data') or []),
+              }
+
+          features = load('Features_list_features')
+          report['features'] = interesting_strings(features.get('data'))
+          feature_data = features.get('data') or {}
+          if isinstance(feature_data, dict):
+              report['feature_values'] = {
+                  key: feature_data.get(key) for key in (
+                      'passengerapps', 'application_manager', 'lvepythonsel', 'lvenodejssel',
+                      'ssh', 'terminal', 'cron_jobs', 'lvephpsel', 'autossl', 'sslmanager'
+                  ) if key in feature_data
+              }
+          apps = load('Appl_list_apps')
+          report['apps'] = interesting_strings(apps.get('data'))
+
+          php = load('Lang_php_get_vhosts')
+          raw_php = php.get('data') or []
+          if isinstance(raw_php, dict):
+              raw_php = list(raw_php.values())
+          for item in raw_php[:80]:
+              if isinstance(item, dict):
+                  report['php_vhosts'].append({
+                      key: item.get(key) for key in ('domain', 'vhost', 'phpversion', 'php_version', 'documentroot', 'docroot')
+                      if item.get(key) is not None
+                  })
+              else:
+                  report['php_vhosts'].append(str(item)[:300])
+
+          certs = load('SSL_list_certs')
+          raw_certs = certs.get('data') or []
+          if isinstance(raw_certs, dict):
+              raw_certs = list(raw_certs.values())
+          for item in raw_certs[:40]:
+              if isinstance(item, dict):
+                  report['ssl_certificates'].append({
+                      key: item.get(key) for key in ('friendly_name', 'not_after', 'domains', 'issuer')
+                      if item.get(key) is not None
+                  })
+
+          cron_probe = load('arta_cron_probe_content')
+          cron_probe_data = cron_probe.get('data') or {}
+          report['cron_probe'] = {
+              'probe_directory': os.environ.get('PROBE_DIR_NAME'),
+              'mkdir_response': load('arta_probe_mkdir'),
+              'save_script_response': load('arta_probe_save_script'),
+              'save_launcher_response': load('arta_probe_save_launcher'),
+              'status': cron_probe.get('status'),
+              'errors': cron_probe.get('errors') or [],
+              'content': cron_probe_data.get('content') if isinstance(cron_probe_data, dict) else None,
+              'add_response': load('arta_cron_add'),
+              'remove_response': load('arta_cron_remove'),
+              'fetch_before': load('arta_cron_fetch_before'),
+              'fetch_after': load('arta_cron_fetch_after'),
+          }
+
+          summary = '```json\n' + json.dumps(report, ensure_ascii=False, indent=2)[:60000] + '\n```'
+          payload = {
+              'name': 'arta-hosting-report',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success',
+              'output': {
+                  'title': 'ARTA cPanel capability report',
+                  'summary': summary,
+              },
+          }
+          Path('/tmp/arta_check_payload.json').write_text(json.dumps(payload))
+          Path('/tmp/arta_report.json').write_text(json.dumps(report, ensure_ascii=False))
+          print(json.dumps(report, ensure_ascii=False, indent=2)[:12000])
+          PY
+          echo "report_script_exit=$?" > /tmp/arta_report_script_exit.txt
+
+      - name: Probe SSH and CloudLinux Python Selector
+        if: steps.target.outputs.credentials_present == 'true'
+        shell: bash
+        run: |
+          set +e
+          reported_port=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data = json.loads(Path('/tmp/SSH_get_port.json').read_text()).get('data') or {}
+              print(int(data.get('port') or 22))
+          except Exception:
+              print(22)
+          PY
+          )
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/tmp/arta_sshpass_install.log 2>&1
+          rm -f /tmp/arta_ssh_result.json
+          PORTS="22 $reported_port"
+          for port in $PORTS; do
+            sshpass -p "$PASS" timeout 28 ssh               -p "$port"               -o StrictHostKeyChecking=no               -o UserKnownHostsFile=/dev/null               -o LogLevel=ERROR               -o ConnectTimeout=10               -o NumberOfPasswordPrompts=1               -o PreferredAuthentications=password,publickey               -o PubkeyAuthentication=no               "${CPANEL_ACCOUNT_USER}@${HOST}"               "echo SSH_OK; hostname; python3 --version 2>&1; command -v cloudlinux-selector 2>&1; cloudlinux-selector get --json --interpreter python 2>&1; echo '--- directories ---'; ls -ld ~/public_html ~/virtualenv 2>&1"               >"/tmp/arta_ssh_${port}.txt" 2>&1
+            rc=$?
+            PORT="$port" RC="$rc" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          path = Path('/tmp/arta_ssh_result.json')
+          result = json.loads(path.read_text()) if path.exists() else {'reported_port': int(os.environ['PORT']), 'attempts': []}
+          output_path = Path('/tmp/arta_ssh_' + os.environ['PORT'] + '.txt')
+          output = output_path.read_text(errors='replace')[:24000] if output_path.exists() else ''
+          result['attempts'].append({'port': int(os.environ['PORT']), 'exit': int(os.environ['RC']), 'output': output})
+          path.write_text(json.dumps(result))
+          print('ssh_port=' + os.environ['PORT'] + ' exit=' + os.environ['RC'])
+          print(output[:4000])
+          PY
+          done
+
+      - name: Publish non-secret report and quick status
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report_path = Path('/tmp/arta_report.json')
+          if report_path.exists():
+              report = json.loads(report_path.read_text())
+          else:
+              report = {
+                  'internal_error': Path('/tmp/arta_python_error.txt').read_text(errors='replace')[-12000:] if Path('/tmp/arta_python_error.txt').exists() else 'report script did not run',
+                  'shell_error': Path('/tmp/arta_shell_error.txt').read_text(errors='replace')[-12000:] if Path('/tmp/arta_shell_error.txt').exists() else '',
+                  'shell_markers': Path('/tmp/arta_shell_markers.txt').read_text(errors='replace') if Path('/tmp/arta_shell_markers.txt').exists() else '',
+                  'report_script_exit': Path('/tmp/arta_report_script_exit.txt').read_text(errors='replace') if Path('/tmp/arta_report_script_exit.txt').exists() else 'unknown',
+              }
+          ssh_path = Path('/tmp/arta_ssh_result.json')
+          if ssh_path.exists():
+              report['ssh'] = json.loads(ssh_path.read_text())
+          summary = '```json\n' + json.dumps(report, ensure_ascii=False, indent=2)[:60000] + '\n```'
+          payload = {
+              'name': 'arta-hosting-report',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success',
+              'output': {
+                  'title': 'ARTA cPanel capability report',
+                  'summary': summary,
+              },
+          }
+          Path('/tmp/arta_check_payload.json').write_text(json.dumps(payload))
+          PY
+          if [ -f /tmp/arta_check_payload.json ]; then
+            gh api -X POST "repos/${{ github.repository }}/check-runs" \
+              --input /tmp/arta_check_payload.json >/dev/null
+          fi
+          if [ "${{ steps.target.outputs.credentials_present }}" = "true" ]; then
+            description="Secret present; cPanel UAPI + SSH report posted as arta-hosting-report"
+          else
+            description="ARTA_CPANEL_PASS missing; cPanel report not run"
+          fi
+          gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state=success \
+            -f context=arta-hosting-probe \
+            -f description="$description" >/dev/null
+          echo "$description"

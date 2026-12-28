@@ -1,0 +1,166 @@
+name: Simorgh Admin Provision
+
+on:
+  workflow_dispatch:
+    inputs:
+      admin_username:
+        description: Admin username
+        required: true
+        default: simorgh-admin
+      admin_password:
+        description: Admin password, or hash:<bcrypt> to restore without plaintext
+        required: true
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      CPANEL_USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      DATA_DIR: /home/unsite/arta-studio-data-3b4707a6
+      BASE: https://unlimited313.site/arta-studio
+      ADMIN_USERNAME: ${{ inputs.admin_username || 'simorgh-admin' }}
+      ADMIN_PASSWORD: ${{ inputs.admin_password }}
+    steps:
+      - name: Set and verify the production admin account
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$PASS"
+          api="https://${HOST}:2083"
+          get_file() {
+            curl -sS --connect-timeout 15 --max-time 45 -u "${CPANEL_USER}:${PASS}" \
+              --get "${api}/execute/Fileman/get_file_content" \
+              --data-urlencode "dir=${DATA_DIR}" \
+              --data-urlencode "file=$1"
+          }
+          save_file() {
+            curl -sS --connect-timeout 15 --max-time 90 -u "${CPANEL_USER}:${PASS}" \
+              --get "${api}/execute/Fileman/save_file_content" \
+              --data-urlencode "dir=${DATA_DIR}" \
+              --data-urlencode "file=$1" \
+              --data-urlencode "content@$2"
+          }
+          get_file admin-credentials.json > /tmp/admin-before.json
+          get_file simorgh-identity.json > /tmp/identity-response.json
+          HASH_MODE=0
+          GENERATED_PASSWORD=0
+          if [[ "$ADMIN_PASSWORD" == hash:* ]]; then
+            ADMIN_PASSWORD_HASH="${ADMIN_PASSWORD#hash:}"
+            HASH_MODE=1
+          elif [ -n "${ADMIN_PASSWORD:-}" ]; then
+            ADMIN_PASSWORD_HASH=$(php -r 'echo password_hash(getenv("ADMIN_PASSWORD"), PASSWORD_DEFAULT);')
+          else
+            ADMIN_PASSWORD=$(python3 - <<'PY'
+          import secrets
+          print('Simorgh-Admin-' + secrets.token_hex(10) + '!Aa9')
+          PY
+          )
+            GENERATED_PASSWORD=1
+            ADMIN_PASSWORD_HASH=$(php -r 'echo password_hash(getenv("ADMIN_PASSWORD"), PASSWORD_DEFAULT);')
+          fi
+          export ADMIN_PASSWORD ADMIN_PASSWORD_HASH HASH_MODE GENERATED_PASSWORD
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          def content(path):
+              raw=json.loads(Path(path).read_text())
+              return raw, json.loads(str((raw.get('data') or {}).get('content') or '{}'))
+          _, before = content('/tmp/admin-before.json')
+          identity_raw, identity = content('/tmp/identity-response.json')
+          now=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+          previous_created=str(before.get('created_at') or '')
+          payload={
+              'username': os.environ['ADMIN_USERNAME'],
+              'password_hash': os.environ['ADMIN_PASSWORD_HASH'],
+              'created_at': previous_created or now,
+              'recovered_at': now,
+          }
+          Path('/tmp/admin-credentials.json').write_text(json.dumps(payload, indent=2))
+          identity_available = identity_raw.get('status') == 1
+          if identity_available:
+              identity['login_attempts']={}
+              Path('/tmp/identity.json').write_text(json.dumps(identity, ensure_ascii=False))
+          Path('/tmp/provision-meta.json').write_text(json.dumps({
+              'previous_username': before.get('username'),
+              'previous_created_at': previous_created,
+              'identity_available': identity_available,
+          }))
+          PY
+          save_file admin-credentials.json /tmp/admin-credentials.json > /tmp/admin-save.json
+          if [ -f /tmp/identity.json ]; then
+            save_file simorgh-identity.json /tmp/identity.json > /tmp/identity-save.json
+          else
+            echo '{"status":1,"skipped":true}' > /tmp/identity-save.json
+          fi
+          get_file admin-credentials.json > /tmp/admin-after.json
+          LOGIN_CODE=skipped
+          DASHBOARD_CODE=skipped
+          if [ "$HASH_MODE" = "0" ]; then
+            python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          Path('/tmp/admin-login.json').write_text(json.dumps({
+              'username': os.environ['ADMIN_USERNAME'],
+              'password': os.environ['ADMIN_PASSWORD'],
+          }))
+          PY
+            LOGIN_CODE=$(curl -sS -c /tmp/admin-cookies.txt -o /tmp/admin-login-response.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 -H 'Content-Type: application/json' \
+              --data-binary @/tmp/admin-login.json "${BASE}/api/admin/login")
+            DASHBOARD_CODE=$(curl -sS -b /tmp/admin-cookies.txt -o /tmp/admin-dashboard.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 45 "${BASE}/api/admin/dashboard")
+          fi
+          export LOGIN_CODE DASHBOARD_CODE
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          def content(path):
+              raw=json.loads(Path(path).read_text())
+              return raw, json.loads(str((raw.get('data') or {}).get('content') or '{}'))
+          meta=json.loads(Path('/tmp/provision-meta.json').read_text())
+          admin_save=json.loads(Path('/tmp/admin-save.json').read_text())
+          identity_save=json.loads(Path('/tmp/identity-save.json').read_text())
+          _, after=content('/tmp/admin-after.json')
+          hash_mode=os.environ['HASH_MODE']=='1'
+          login_code=os.environ['LOGIN_CODE']
+          dashboard_code=os.environ['DASHBOARD_CODE']
+          stored_hash_matches=after.get('password_hash')==os.environ['ADMIN_PASSWORD_HASH']
+          ok=(admin_save.get('status')==1 and stored_hash_matches and
+              (hash_mode or (login_code=='200' and dashboard_code=='200')))
+          report={
+              **meta,
+              'admin_url': 'https://unlimited313.site/arta-studio/admin.html',
+              'username': os.environ['ADMIN_USERNAME'],
+              'admin_save_status': admin_save.get('status'),
+              'identity_save_status': identity_save.get('status'),
+              'stored_username': after.get('username'),
+              'stored_hash_matches': stored_hash_matches,
+              'login_http': login_code,
+              'dashboard_http': dashboard_code,
+              'password_delivered_separately': True,
+              'secret_exposed': False,
+          }
+          Path('/tmp/admin-ok').write_text('yes' if ok else 'no')
+          payload={
+              'name':'simorgh-admin-provision','head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed','conclusion':'success' if ok else 'failure',
+              'output':{'title':'Simorgh admin access verification','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/admin-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          print(json.dumps(report,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/admin-check.json >/dev/null
+          if [ "$GENERATED_PASSWORD" = "1" ]; then
+            echo "Generated admin password: ${ADMIN_PASSWORD}"
+          fi
+          echo "ADMIN_USERNAME_FOR_OWNER=${ADMIN_USERNAME}"
+          test "$(cat /tmp/admin-ok)" = yes

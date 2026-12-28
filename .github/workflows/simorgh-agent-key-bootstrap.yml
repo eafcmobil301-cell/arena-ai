@@ -1,0 +1,71 @@
+name: Simorgh Agent Key Bootstrap
+run-name: Simorgh Agent Key Bootstrap ${{ inputs.request_id || 'registration' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Worker slot 02-31"
+        required: true
+        type: string
+      request_id:
+        description: "Random one-time key request id"
+        required: true
+        type: string
+      public_key:
+        description: "Ephemeral Agent RSA public key (not a secret)"
+        required: true
+        type: string
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - ".github/workflows/simorgh-agent-key-bootstrap.yml"
+      - "scripts/simorgh_agent_key_bootstrap.py"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: simorgh-agent-key-bootstrap-${{ inputs.request_id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate public request
+        shell: bash
+        env:
+          SLOT: ${{ inputs.slot }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
+        run: |
+          if ! [[ "$SLOT" =~ ^(0[2-9]|[12][0-9]|3[01])$ ]]; then
+            echo "Invalid Agent slot"
+            exit 1
+          fi
+          if ! [[ "$REQUEST_ID" =~ ^[a-f0-9]{16,32}$ ]]; then
+            echo "Invalid key request id"
+            exit 1
+          fi
+          if [[ "$PUBLIC_KEY" != *"BEGIN PUBLIC KEY"* ]]; then
+            echo "Invalid Agent public key"
+            exit 1
+          fi
+
+      - name: Check out the selected ref
+        uses: actions/checkout@v4
+
+      - name: Encrypt the protected key for this Agent
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIMORGH_CPANEL_PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+          SIMORGH_AGENT_KEY_REQUEST_ID: ${{ inputs.request_id }}
+          SIMORGH_AGENT_KEY_SLOT: ${{ inputs.slot }}
+          SIMORGH_AGENT_KEY_PUBLIC_KEY: ${{ inputs.public_key }}
+        run: python3 scripts/simorgh_agent_key_bootstrap.py

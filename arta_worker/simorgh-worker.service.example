@@ -1,0 +1,17 @@
+[Unit]
+Description=Simorgh Worker Connector 01
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=unsite
+WorkingDirectory=/home/unsite/arta-worker
+ExecStart=/usr/bin/php /home/unsite/arta-worker/connector.php --config /home/unsite/arta-worker/worker-01.json
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

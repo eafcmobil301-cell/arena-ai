@@ -1,0 +1,104 @@
+name: Simorgh inspect Agent job temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Real Agent request ID
+        required: true
+        type: string
+      repair:
+        description: Set 1 to complete a Job whose request already completed
+        required: false
+        default: "0"
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/simorgh-inspect-agent-job-temp.yml"
+      - "scripts/inspect_agent_job.php"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  inspect:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      PUBLIC_DIR: /home/unsite/public_html/arta-studio
+      BASE: https://unlimited313.site/arta-studio
+      REQUEST_ID: ${{ inputs.request_id }}
+      REPAIR: ${{ inputs.repair }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect or repair the user-facing Job
+        shell: bash
+        run: |
+          set -uo pipefail
+          exec 2>/tmp/job-error.log
+          token=$(openssl rand -hex 24)
+          name="inspect-job-$(openssl rand -hex 8).php"
+          export TOKEN="$token"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          source = Path('scripts/inspect_agent_job.php').read_text()
+          source = source.replace('%%TOKEN%%', os.environ['TOKEN'])
+          source = source.replace('%%REQUEST_ID%%', os.environ['REQUEST_ID'])
+          source = source.replace('%%REPAIR%%', os.environ['REPAIR'])
+          Path('/tmp/inspect-job.php').write_text(source)
+          PY
+          api="https://${HOST}:2083"
+          upload_code=$(curl -sS -o /tmp/job-upload.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 90 -u "${USER}:${PASS}" \
+            -F "dir=${PUBLIC_DIR}" -F "overwrite=1" -F "file-1=@/tmp/inspect-job.php;filename=${name}" \
+            "${api}/execute/Fileman/upload_files")
+          echo "$upload_code" > /tmp/job-upload-code.txt
+          call_code=0
+          if [ "$upload_code" = "200" ]; then
+            call_code=$(curl -sS -o /tmp/job-response.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 90 "${BASE}/${name}?token=${token}")
+          fi
+          echo "$call_code" > /tmp/job-call-code.txt
+          cat /tmp/job-response.json 2>/dev/null || true
+          echo
+          if [ "$call_code" != "200" ]; then exit 1; fi
+      - name: Publish secret-free Job result
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def text(name):
+              path = Path(name)
+              return path.read_text(errors='replace')[:12000] if path.exists() else ''
+          report = {
+              'upload_http': text('/tmp/job-upload-code.txt'),
+              'call_http': text('/tmp/job-call-code.txt'),
+              'response': text('/tmp/job-response.json'),
+              'error': text('/tmp/job-error.log'),
+          }
+          ok = False
+          try:
+              ok = json.loads(report['response']).get('ok') is True
+          except Exception:
+              pass
+          payload = {
+              'name': 'simorgh-agent-job-status',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if ok else 'failure',
+              'output': {'title': 'Agent Job completion', 'summary': '```json\n' + json.dumps(report, ensure_ascii=False, indent=2) + '\n```'},
+          }
+          Path('/tmp/job-check.json').write_text(json.dumps(payload, ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/job-check.json >/dev/null

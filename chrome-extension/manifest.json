@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Simorgh Fleet Commander",
+  "version": "0.4.1",
+  "description": "با یک کلیک، ۳۰ گفتگوی Arena Agent را به سیمرغ وصل و به‌صورت خودکار پایش و مجدداً متصل می‌کند.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "alarms",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://arena.ai/*",
+    "https://unlimited313.site/arta-studio/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Simorgh Fleet Commander"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://arena.ai/agent*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "128": "icon.png"
+  }
+}

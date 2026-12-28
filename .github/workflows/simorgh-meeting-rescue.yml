@@ -1,0 +1,97 @@
+name: Simorgh Meeting Rescue
+
+on:
+  workflow_dispatch:
+    inputs:
+      meeting_id:
+        description: Meeting id to rescue
+        required: true
+        default: "5c351f502851f63d"
+        type: string
+      targets:
+        description: Comma-separated Agent IDs to rescue
+        required: true
+        default: "arena-github-agent-01,arena-github-agent-02"
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/simorgh-meeting-rescue.yml"
+      - "scripts/meeting_rescue.php"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  rescue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      PUBLIC_DIR: /home/unsite/public_html/arta-studio
+      BASE: https://unlimited313.site/arta-studio
+      MEETING_ID: ${{ inputs.meeting_id || '5c351f502851f63d' }}
+      TARGETS: ${{ inputs.targets || 'arena-github-agent-01,arena-github-agent-02' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Convert pending meeting commands to real bridge requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          token=$(openssl rand -hex 24)
+          name="meeting-rescue-$(openssl rand -hex 8).php"
+          export TOKEN="$token"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          source=Path('scripts/meeting_rescue.php').read_text()
+          import re
+          targets=[item.strip() for item in os.environ.get('TARGETS','').split(',') if re.fullmatch(r'arena-github-agent-\d{2}', item.strip())]
+          source=source.replace('%%TOKEN%%', os.environ['TOKEN']).replace('%%MEETING%%', os.environ['MEETING_ID']).replace('%%TARGETS_JSON%%', json.dumps(targets))
+          Path('/tmp/meeting-rescue.php').write_text(source)
+          PY
+          api="https://${HOST}:2083"
+          save_code=$(curl -sS -o /tmp/rescue-save.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 60 -u "${USER}:${PASS}" \
+            --get "${api}/execute/Fileman/save_file_content" \
+            --data-urlencode "dir=${PUBLIC_DIR}" \
+            --data-urlencode "file=${name}" \
+            --data-urlencode "content@/tmp/meeting-rescue.php")
+          echo "upload HTTP $save_code"
+          test "$save_code" = "200"
+          call_code=$(curl -sS -o /tmp/rescue-response.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 45 "${BASE}/${name}?token=${token}")
+          echo "rescue HTTP $call_code"
+          cat /tmp/rescue-response.json
+          echo
+          test "$call_code" = "200"
+          rm -f /tmp/meeting-rescue.php
+      - name: Publish secret-free rescue diagnostics
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def text(name):
+              path=Path(name)
+              return path.read_text(errors='replace')[:12000] if path.exists() else ''
+          report={
+              'save_response': text('/tmp/rescue-save.json'),
+              'rescue_response': text('/tmp/rescue-response.json'),
+          }
+          payload={
+              'name':'simorgh-meeting-rescue-debug',
+              'head_sha':os.environ['GITHUB_SHA'],
+              'status':'completed',
+              'conclusion':'success',
+              'output':{'title':'Meeting rescue diagnostics','summary':'```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'},
+          }
+          Path('/tmp/rescue-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/rescue-check.json >/dev/null

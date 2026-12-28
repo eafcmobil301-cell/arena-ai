@@ -1,0 +1,7 @@
+# Never place per-Agent credentials in the reusable onboarding folder.
+agent-key
+*.token
+*.secret
+*.local.json
+__pycache__/
+*.py[cod]

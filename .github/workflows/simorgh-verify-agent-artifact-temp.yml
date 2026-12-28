@@ -1,0 +1,110 @@
+name: Simorgh verify Agent artifact temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Real Agent request ID
+        required: true
+        type: string
+      expected_sha256:
+        description: Expected original SHA-256
+        required: true
+        type: string
+      expected_bytes:
+        description: Expected original byte length
+        required: true
+        type: string
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/simorgh-verify-agent-artifact-temp.yml"
+      - "scripts/verify_agent_artifact.php"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      PUBLIC_DIR: /home/unsite/public_html/arta-studio
+      BASE: https://unlimited313.site/arta-studio
+      REQUEST_ID: ${{ inputs.request_id }}
+      EXPECTED_SHA: ${{ inputs.expected_sha256 }}
+      EXPECTED_BYTES: ${{ inputs.expected_bytes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify stored and app-downloaded original bytes
+        shell: bash
+        run: |
+          set -uo pipefail
+          exec 2>/tmp/verify-error.log
+          token=$(openssl rand -hex 24)
+          name="verify-artifact-$(openssl rand -hex 8).php"
+          export TOKEN="$token"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          source = Path('scripts/verify_agent_artifact.php').read_text()
+          source = source.replace('%%TOKEN%%', os.environ['TOKEN'])
+          source = source.replace('%%REQUEST_ID%%', os.environ['REQUEST_ID'])
+          source = source.replace('%%EXPECTED_SHA%%', os.environ['EXPECTED_SHA'])
+          source = source.replace('%%EXPECTED_BYTES%%', os.environ['EXPECTED_BYTES'])
+          Path('/tmp/verify-artifact.php').write_text(source)
+          PY
+          api="https://${HOST}:2083"
+          upload_code=$(curl -sS -o /tmp/verify-upload.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 90 -u "${USER}:${PASS}" \
+            -F "dir=${PUBLIC_DIR}" -F "overwrite=1" -F "file-1=@/tmp/verify-artifact.php;filename=${name}" \
+            "${api}/execute/Fileman/upload_files")
+          echo "$upload_code" > /tmp/verify-upload-code.txt
+          call_code=0
+          if [ "$upload_code" = "200" ]; then
+            call_code=$(curl -sS -o /tmp/verify-response.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 150 \
+              "${BASE}/${name}?token=${token}")
+          fi
+          echo "$call_code" > /tmp/verify-call-code.txt
+          cat /tmp/verify-response.json 2>/dev/null || true
+          echo
+          if [ "$call_code" != "200" ]; then exit 1; fi
+      - name: Publish secret-free verification result
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def text(name):
+              path = Path(name)
+              return path.read_text(errors='replace')[:16000] if path.exists() else ''
+          report = {
+              'upload_http': text('/tmp/verify-upload-code.txt'),
+              'call_http': text('/tmp/verify-call-code.txt'),
+              'response': text('/tmp/verify-response.json'),
+              'error': text('/tmp/verify-error.log'),
+          }
+          ok = False
+          try:
+              ok = json.loads(report['response']).get('ok') is True
+          except Exception:
+              pass
+          payload = {
+              'name': 'simorgh-agent-artifact-verification',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if ok else 'failure',
+              'output': {'title': 'Original-quality app delivery verification', 'summary': '```json\n' + json.dumps(report, ensure_ascii=False, indent=2) + '\n```'},
+          }
+          Path('/tmp/verify-check.json').write_text(json.dumps(payload, ensure_ascii=False))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/verify-check.json >/dev/null

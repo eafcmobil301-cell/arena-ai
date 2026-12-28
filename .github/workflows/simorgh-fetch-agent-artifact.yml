@@ -1,0 +1,357 @@
+name: Simorgh Fetch Agent Artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Real Agent request ID
+        required: true
+        type: string
+      public_key:
+        description: Ephemeral RSA public key for encrypted retrieval
+        required: true
+        type: string
+      publish_gofile:
+        description: Also publish the retrieved media to a public GoFile link
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/simorgh-fetch-agent-artifact.yml"
+      - "scripts/export_agent_artifact.php"
+
+permissions:
+  # Needed only for the encrypted, unreferenced Git Blob retrieval path.
+  contents: write
+  checks: write
+
+jobs:
+  export:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+      PUBLIC_DIR: /home/unsite/public_html/arta-studio
+      BASE: https://unlimited313.site/arta-studio
+      REQUEST_ID: ${{ inputs.request_id }}
+      PUBLIC_KEY: ${{ inputs.public_key }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export the private artifact through protected storage
+        shell: bash
+        run: |
+          set -uo pipefail
+          exec 2>/tmp/export-error.log
+          token=$(openssl rand -hex 24)
+          name="export-artifact-$(openssl rand -hex 8).php"
+          export TOKEN="$token"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          source = Path('scripts/export_agent_artifact.php').read_text()
+          source = source.replace('%%TOKEN%%', os.environ['TOKEN'])
+          source = source.replace('%%REQUEST_ID%%', os.environ['REQUEST_ID'])
+          Path('/tmp/export-artifact.php').write_text(source)
+          PY
+          api="https://${HOST}:2083"
+          upload_code=$(curl -sS -o /tmp/export-upload.json -w '%{http_code}' \
+            --connect-timeout 15 --max-time 90 -u "${USER}:${PASS}" \
+            -F "dir=${PUBLIC_DIR}" -F "overwrite=1" -F "file-1=@/tmp/export-artifact.php;filename=${name}" \
+            "${api}/execute/Fileman/upload_files")
+          echo "$upload_code" > /tmp/export-upload-code.txt
+          call_code=0
+          if [ "$upload_code" = "200" ]; then
+            call_code=$(curl -sS -o /tmp/export-response.json -w '%{http_code}' \
+              --connect-timeout 15 --max-time 300 "${BASE}/${name}?token=${token}")
+          fi
+          echo "$call_code" > /tmp/export-call-code.txt
+          if [ "$call_code" != "200" ]; then
+            echo "artifact export HTTP $call_code"
+            exit 1
+          fi
+      - name: Ensure ffmpeg tools are available
+        if: always()
+        shell: bash
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Encrypt and publish an unreferenced retrieval blob
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          printf '%s\n' "$PUBLIC_KEY" > /tmp/retrieval-public.pem
+          blob_sha=""
+          error=""
+          if [ -s /tmp/export-response.json ]; then
+            python3 - <<'PY' || error="artifact decode failed"
+          import base64, hashlib, json, os
+          from pathlib import Path
+          report = json.loads(Path('/tmp/export-response.json').read_text())
+          if report.get('ok') is not True:
+              raise SystemExit('export endpoint did not return an artifact')
+          data = base64.b64decode(report['content_base64'], validate=True)
+          if len(data) != int(report['size_bytes']):
+              raise SystemExit('exported size mismatch')
+          if hashlib.sha256(data).hexdigest() != report['sha256']:
+              raise SystemExit('exported SHA-256 mismatch')
+          Path('/tmp/retrieval-artifact.bin').write_bytes(data)
+          Path('/tmp/retrieval-meta.json').write_text(json.dumps({
+              'name': report.get('name'),
+              'size_bytes': len(data),
+              'sha256': report['sha256'],
+              'file_id': report.get('file_id'),
+          }))
+          PY
+          fi
+          if [ -z "$error" ] && [ -s /tmp/retrieval-artifact.bin ]; then
+            ffprobe -v error -show_streams -show_format -of json \
+              /tmp/retrieval-artifact.bin > /tmp/retrieval-probe.json 2>/tmp/retrieval-probe.err || true
+            ffmpeg -y -v error -i /tmp/retrieval-artifact.bin \
+              -vf "select='not(mod(n,72))',scale=480:270,tile=4x2" \
+              -frames:v 1 /tmp/retrieval-contact.jpg 2>/tmp/retrieval-frames.err || true
+            ffmpeg -y -i /tmp/retrieval-artifact.bin -vn -af volumedetect \
+              -f null /tmp/retrieval-audio.null 2>/tmp/retrieval-audio.log || true
+            python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          log = Path('/tmp/retrieval-audio.log').read_text(errors='replace') if Path('/tmp/retrieval-audio.log').exists() else ''
+          def number(name):
+              match = re.search(r'\b' + re.escape(name) + r':\s*(-?[0-9.]+)', log)
+              return float(match.group(1)) if match else None
+          Path('/tmp/retrieval-audio.json').write_text(json.dumps({
+              'mean_volume_db': number('mean_volume'),
+              'max_volume_db': number('max_volume'),
+              'has_audible_signal': (number('max_volume') is not None and number('max_volume') > -60),
+          }))
+          PY
+            key_hex=$(openssl rand -hex 32)
+            iv_hex=$(openssl rand -hex 16)
+            export KEY_HEX="$key_hex"
+            python3 - <<'PY'
+          import os
+          from pathlib import Path
+          Path('/tmp/retrieval-session.key').write_bytes(bytes.fromhex(os.environ['KEY_HEX']))
+          PY
+            openssl enc -aes-256-cbc -K "$key_hex" -iv "$iv_hex" \
+              -in /tmp/retrieval-artifact.bin -out /tmp/retrieval-artifact.enc
+            openssl pkeyutl -encrypt -pubin -inkey /tmp/retrieval-public.pem \
+              -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+              -in /tmp/retrieval-session.key -out /tmp/retrieval-session.key.enc
+            export IV_HEX="$iv_hex"
+            python3 - <<'PY'
+          import base64, json, os, secrets, subprocess
+          from pathlib import Path
+          audit = {}
+          key_hex = Path('/tmp/retrieval-session.key').read_bytes().hex()
+          for name in ('retrieval-contact.jpg', 'retrieval-audio.json'):
+              source = Path('/tmp') / name
+              if not source.is_file() or not source.stat().st_size:
+                  continue
+              iv = secrets.token_bytes(16)
+              result = subprocess.run(
+                  ['openssl', 'enc', '-aes-256-cbc', '-K', key_hex, '-iv', iv.hex()],
+                  input=source.read_bytes(), capture_output=True, check=False,
+              )
+              if result.returncode == 0:
+                  audit[name] = {
+                      'iv_hex': iv.hex(),
+                      'ciphertext': base64.b64encode(result.stdout).decode(),
+                  }
+          package = {
+              'algorithm': 'aes-256-cbc+rsa-oaep-sha256',
+              'iv_hex': os.environ['IV_HEX'],
+              'encrypted_session_key': base64.b64encode(Path('/tmp/retrieval-session.key.enc').read_bytes()).decode(),
+              'ciphertext': base64.b64encode(Path('/tmp/retrieval-artifact.enc').read_bytes()).decode(),
+              'audit': audit,
+          }
+          raw = json.dumps(package, separators=(',', ':')).encode()
+          Path('/tmp/retrieval-blob-input.json').write_text(json.dumps({
+              'content': base64.b64encode(raw).decode(),
+              'encoding': 'base64',
+          }))
+          PY
+            blob_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/blobs" \
+              --input /tmp/retrieval-blob-input.json --jq .sha 2>/tmp/blob-error.log) || error="encrypted blob publish failed"
+          fi
+          export BLOB_SHA="$blob_sha" ERROR="$error"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          meta = {}
+          if Path('/tmp/retrieval-meta.json').exists():
+              meta = json.loads(Path('/tmp/retrieval-meta.json').read_text())
+          blob_sha = os.environ.get('BLOB_SHA', '')
+          error = os.environ.get('ERROR', '')
+          ok = bool(blob_sha) and not error
+          probe = {}
+          if Path('/tmp/retrieval-probe.json').exists():
+              try:
+                  probe = json.loads(Path('/tmp/retrieval-probe.json').read_text())
+              except Exception:
+                  probe = {'error': 'invalid ffprobe JSON'}
+          audio_audit = {}
+          if Path('/tmp/retrieval-audio.json').exists():
+              try:
+                  audio_audit = json.loads(Path('/tmp/retrieval-audio.json').read_text())
+              except Exception:
+                  audio_audit = {'error': 'invalid audio audit JSON'}
+          report = {
+              'ok': ok,
+              'request_id': os.environ.get('REQUEST_ID'),
+              'name': meta.get('name'),
+              'file_id': meta.get('file_id'),
+              'size_bytes': meta.get('size_bytes'),
+              'sha256': meta.get('sha256'),
+              'encrypted_blob_sha': blob_sha,
+              'transport': 'rsa-oaep-sha256+aes-256-cbc-git-blob',
+              'media_probe': probe,
+              'audio_audit': audio_audit,
+              'contact_sheet_available': Path('/tmp/retrieval-contact.jpg').is_file(),
+              'error': error,
+              'secret_exposed': False,
+          }
+          payload = {
+              'name': 'simorgh-agent-artifact-export',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if ok else 'failure',
+              'output': {
+                  'title': 'Encrypted original artifact retrieval',
+                  'summary': '```json\n' + json.dumps(report, ensure_ascii=False, indent=2) + '\n```',
+              },
+          }
+          Path('/tmp/export-check.json').write_text(json.dumps(payload, ensure_ascii=False))
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/export-check.json >/dev/null
+          [ -n "$blob_sha" ]
+
+      - name: Publish the retrieved media to GoFile
+        if: ${{ always() && inputs.publish_gofile == true }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          error=""
+          server=""
+          upload_http=""
+          page_http=""
+          download_page=""
+          content_id=""
+          if [ ! -s /tmp/retrieval-artifact.bin ]; then
+            error="retrieved artifact is missing"
+          else
+            servers_code=$(curl -sS -o /tmp/gofile-servers.json -w '%{http_code}'               --connect-timeout 20 --max-time 60 "https://api.gofile.io/servers" || true)
+            server=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/gofile-servers.json').read_text())
+              servers=(data.get('data') or {}).get('servers') or []
+              if servers:
+                  print(str(servers[0].get('name') or ''))
+          except Exception:
+              pass
+          PY
+          )
+            filename=$(python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          try:
+              name=json.loads(Path('/tmp/retrieval-meta.json').read_text()).get('name') or 'artifact.bin'
+          except Exception:
+              name='artifact.bin'
+          print(re.sub(r'[^A-Za-z0-9._-]+', '-', str(name)).strip('-') or 'artifact.bin')
+          PY
+          )
+            if [ -n "$server" ]; then
+              upload_http=$(curl -sS -o /tmp/gofile-upload.json -w '%{http_code}'                 --connect-timeout 20 --max-time 300                 -F "file=@/tmp/retrieval-artifact.bin;filename=${filename};type=video/mp4"                 "https://${server}.gofile.io/contents/uploadfile" || true)
+            else
+              upload_http=$(curl -sS -o /tmp/gofile-upload.json -w '%{http_code}'                 --connect-timeout 20 --max-time 300                 -F "file=@/tmp/retrieval-artifact.bin;filename=${filename};type=video/mp4"                 "https://upload.gofile.io/uploadfile" || true)
+            fi
+            eval "$(python3 - <<'PY'
+          import json, shlex
+          from pathlib import Path
+          try:
+              data=json.loads(Path('/tmp/gofile-upload.json').read_text())
+          except Exception:
+              data={}
+          payload=data.get('data') if isinstance(data.get('data'), dict) else data
+          link=str(payload.get('downloadPage') or payload.get('downloadUrl') or payload.get('url') or payload.get('link') or '')
+          ok=data.get('status') in ('ok', 'success') and bool(link)
+          print('download_page=' + shlex.quote(link))
+          print('upload_ok=' + shlex.quote('1' if ok else '0'))
+          PY
+          )"
+            if [ "${upload_ok:-0}" != "1" ]; then
+              error="GoFile upload failed"
+            else
+              page_http=$(curl -L -sS -o /tmp/gofile-page.html -w '%{http_code}'                 --connect-timeout 20 --max-time 90 "$download_page" || true)
+              content_id=$(python3 - "$download_page" <<'PY'
+          import sys, urllib.parse
+          path=urllib.parse.urlparse(sys.argv[1]).path.rstrip('/').split('/')
+          print(path[-1] if path else '')
+          PY
+          )
+              python3 scripts/gofile_download.py "$content_id" /tmp/gofile-roundtrip.mp4                 --suffix .mp4 --report /tmp/gofile-roundtrip.json >/tmp/gofile-roundtrip.log 2>&1 || true
+            fi
+          fi
+          export ERROR="$error" UPLOAD_HTTP="$upload_http" PAGE_HTTP="$page_http" DOWNLOAD_PAGE="$download_page" CONTENT_ID="$content_id"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          original=Path('/tmp/retrieval-artifact.bin')
+          roundtrip=Path('/tmp/gofile-roundtrip.mp4')
+          expected_size=original.stat().st_size if original.is_file() else 0
+          expected_hash=hashlib.sha256(original.read_bytes()).hexdigest() if original.is_file() else ''
+          actual_size=roundtrip.stat().st_size if roundtrip.is_file() else 0
+          actual_hash=hashlib.sha256(roundtrip.read_bytes()).hexdigest() if roundtrip.is_file() else ''
+          download_report={}
+          if Path('/tmp/gofile-roundtrip.json').exists():
+              try:
+                  download_report=json.loads(Path('/tmp/gofile-roundtrip.json').read_text())
+              except Exception:
+                  pass
+          ok=(
+              not os.environ.get('ERROR')
+              and os.environ.get('PAGE_HTTP') == '200'
+              and actual_size == expected_size
+              and actual_hash == expected_hash
+              and bool(expected_hash)
+          )
+          report={
+              'ok': ok,
+              'url': os.environ.get('DOWNLOAD_PAGE', ''),
+              'content_id': os.environ.get('CONTENT_ID', ''),
+              'upload_http': os.environ.get('UPLOAD_HTTP', ''),
+              'page_http': os.environ.get('PAGE_HTTP', ''),
+              'filename': 'simorgh-agent04-gfunk-motion-teaser.mp4',
+              'original_bytes': expected_size,
+              'downloaded_bytes': actual_size,
+              'original_sha256': expected_hash,
+              'downloaded_sha256': actual_hash,
+              'download_report': download_report,
+              'error': os.environ.get('ERROR', ''),
+          }
+          payload={
+              'name': 'simorgh-gofile-publish',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if ok else 'failure',
+              'output': {
+                  'title': 'GoFile public media link',
+                  'summary': '```json\n' + json.dumps(report, ensure_ascii=False, indent=2) + '\n```',
+              },
+          }
+          Path('/tmp/gofile-check.json').write_text(json.dumps(payload, ensure_ascii=False))
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/gofile-check.json >/dev/null
+          [ "$(python3 -c "import json; print(json.load(open('/tmp/gofile-check.json'))['conclusion'])")" = success ]

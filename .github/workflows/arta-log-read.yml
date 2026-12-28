@@ -1,0 +1,51 @@
+name: Simorgh Error Log Read
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/arta-log-read.yml"]
+permissions:
+  contents: read
+  checks: write
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      HOST: 765433128.cloudylink.com
+      USER: unsite
+      PASS: ${{ secrets.ARTA_CPANEL_PASS }}
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="https://${HOST}:2083"
+          get_file() {
+            curl -sS --connect-timeout 15 --max-time 45 -u "${USER}:${PASS}" \
+              --get "${api}/execute/Fileman/get_file_content" \
+              --data-urlencode "dir=$1" --data-urlencode "file=$2"
+          }
+          get_file /home/unsite/public_html/arta-studio error_log > /tmp/e1.json
+          get_file /home/unsite/public_html error_log > /tmp/e2.json
+          get_file /home/unsite error_log > /tmp/e3.json
+          get_file /home/unsite/arta-worker worker-01.log > /tmp/w1.json
+          get_file /home/unsite/arta-worker cron-probe.log > /tmp/w2.json
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          def content(p):
+              try:
+                  d=json.loads(Path(p).read_text()); return str((d.get('data') or {}).get('content') or '')
+              except Exception: return ''
+          def redact(s):
+              s=re.sub(r'(?i)(agent_key|agent_token|api_key|password)(["\'\s:=]+)([^"\'\s,}]+)',r'\1\2[redacted]',s)
+              return re.sub(r'\b[a-f0-9]{32,}\b','[redacted-hex]',s)
+          report={}
+          for name,path in [('app_error_log','/tmp/e1.json'),('public_html_error_log','/tmp/e2.json'),('home_error_log','/tmp/e3.json'),('worker_log','/tmp/w1.json'),('cron_probe','/tmp/w2.json')]:
+              report[name]=redact(content(path))[-10000:]
+          summary='```json\n'+json.dumps(report,ensure_ascii=False,indent=2)+'\n```'
+          payload={'name':'simorgh-error-log-read','head_sha':os.environ['GITHUB_SHA'],'status':'completed','conclusion':'success','output':{'title':'cPanel error logs','summary':summary}}
+          Path('/tmp/log-check.json').write_text(json.dumps(payload,ensure_ascii=False))
+          print(summary)
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/log-check.json >/dev/null

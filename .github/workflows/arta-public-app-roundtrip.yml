@@ -1,0 +1,81 @@
+name: Simorgh Public App Roundtrip
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/**"
+    paths:
+      - "arta_public/app-roundtrip-request.json"
+      - "scripts/public_app_roundtrip.py"
+      - ".github/workflows/arta-public-app-roundtrip.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  app-roundtrip:
+    name: Verify authenticated app message and same-conversation answer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PUBLIC_ORIGIN: https://unlimited313.site
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Register, send an app message, and await the connected answer
+        id: roundtrip
+        shell: bash
+        run: |
+          set +e
+          message=$(python3 -c "import json; print(json.load(open('arta_public/app-roundtrip-request.json'))['message'])")
+          expected=$(python3 -c "import json; print(json.load(open('arta_public/app-roundtrip-request.json'))['expected_answer'])")
+          python3 scripts/public_app_roundtrip.py \
+            --base "${PUBLIC_ORIGIN}/arta-studio" \
+            --message "$message" \
+            --expected-answer "$expected" \
+            --timeout 720 \
+            --output /tmp/simorgh_app_roundtrip.json \
+            > /tmp/simorgh_app_roundtrip.log 2>&1
+          rc=$?
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          cat /tmp/simorgh_app_roundtrip.log
+          exit 0
+
+      - name: Publish app roundtrip report
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUNDTRIP_EXIT: ${{ steps.roundtrip.outputs.exit_code }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report_path = Path('/tmp/simorgh_app_roundtrip.json')
+          report = json.loads(report_path.read_text()) if report_path.exists() else {}
+          log_path = Path('/tmp/simorgh_app_roundtrip.log')
+          log = log_path.read_text(errors='replace')[-30000:] if log_path.exists() else ''
+          report['log_tail'] = log
+          success = os.environ.get('ROUNDTRIP_EXIT') == '0' and bool(report.get('ok'))
+          summary = '```json\n' + json.dumps(report, ensure_ascii=False, indent=2)[:50000] + '\n```'
+          payload = {
+              'name': 'simorgh-public-app-roundtrip',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'success' if success else 'failure',
+              'output': {
+                  'title': 'Simorgh authenticated app roundtrip',
+                  'summary': summary,
+              },
+          }
+          Path('/tmp/simorgh_app_check.json').write_text(json.dumps(payload))
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/simorgh_app_check.json >/dev/null
+          if [ "${ROUNDTRIP_EXIT:-1}" != "0" ]; then
+            echo "Authenticated app roundtrip failed"
+            exit 1
+          fi
