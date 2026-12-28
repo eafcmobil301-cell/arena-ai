@@ -46,6 +46,17 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle_build.log
 
+      - name: Upload APK to gofile.io
+        if: success()
+        run: |
+          APK=game/android/app/build/outputs/apk/debug/app-debug.apk
+          SERVER=$(curl -sS "https://api.gofile.io/servers" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['data']['servers'][0]['name'])")
+          echo "::notice::gofile server: $SERVER"
+          RESP=$(curl -sS -F "file=@$APK" "https://${SERVER}.gofile.io/contents/uploadfile")
+          URL=$(echo "$RESP" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['data']['downloadPage'])")
+          echo "::notice::GOFILE_URL=$URL"
+          echo "::notice::GOFILE_DOWNLOAD=${URL%/download}.download"
+
       - name: Emit gradle error as annotation (on failure)
         if: failure()
         run: |
