@@ -20,6 +20,7 @@ const api = (path) => `${API_BASE}${path}`;
 const faNumber = new Intl.NumberFormat("fa-IR");
 const savedFocusMode = localStorage.getItem("simorgh-focus-mode");
 const state = {
+  arenaMode: true,
   user: null,
   csrf: "",
   models: [],
@@ -50,16 +51,16 @@ function applyFocusMode() {
   const toggle = $("focus-toggle");
   if (toggle) {
     toggle.setAttribute("aria-pressed", state.focusMode ? "true" : "false");
-    toggle.title = state.focusMode ? "حالت ۱۰۰٪ آرنا فعال است؛ برای جزئیات فنی بزن" : "حالت فنی فعال است؛ برای نمای ساده بزن";
+    toggle.title = state.focusMode ? "حالت ۱۰۰٪ سیمرغ فعال است؛ برای جزئیات فنی بزن" : "حالت فنی فعال است؛ برای نمای ساده بزن";
   }
   const label = $("focus-toggle-label");
-  if (label) label.textContent = state.focusMode ? "آرنا ۱۰۰٪" : "نمای فنی";
+  if (label) label.textContent = state.focusMode ? "سیمرغ ۱۰۰٪" : "نمای فنی";
   const description = $("welcome-description");
   if (description) description.textContent = state.focusMode
-    ? "فقط بگو چه می‌خواهی؛ آرنا می‌خواند، انجام می‌دهد و فایل نهایی را همین‌جا می‌آورد. بدون کد و جزئیات فنی."
+    ? "فقط بگو چه می‌خواهی؛ سیمرغ می‌خواند، انجام می‌دهد و فایل نهایی را همین‌جا می‌آورد. بدون کد و جزئیات فنی."
     : "پیامت را بنویس؛ مسیر اجرا، ابزارها و جزئیات فنی را هم در نمای پیشرفته می‌بینی.";
   const input = $("message-input");
-  if (input) input.placeholder = state.focusMode ? "فقط بگو چه می‌خواهی؛ بقیه‌اش با آرنا…" : "برای سیمرغ بنویس…";
+  if (input) input.placeholder = state.focusMode ? "فقط بگو چه می‌خواهی؛ بقیه‌اش با سیمرغ…" : "برای سیمرغ بنویس…";
   if (state.focusMode) {
     state.selectedTool = "";
     if ($("tool-context")) updateToolContext();
@@ -307,7 +308,7 @@ function removeEmptyState() {
 function progressStageLabel(stage) {
   const labels = {
     received: "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u062B\u0628\u062A \u0634\u062F",
-    assigned: "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062A\u062E\u0627\u0628 Agent",
+    assigned: "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062A\u062E\u0627\u0628 \u0631\u0648\u0634",
     reading: "\u062F\u0631 \u062D\u0627\u0644 \u062E\u0648\u0627\u0646\u062F\u0646 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648",
     planning: "\u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0646\u0627\u0645\u0647\u200C\u0631\u06CC\u0632\u06CC",
     searching: "\u062F\u0631 \u062D\u0627\u0644 \u062C\u0633\u062A\u200C\u0648\u062C\u0648",
@@ -587,7 +588,7 @@ function updateWorklog(job = {}, force = false) {
       ? "انجام شد"
       : job.status === "failed"
         ? "انجام کار متوقف شد"
-        : "آرنا در حال انجام کار";
+        : "سیمرغ در حال انجام کار";
     const progress = Math.max(0.06, Math.min(1, Number(job.progress) || 0.08));
     const bar = $("worklog-progress-bar");
     if (bar) bar.style.width = `${Math.round(progress * 100)}%`;
@@ -595,7 +596,7 @@ function updateWorklog(job = {}, force = false) {
       ? "خروجی آماده شد"
       : job.status === "failed"
         ? "انجام کار متوقف شد"
-        : "در حال انجام توسط آرنا";
+        : "در حال انجام کار";
     stream.innerHTML = "";
     scrollToEnd();
     return;
@@ -635,7 +636,7 @@ async function sendMessage() {
   const content = input.value.trim();
   if (!content && !state.attached.length || state.busy) return;
   if (state.focusMode && state.agentOnline === false) {
-    toast("آرنا فعلاً آفلاین است؛ درخواست در صف می‌ماند و به Worker محلی داده نمی‌شود.");
+    toast("سیمرغ فعلاً آفلاین است؛ درخواست در صف می‌ماند و به Worker محلی داده نمی‌شود.");
   }
   state.busy = true;
   $("send-button").disabled = true;
@@ -657,9 +658,8 @@ async function sendMessage() {
       stage: "received",
       message: "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u0648\u0631 \u0628\u0647 \u0633\u0631\u0648\u0631 \u0633\u06CC\u0645\u0631\u063A\u2026"
     });
-    if (state.arenaMode) {
-      if (state.attached.length) throw new Error("ارسال فایل به Arena هنوز پشتیبانی نمی‌شود.");
-      await sendToArena(conversation, content);
+    if (state.arenaMode && !state.attached.length) {
+      await sendToSimorgh(conversation, content);
       return;
     }
     const payload = await request(`/api/conversations/${conversation.id}/messages`, {
@@ -698,24 +698,50 @@ async function sendMessage() {
     input.focus();
   }
 }
-async function sendToArena(conversation, content) {
+const WORK_PHRASES = [
+  "در حال بررسی درخواست شما",
+  "در حال جمع‌آوری اطلاعات",
+  "در حال تحلیل و سنجش",
+  "در حال تهیهٔ نتیجه",
+  "در حال کیفیت‌سنجی خروجی",
+];
+
+function setWorkText(text, meta) {
+  const title = $("worklog-title");
+  const current = $("worklog-current");
+  const metaNode = $("worklog-meta");
+  const stream = $("worklog-stream");
+  if (title) title.textContent = "سیمرغ در حال کار";
+  if (current) current.textContent = text;
+  if (metaNode) metaNode.textContent = meta;
+  if (stream) stream.innerHTML = "";
+}
+
+async function sendToSimorgh(conversation, content) {
   state.attached = [];
   renderAttachment();
-  addWorklog({ stage: "running", message: "پیام به Agent در Arena فرستاده شد…" });
-  const queued = await request(`/api/conversations/${conversation.id}/arena`, {
-    method: "POST",
-    json: { content }
-  });
-  const jobId = queued.job.id;
+  addWorklog({ stage: "reading" });
+  let phrase = 0;
+  setWorkText(WORK_PHRASES[0], "");
+  const ticker = setInterval(() => {
+    phrase = (phrase + 1) % WORK_PHRASES.length;
+    setWorkText(WORK_PHRASES[phrase], "");
+  }, 3200);
   try {
+    const queued = await request(`/api/conversations/${conversation.id}/arena`, {
+      method: "POST",
+      json: { content }
+    });
+    const jobId = queued.job.id;
     for (let attempt = 0; attempt < 900; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, attempt < 10 ? 2000 : 5000));
+      await new Promise((resolve) => setTimeout(resolve, attempt < 10 ? 1500 : 3000));
       const payload = await request(`/api/conversations/${conversation.id}/arena/${jobId}`);
       const job = payload.job;
       if (job.status === "done") {
+        clearInterval(ticker);
         removeWorklog();
         state.messages.push({
-          id: `arena-${jobId}`,
+          id: `result-${jobId}`,
           role: "assistant",
           content: job.reply || "",
           created_at: new Date().toISOString(),
@@ -724,13 +750,15 @@ async function sendToArena(conversation, content) {
         renderMessages();
         return;
       }
-      if (job.status === "error") throw new Error(job.error || "Agent در Arena پاسخی نداد.");
+      if (job.status === "error") throw new Error("پاسخ کامل نشد؛ دوباره بفرست.");
     }
-    throw new Error("زمان انتظار برای پاسخ Arena تمام شد.");
+    throw new Error("زمان انتظار تمام شد؛ دوباره بفرست.");
   } finally {
+    clearInterval(ticker);
     removeWorklog();
   }
 }
+
 async function waitForAnswer(requestId, jobId, immediate = false) {
   for (let attempt = 0; attempt < 1800; attempt += 1) {
     if (attempt > 0 || !immediate) {
@@ -1081,8 +1109,8 @@ function updateConnection(bridge, dispatcher) {
   $("connection-status").classList.toggle("online", online);
   if (state.focusMode) {
     $("connection-status").textContent = state.agentOnline
-      ? "آنلاین · آرنا آمادهٔ انجام کار"
-      : "آرنا آفلاین · درخواست در صف می‌ماند";
+      ? "آنلاین · سیمرغ آمادهٔ انجام کار"
+      : "سیمرغ آفلاین · درخواست در صف می‌ماند";
     return;
   }
   $("connection-status").textContent = workerOnline ? "آنلاین · Worker آمادهٔ پاسخ" : online ? "آنلاین · دسترسی متصل" : "در انتظار اتصال ایجنت";
@@ -1347,7 +1375,7 @@ $("focus-toggle").addEventListener("click", () => {
   renderMessages();
   if (hadWorklog && state.activeJob) addWorklog(state.activeJob);
   checkHealth();
-  toast(state.focusMode ? "حالت ۱۰۰٪ آرنا فعال شد؛ فقط نتیجه را نشان می‌دهم." : "نمای فنی فعال شد؛ جزئیات اجرا هم نمایش داده می‌شود.");
+  toast(state.focusMode ? "حالت ۱۰۰٪ سیمرغ فعال شد؛ فقط نتیجه را نشان می‌دهم." : "نمای فنی فعال شد؛ جزئیات اجرا هم نمایش داده می‌شود.");
 });
 $("new-chat").addEventListener("click", resetConversationView);
 $("menu-button").addEventListener("click", openSidebar);
@@ -1359,12 +1387,6 @@ $("model-select").addEventListener("change", () => {
     resetConversationView();
   }
   updateUsageLine();
-});
-$("arena-button").addEventListener("click", () => {
-  state.arenaMode = !state.arenaMode;
-  $("arena-button").setAttribute("aria-pressed", String(state.arenaMode));
-  $("arena-button").classList.toggle("active", state.arenaMode);
-  toast(state.arenaMode ? "پیام‌ها به Agent در Arena فرستاده می‌شوند." : "ارسال به Arena خاموش شد.");
 });
 $("composer").addEventListener("submit", (event) => {
   event.preventDefault();

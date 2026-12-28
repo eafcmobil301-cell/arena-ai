@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "0.4.0";
+  const VERSION = "0.4.1";
   if (window.__simorghFleetPilotVersion === VERSION) return;
   window.__simorghFleetPilotVersion = VERSION;
   window.__simorghFleetPilotLoaded = true;
@@ -313,7 +313,7 @@
       "[data-agent-transcript-message], [data-user-message-body-row]"
     ).length;
     await insertText(input, text);
-    await sleep(700);
+    await sleep(400);
 
     let send = findSend(selectors.send || "", input);
     const deadline = Date.now() + 8000;
@@ -354,7 +354,7 @@
       throw new Error("متن هنوز در کادر مانده و ارسال تأیید نشد؛ Selector دکمهٔ ارسال را دوباره معرفی کن.");
     }
 
-    const observeDeadline = Date.now() + 10000;
+    const observeDeadline = Date.now() + 4000;
     let messageObserved = promptVisibleInTranscript(text);
     let transcriptGrew = document.querySelectorAll(
       "[data-agent-transcript-message], [data-user-message-body-row]"

@@ -637,9 +637,11 @@ async function pollCommandBridge() {
 // up to RELAY_MAX_PARALLEL tabs at once.
 const RELAY_BASE = "https://unlimited313.site/arta-studio/api/relay";
 const RELAY_MAX_PARALLEL = 3;
-const RELAY_POLL_MS = 15000;
+const RELAY_POLL_MS = 3000;
 const RELAY_REPLY_TIMEOUT_MS = 15 * 60 * 1000;
-const RELAY_STABLE_MS = 6000;
+const RELAY_STABLE_MS = 3000;
+const RELAY_READ_EVERY_MS = 1500;
+const RELAY_PREPARE_ATTEMPTS = 3;
 
 const relayActive = new Map(); // jobId -> threadId, jobs running in this worker
 let relayTicking = false;
@@ -713,7 +715,7 @@ async function arenaTabForThread(threadId, arenaUrl) {
   }
   const tab = await chrome.tabs.create({
     url: arenaUrl || DEFAULTS.arenaUrl,
-    active: false
+    active: true
   });
   await saveRelayTab(threadId, tab.id);
   return tab.id;
@@ -726,29 +728,64 @@ async function readArenaReply(tabId) {
   return reply;
 }
 
+// Mobile browsers throttle timers in background tabs, which made replies slow
+// and flaky. Keep the job tab in front while it works.
+async function focusArenaTab(tabId) {
+  try {
+    await chrome.tabs.update(tabId, { active: true });
+  } catch (_) {
+    // The tab may have been closed; the caller reports the real error.
+  }
+}
+
+// Everything before the prompt is sent can be retried safely.
+async function prepareArenaTab(tabId) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= RELAY_PREPARE_ATTEMPTS; attempt += 1) {
+    try {
+      await focusArenaTab(tabId);
+      await ensureContent(tabId);
+      const ready = await chrome.tabs.sendMessage(tabId, { type: "SFE_WAIT_READY", timeoutMs: 20000 });
+      if (!ready?.ok) throw new Error(ready?.error || "کادر پیام Arena آماده نشد.");
+      return;
+    } catch (error) {
+      lastError = error;
+      await sleep(1500 * attempt);
+    }
+  }
+  throw lastError || new Error("صفحهٔ Arena آماده نشد.");
+}
+
 async function runRelayJob(job) {
   const tabId = await arenaTabForThread(job.thread_id, job.arena_url);
-  await ensureContent(tabId);
-  const ready = await chrome.tabs.sendMessage(tabId, { type: "SFE_WAIT_READY", timeoutMs: 20000 });
-  if (!ready?.ok) throw new Error(ready?.error || "کادر پیام Arena آماده نشد.");
+  await prepareArenaTab(tabId);
 
   const before = await readArenaReply(tabId);
+  await focusArenaTab(tabId);
   await ensureContent(tabId);
   const sent = await chrome.tabs.sendMessage(tabId, { type: "SFE_SEND_PROMPT", text: job.text });
   if (!sent?.ok) throw new Error(sent?.error || "ارسال پیام در Arena انجام نشد.");
-  if (sent.messageObserved !== true) {
-    throw new Error("پیام در گفتگوی Arena دیده نشد؛ ارسال تأیید نشد.");
-  }
 
-  // Wait until a new Agent reply appears and its text stops changing.
+  // The prompt is out. Wait for a new Agent reply that stops changing.
+  // A reply counts as new when the Agent row count grows or its text changes,
+  // so a selector mismatch on one of them does not stall the job.
   const deadline = Date.now() + RELAY_REPLY_TIMEOUT_MS;
   let lastText = null;
   let stableSince = 0;
   let current = null;
+  let consecutiveErrors = 0;
   while (Date.now() < deadline) {
-    await sleep(3000);
-    current = await readArenaReply(tabId);
-    const newReply = current.count > before.count && current.reply && !current.busy;
+    await sleep(RELAY_READ_EVERY_MS);
+    try {
+      current = await readArenaReply(tabId);
+      consecutiveErrors = 0;
+    } catch (error) {
+      consecutiveErrors += 1;
+      if (consecutiveErrors > 6) throw error;
+      continue;
+    }
+    const changed = current.count > before.count || (current.reply && current.reply !== before.reply);
+    const newReply = changed && current.reply && !current.busy;
     if (newReply && current.reply === lastText) {
       if (Date.now() - stableSince >= RELAY_STABLE_MS) break;
     } else if (newReply) {
@@ -756,7 +793,7 @@ async function runRelayJob(job) {
       stableSince = Date.now();
     }
   }
-  if (!current || current.count <= before.count || !lastText) {
+  if (!current || !lastText) {
     throw new Error("Agent در مهلت مقرر پاسخی نداد.");
   }
   if (current.url) await saveRelayTab(job.thread_id, tabId);
