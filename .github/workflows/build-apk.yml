@@ -42,7 +42,15 @@ jobs:
 
       - name: Build debug APK
         working-directory: game/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle_build.log
+
+      - name: Upload build log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log.txt
+          path: /tmp/gradle_build.log
+          if-no-files-found: error
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
