@@ -46,6 +46,14 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle_build.log
 
+      - name: Emit gradle error as annotation (on failure)
+        if: failure()
+        run: |
+          echo "::error::GRADLE BUILD FAILED - last 60 lines of log:"
+          tail -n 60 /tmp/gradle_build.log | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+
       - name: Commit build log via API (on failure)
         if: failure()
         run: |
