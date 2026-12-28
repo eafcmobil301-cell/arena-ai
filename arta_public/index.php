@@ -40,6 +40,12 @@ try {
         exit;
     }
 
+    if (str_starts_with($path, '/api/relay/')) {
+        require_once __DIR__ . '/relay.php';
+        arta_relay_handle($method, $path);
+        exit;
+    }
+
     if (!str_starts_with($path, '/api/')) {
         arta_error('نشانی پیدا نشد.', 404);
     }

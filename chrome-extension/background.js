@@ -630,6 +630,194 @@ async function pollCommandBridge() {
   }
 }
 
+
+// ---- Simorgh thread relay -------------------------------------------------
+// Each Simorgh thread maps to one Arena conversation. Jobs of the same thread
+// run in order (enforced by the server); different threads run in parallel,
+// up to RELAY_MAX_PARALLEL tabs at once.
+const RELAY_BASE = "https://unlimited313.site/arta-studio/api/relay";
+const RELAY_MAX_PARALLEL = 3;
+const RELAY_POLL_MS = 15000;
+const RELAY_REPLY_TIMEOUT_MS = 15 * 60 * 1000;
+const RELAY_STABLE_MS = 6000;
+
+const relayActive = new Map(); // jobId -> threadId, jobs running in this worker
+let relayTicking = false;
+
+async function getRelayConfig() {
+  const data = await chrome.storage.local.get("relayConfig");
+  return data.relayConfig || { key: "", worker: "phone-1" };
+}
+
+async function saveRelayConfig(config) {
+  const clean = {
+    key: String(config.key || "").trim(),
+    worker: String(config.worker || "phone-1").replace(/[^a-zA-Z0-9_.:-]/g, "").slice(0, 60) || "phone-1"
+  };
+  await chrome.storage.local.set({ relayConfig: clean });
+  return clean;
+}
+
+async function setRelayState(patch) {
+  const data = await chrome.storage.local.get("relayState");
+  const next = { ...(data.relayState || {}), ...patch, updatedAt: new Date().toISOString() };
+  await chrome.storage.local.set({ relayState: next });
+  return next;
+}
+
+async function relayFetch(path, { method = "GET", body, key } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(`${RELAY_BASE}${path}`, {
+      method,
+      cache: "no-store",
+      signal: controller.signal,
+      headers: {
+        "X-Simorgh-Agent-Key": key,
+        ...(body ? { "Content-Type": "application/json" } : {})
+      },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.detail || payload.error || `HTTP ${response.status}`);
+    return payload;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getRelayTabs() {
+  const data = await chrome.storage.local.get("relayTabs");
+  return data.relayTabs && typeof data.relayTabs === "object" ? data.relayTabs : {};
+}
+
+async function saveRelayTab(threadId, tabId) {
+  const tabs = await getRelayTabs();
+  tabs[threadId] = tabId;
+  await chrome.storage.local.set({ relayTabs: tabs });
+}
+
+// Returns the Arena tab that belongs to this thread, opening it when needed.
+// A thread keeps its tab (and therefore its conversation) between messages.
+async function arenaTabForThread(threadId, arenaUrl) {
+  const tabs = await getRelayTabs();
+  const known = tabs[threadId];
+  if (known) {
+    try {
+      const tab = await chrome.tabs.get(known);
+      if (tab && String(tab.url || "").startsWith("https://arena.ai/")) return tab.id;
+    } catch (_) {
+      // Tab was closed; open it again below.
+    }
+  }
+  const tab = await chrome.tabs.create({
+    url: arenaUrl || DEFAULTS.arenaUrl,
+    active: false
+  });
+  await saveRelayTab(threadId, tab.id);
+  return tab.id;
+}
+
+async function readArenaReply(tabId) {
+  await ensureContent(tabId);
+  const reply = await chrome.tabs.sendMessage(tabId, { type: "SFE_READ_REPLY" });
+  if (!reply || reply.error) throw new Error(reply?.error || "خواندن پاسخ Arena انجام نشد.");
+  return reply;
+}
+
+async function runRelayJob(job) {
+  const tabId = await arenaTabForThread(job.thread_id, job.arena_url);
+  await ensureContent(tabId);
+  const ready = await chrome.tabs.sendMessage(tabId, { type: "SFE_WAIT_READY", timeoutMs: 20000 });
+  if (!ready?.ok) throw new Error(ready?.error || "کادر پیام Arena آماده نشد.");
+
+  const before = await readArenaReply(tabId);
+  await ensureContent(tabId);
+  const sent = await chrome.tabs.sendMessage(tabId, { type: "SFE_SEND_PROMPT", text: job.text });
+  if (!sent?.ok) throw new Error(sent?.error || "ارسال پیام در Arena انجام نشد.");
+  if (sent.messageObserved !== true) {
+    throw new Error("پیام در گفتگوی Arena دیده نشد؛ ارسال تأیید نشد.");
+  }
+
+  // Wait until a new Agent reply appears and its text stops changing.
+  const deadline = Date.now() + RELAY_REPLY_TIMEOUT_MS;
+  let lastText = null;
+  let stableSince = 0;
+  let current = null;
+  while (Date.now() < deadline) {
+    await sleep(3000);
+    current = await readArenaReply(tabId);
+    const newReply = current.count > before.count && current.reply && !current.busy;
+    if (newReply && current.reply === lastText) {
+      if (Date.now() - stableSince >= RELAY_STABLE_MS) break;
+    } else if (newReply) {
+      lastText = current.reply;
+      stableSince = Date.now();
+    }
+  }
+  if (!current || current.count <= before.count || !lastText) {
+    throw new Error("Agent در مهلت مقرر پاسخی نداد.");
+  }
+  if (current.url) await saveRelayTab(job.thread_id, tabId);
+  return { reply: lastText, arenaUrl: current.url || null };
+}
+
+async function executeRelayJob(job, config) {
+  relayActive.set(job.id, job.thread_id);
+  await setRelayState({ active: [...relayActive.values()], lastError: null });
+  let report;
+  try {
+    const outcome = await runRelayJob(job);
+    report = { worker: config.worker, status: "done", reply: outcome.reply, arena_url: outcome.arenaUrl };
+  } catch (error) {
+    report = { worker: config.worker, status: "error", error: error?.message || String(error) };
+  }
+  try {
+    await relayFetch(`/jobs/${job.id}/result`, { method: "POST", body: report, key: config.key });
+  } catch (error) {
+    report.reportError = error?.message || String(error);
+  }
+  relayActive.delete(job.id);
+  await setRelayState({
+    active: [...relayActive.values()],
+    lastError: report.status === "error" ? report.error : report.reportError || null,
+    lastJob: { id: job.id, thread_id: job.thread_id, status: report.status, at: new Date().toISOString() }
+  });
+}
+
+async function processRelay() {
+  if (relayTicking) return;
+  relayTicking = true;
+  try {
+    const config = await getRelayConfig();
+    if (!config.key) {
+      await setRelayState({ configured: false });
+      return;
+    }
+    const free = RELAY_MAX_PARALLEL - relayActive.size;
+    if (free > 0) {
+      const claimed = await relayFetch(
+        `/claim?worker=${encodeURIComponent(config.worker)}&max=${RELAY_MAX_PARALLEL}`,
+        { key: config.key }
+      );
+      await setRelayState({ configured: true, lastPollAt: new Date().toISOString(), lastError: null });
+      for (const job of (claimed.jobs || []).slice(0, free)) {
+        executeRelayJob(job, config);
+      }
+    }
+  } catch (error) {
+    await setRelayState({ configured: true, lastError: error?.message || String(error) });
+  } finally {
+    relayTicking = false;
+  }
+  // While jobs are running keep checking often; the alarm covers idle periods
+  // and service-worker restarts.
+  if (relayActive.size > 0) {
+    setTimeout(() => processRelay(), RELAY_POLL_MS);
+  }
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   const data = await chrome.storage.local.get("settings");
   if (!data.settings) {
@@ -644,6 +832,7 @@ chrome.runtime.onInstalled.addListener(async () => {
     });
   }
   chrome.alarms.create("simorgh-health", { periodInMinutes: 1 });
+  chrome.alarms.create("simorgh-relay", { periodInMinutes: 0.5 });
   await checkHealth();
   await pollCommandBridge();
 });
@@ -658,6 +847,10 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "simorgh-relay") {
+    processRelay();
+    return;
+  }
   if (alarm.name === "simorgh-health") {
     checkHealth({ allowReconnect: true });
     pollCommandBridge();
@@ -672,15 +865,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     switch (message?.type) {
       case "GET_STATE": {
-        const [settings, sessions, status, fleet, broadcast, command] = await Promise.all([
+        const [settings, sessions, status, fleet, broadcast, command, relayConfig, relayState] = await Promise.all([
           getSettings(),
           getSessions(),
           chrome.storage.local.get("status").then((data) => data.status || null),
           getFleet(),
           getBroadcast(),
-          getCommandState()
+          getCommandState(),
+          getRelayConfig(),
+          chrome.storage.local.get("relayState").then((data) => data.relayState || null)
         ]);
-        return { settings, sessions, status, fleet, broadcast, command };
+        return {
+          settings, sessions, status, fleet, broadcast, command,
+          relay: { configured: Boolean(relayConfig.key), worker: relayConfig.worker, state: relayState }
+        };
       }
       case "SAVE_SETTINGS":
         return { settings: await saveSettings(message.settings || {}) };
@@ -710,6 +908,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { fleet: await stopFleet() };
       case "BROADCAST":
         return { broadcast: await runBroadcast(message.text) };
+      case "SAVE_RELAY_CONFIG":
+        return { relayConfig: await saveRelayConfig(message.config || {}) };
+      case "RELAY_TICK":
+        processRelay();
+        return { ok: true };
       case "CHECK_HEALTH":
         return { status: await checkHealth() };
       default:
@@ -724,6 +927,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // the command bridge active immediately, even when no browser startup event
 // is emitted after the reload.
 pollCommandBridge().catch(() => {});
+processRelay().catch(() => {});
 getFleet().then((fleet) => {
   if (fleet?.running && !fleetBusy) processFleetQueue();
 }).catch(() => {});

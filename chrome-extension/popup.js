@@ -46,6 +46,15 @@ function render(state) {
     $(`pick-${kind}`).textContent = state.settings.selectors[kind] ? "✓" : "○";
   }
 
+  const relay = state.relay || {};
+  const relayState = relay.state || {};
+  $("relay-worker").value = relay.worker || "phone-1";
+  let relayText = relay.configured ? "کلید ذخیره شده" : "کلید هنوز وارد نشده";
+  if (relayState.active?.length) relayText += ` · در حال اجرا: ${relayState.active.length}`;
+  if (relayState.lastJob) relayText += ` · آخرین: ${relayState.lastJob.status}`;
+  if (relayState.lastError) relayText += ` · خطا: ${relayState.lastError}`;
+  $("relay-status").textContent = `وضعیت صف: ${relayText}`;
+
   const fleet = state.fleet;
   $("fleet-start").disabled = Boolean(fleet?.running);
   $("fleet-stop").disabled = !fleet?.running;
@@ -198,6 +207,19 @@ $("reconnect").addEventListener("click", () => reconnect($("slot").value));
 $("refresh").addEventListener("click", async () => {
   try {
     await call("CHECK_HEALTH");
+    await refresh();
+  } catch (error) {
+    showMessage(error.message);
+  }
+});
+$("relay-save").addEventListener("click", async () => {
+  try {
+    await call("SAVE_RELAY_CONFIG", {
+      config: { key: $("relay-key").value, worker: $("relay-worker").value }
+    });
+    $("relay-key").value = "";
+    await call("RELAY_TICK");
+    showMessage("صف پیام سیمرغ فعال شد.", false);
     await refresh();
   } catch (error) {
     showMessage(error.message);

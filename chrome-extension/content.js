@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "0.3.0";
+  const VERSION = "0.4.0";
   if (window.__simorghFleetPilotVersion === VERSION) return;
   window.__simorghFleetPilotVersion = VERSION;
   window.__simorghFleetPilotLoaded = true;
@@ -374,6 +374,29 @@
     };
   }
 
+  // Reads the Agent's replies in this conversation. `count` is the number of
+  // non-user transcript rows; `busy` is true while Arena shows a Stop control.
+  function readReply() {
+    const rows = Array.from(document.querySelectorAll(
+      "[data-agent-transcript-message], [data-user-message-body-row]"
+    ));
+    const agentRows = rows.filter((row) =>
+      row.matches?.("[data-agent-transcript-message]") &&
+      !row.closest?.("[data-user-message-body-row]")
+    );
+    const last = agentRows[agentRows.length - 1];
+    const stop = Array.from(document.querySelectorAll("button, [role='button']")).some((button) =>
+      /stop/i.test(button.getAttribute("aria-label") || "") && isVisible(button)
+    );
+    return {
+      ok: true,
+      count: agentRows.length,
+      reply: last ? String(last.innerText || last.textContent || "").trim() : "",
+      busy: stop,
+      url: location.href
+    };
+  }
+
   function pickElement(kind) {
     return new Promise((resolve, reject) => {
       const labels = {
@@ -478,6 +501,14 @@
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
+    }
+    if (message?.type === "SFE_READ_REPLY") {
+      try {
+        sendResponse(readReply());
+      } catch (error) {
+        sendResponse({ error: error?.message || String(error) });
+      }
+      return false;
     }
     if (message?.type === "SFE_PICK_ELEMENT") {
       pickElement(message.kind)
