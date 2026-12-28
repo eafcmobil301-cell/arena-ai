@@ -46,6 +46,18 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle_build.log
 
+      - name: Publish APK into repo
+        if: success()
+        run: |
+          mkdir -p game/apk
+          cp game/android/app/build/outputs/apk/debug/app-debug.apk game/apk/skyy-rider-debug.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add game/apk/skyy-rider-debug.apk
+          if git diff --cached --quiet; then echo "::notice::no apk change to commit"; exit 0; fi
+          git commit -m "chore: publish skyy-rider-debug.apk" || true
+          git push origin HEAD:${GITHUB_REF_NAME} || echo "::error::git push failed: check workflow token permissions"
+
       - name: Emit gradle error as annotation (on failure)
         if: failure()
         run: |
