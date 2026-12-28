@@ -7,6 +7,7 @@ on:
       - "arena/**"
     paths:
       - "arta_public/**"
+      - "chrome-extension/**"
       - ".github/workflows/simorgh-host-deploy.yml"
 
 permissions:
