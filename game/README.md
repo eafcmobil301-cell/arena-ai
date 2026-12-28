@@ -48,6 +48,12 @@ npm run preview  # پیش‌نمایش نسخه تولیدشده
 **راه‌ها برای دریافت APK:**
 
 1. از صفحه run (لینک `https://github.com/eafcmobil301-cell/arena-ai/actions`) artifact را دانلود کنید.
+1.5. **لینک مستقیم پایدار (از GitHub):**
+   ```
+   https://api.github.com/repos/eafcmobil301-cell/arena-ai/actions/artifacts/18017871239/zip
+   ```
+   (zip که داخلش `skyy-rider-debug.apk` هست؛ آدرس api.github.com پایدار است و همیشه redirect نو و sign می‌گیرد.)
+
 2. از کلیپ‌نیر با gh:
    ```bash
    gh run list --workflow build-apk.yml          # latest run id پیدا کنید
