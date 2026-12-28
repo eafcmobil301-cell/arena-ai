@@ -49,10 +49,11 @@ jobs:
       - name: Emit gradle error as annotation (on failure)
         if: failure()
         run: |
-          echo "::error::GRADLE BUILD FAILED - last 60 lines of log:"
-          tail -n 60 /tmp/gradle_build.log | while IFS= read -r line; do
+          echo "::error::==== GRADLE ERROR SECTION ===="
+          grep -n -A12 "What went wrong" /tmp/gradle_build.log | head -40 | while IFS= read -r line; do
             echo "::error::$line"
           done
+          echo "::error::==== END ERROR SECTION ===="
 
       - name: Commit build log via API (on failure)
         if: failure()
