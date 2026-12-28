@@ -657,6 +657,11 @@ async function sendMessage() {
       stage: "received",
       message: "\u062F\u0631 \u062D\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u0648\u0631 \u0628\u0647 \u0633\u0631\u0648\u0631 \u0633\u06CC\u0645\u0631\u063A\u2026"
     });
+    if (state.arenaMode) {
+      if (state.attached.length) throw new Error("ارسال فایل به Arena هنوز پشتیبانی نمی‌شود.");
+      await sendToArena(conversation, content);
+      return;
+    }
     const payload = await request(`/api/conversations/${conversation.id}/messages`, {
       method: "POST",
       json: {
@@ -691,6 +696,39 @@ async function sendMessage() {
     state.busy = false;
     $("send-button").disabled = false;
     input.focus();
+  }
+}
+async function sendToArena(conversation, content) {
+  state.attached = [];
+  renderAttachment();
+  addWorklog({ stage: "running", message: "پیام به Agent در Arena فرستاده شد…" });
+  const queued = await request(`/api/conversations/${conversation.id}/arena`, {
+    method: "POST",
+    json: { content }
+  });
+  const jobId = queued.job.id;
+  try {
+    for (let attempt = 0; attempt < 900; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, attempt < 10 ? 2000 : 5000));
+      const payload = await request(`/api/conversations/${conversation.id}/arena/${jobId}`);
+      const job = payload.job;
+      if (job.status === "done") {
+        removeWorklog();
+        state.messages.push({
+          id: `arena-${jobId}`,
+          role: "assistant",
+          content: job.reply || "",
+          created_at: new Date().toISOString(),
+          files: []
+        });
+        renderMessages();
+        return;
+      }
+      if (job.status === "error") throw new Error(job.error || "Agent در Arena پاسخی نداد.");
+    }
+    throw new Error("زمان انتظار برای پاسخ Arena تمام شد.");
+  } finally {
+    removeWorklog();
   }
 }
 async function waitForAnswer(requestId, jobId, immediate = false) {
@@ -1321,6 +1359,12 @@ $("model-select").addEventListener("change", () => {
     resetConversationView();
   }
   updateUsageLine();
+});
+$("arena-button").addEventListener("click", () => {
+  state.arenaMode = !state.arenaMode;
+  $("arena-button").setAttribute("aria-pressed", String(state.arenaMode));
+  $("arena-button").classList.toggle("active", state.arenaMode);
+  toast(state.arenaMode ? "پیام‌ها به Agent در Arena فرستاده می‌شوند." : "ارسال به Arena خاموش شد.");
 });
 $("composer").addEventListener("submit", (event) => {
   event.preventDefault();

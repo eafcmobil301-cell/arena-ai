@@ -22,6 +22,12 @@ if ($uriPath === $base || str_starts_with($uriPath, $base . '/')) {
 $path = '/' . ltrim($path, '/');
 
 try {
+    if (preg_match('#^/api/conversations/[a-f0-9]{8,32}/arena(?:/[a-f0-9]{8,32})?$#', $path)) {
+        require_once __DIR__ . '/relay.php';
+        arta_relay_web_handle($method, $path);
+        exit;
+    }
+
     if (simorgh_handle_platform_routes($method, $path)) {
         exit;
     }

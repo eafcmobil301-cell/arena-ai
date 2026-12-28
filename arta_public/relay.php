@@ -301,3 +301,75 @@ function arta_relay_handle(string $method, string $path): void
 
     arta_error('نشانی پیدا نشد.', 404);
 }
+
+// ---- Web chat routes (Simorgh session, no agent key in the browser) --------
+
+function arta_relay_enqueue(string $threadId, string $text, ?string $owner): array
+{
+    return arta_relay_mutate(function (array &$state) use ($threadId, $text, $owner): array {
+        $now = arta_now();
+        $job = [
+            'id' => arta_id(),
+            'thread_id' => $threadId,
+            'text' => $text,
+            'status' => 'queued',
+            'attempts' => 0,
+            'claimed_by' => null,
+            'claimed_at' => null,
+            'reply' => null,
+            'error' => null,
+            'owner' => $owner,
+            'arena_url' => $state['threads'][$threadId] ?? null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ];
+        $state['jobs'][] = $job;
+        return $job;
+    });
+}
+
+// POST /api/conversations/{id}/arena        {content}  -> queue a message for Arena
+// GET  /api/conversations/{id}/arena/{job}            -> status and reply
+function arta_relay_web_handle(string $method, string $path): void
+{
+    $user = simorgh_require_user();
+    if (!preg_match('#^/api/conversations/([a-f0-9]{8,32})/arena(?:/([a-f0-9]{8,32}))?$#', $path, $m)) {
+        arta_error('نشانی پیدا نشد.', 404);
+    }
+    $conversationId = $m[1];
+    $jobId = $m[2] ?? '';
+    if (!simorgh_conversation_for_user($conversationId, (string) $user['id'])) {
+        arta_error('گفت‌وگو پیدا نشد.', 404);
+    }
+
+    if ($method === 'POST' && $jobId === '') {
+        simorgh_require_csrf();
+        $body = arta_body();
+        $text = trim((string) ($body['content'] ?? ''));
+        if ($text === '' || mb_strlen($text) > ARTA_RELAY_MAX_TEXT) {
+            arta_error('متن پیام باید بین ۱ تا ۸۰۰۰ کاراکتر باشد.', 422);
+        }
+        $job = arta_relay_enqueue($conversationId, $text, (string) $user['id']);
+        arta_json(['job' => arta_relay_public($job)], 201);
+    }
+
+    if ($method === 'GET' && $jobId !== '') {
+        $job = arta_relay_mutate(function (array &$state) use ($jobId, $conversationId, $user) {
+            arta_relay_expire_stale($state);
+            foreach ($state['jobs'] as $item) {
+                if (($item['id'] ?? '') === $jobId
+                    && ($item['thread_id'] ?? '') === $conversationId
+                    && ($item['owner'] ?? null) === (string) $user['id']) {
+                    return $item;
+                }
+            }
+            return null;
+        });
+        if (!$job) {
+            arta_error('کار پیدا نشد.', 404);
+        }
+        arta_json(['job' => arta_relay_public($job)]);
+    }
+
+    arta_error('نشانی پیدا نشد.', 404);
+}

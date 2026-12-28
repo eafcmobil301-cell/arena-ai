@@ -568,3 +568,8 @@ body.focus-mode .worklog-current {
   .focus-toggle { padding: 0 9px; font-size: 9px; }
   .focus-toggle-dot { display: none; }
 }
+
+.composer-icon.active {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
