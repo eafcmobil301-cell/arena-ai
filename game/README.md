@@ -36,3 +36,30 @@ npm run preview  # پیش‌نمایش نسخه تولیدشده
 - `src/game.js` — موتور بازی (صحنه، shaderها، سیستم‌های ذره‌ای، دشمنان، کنترل‌ها، کیفیت گرافیکی)
 - `src/style.css` — استایل HUD و رابط کاربری
 - `vite.config.js` — تنظیمات سرور (اجازه‌ی host preview)
+
+## خروجی APK (نسخه موبایل)
+
+بازی روی هر گوشی آندرویدی قابل نصب است. برای ساخت خروجی APK، یک **GitHub Actions workflow** آماده شده:
+
+- فایل workflow: `.github/workflows/build-apk.yml`
+- هر kali بر روی དབང་བསྐུར་ (`workflow_dispatch`) یا push به สาขา اجرای شود، APK را compile و به عنوان
+  artifact با نام `skyy-rider-debug.apk` منتشر می‌کند.
+
+**راه‌ها برای دریافت APK:**
+
+1. از صفحه run (لینک `https://github.com/eafcmobil301-cell/arena-ai/actions`) artifact را دانلود کنید.
+2. از کلیپ‌نیر با gh:
+   ```bash
+   gh run list --workflow build-apk.yml          # latest run id پیدا کنید
+   gh run download <run-id> --name skyy-rider-debug.apk
+   ```
+3. ساخت دستی (اگر محیط آندروید کامل دارید):
+   ```bash
+   cd game
+   npm install && npm run build
+   npx cap add android && npx cap sync android
+   cd android && ./gradlew assembleDebug   # خروجی: app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+> نکته: این sandbox نمی‌تواند خود artifact را دانلود کند (hostهای Storage artifact مسدود هستند) و توکن
+> workflow هم فقط خواندن دارد، اما workflow به‌طور خودکار APK می‌سازد و روی GitHub قابل دانلود است.
