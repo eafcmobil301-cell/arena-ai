@@ -16,6 +16,9 @@ npm run package   # بیلد سایت اصلی + پنل مدیریت + ساخت 
 npm run preview   # اجرای سرور پیش‌نمایش زنده روی پورت 3000
 ```
 
+## اسناد
+- [`docs/free-apis.md`](docs/free-apis.md) — فهرست APIهای رایگان پیدا‌شده در گیت‌هاب + **نتیجهٔ آزمون زندهٔ اتصال** (بازتولید: `python3 scripts/probe_free_apis.py`)
+
 ---
 
 <a id="shahnameh"></a>
