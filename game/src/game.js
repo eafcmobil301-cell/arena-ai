@@ -188,13 +188,18 @@ function buildSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: {
-      uTop: { value: new THREE.Color(0x123a6d) },
-      uMid: { value: new THREE.Color(0x3f7fc4) },
-      uBottom: { value: new THREE.Color(0xcfe4f5) },
-      uSunDir: { value: new THREE.Vector3(0.55, 0.38, -0.75).normalize() },
-      uSunColor: { value: new THREE.Color(0xfff2c4) },
-    },
+      uniforms: {
+        uTop: { value: new THREE.Color(0x1d6ea8) },
+        uMid: { value: new THREE.Color(0x7ec9ec) },
+        uBottom: { value: new THREE.Color(0xe2f6fb) },
+        uSunsetTop: { value: new THREE.Color(0x2e2350) },
+        uSunsetMid: { value: new THREE.Color(0xf0894a) },
+        uSunsetBottom: { value: new THREE.Color(0xf6c98f) },
+        uSunDir: { value: new THREE.Vector3(0.55, 0.38, -0.75).normalize() },
+        uSunColor: { value: new THREE.Color(0xfff2c4) },
+        uSunsetSun: { value: new THREE.Color(0xff9a4d) },
+        uDayMix: { value: 1.0 },
+      },
     vertexShader: `
       varying vec3 vDir;
       void main() {
@@ -203,16 +208,21 @@ function buildSky() {
       }`,
     fragmentShader: `
       varying vec3 vDir;
-      uniform vec3 uTop, uMid, uBottom, uSunDir, uSunColor;
+      uniform vec3 uTop, uMid, uBottom, uSunDir, uSunColor, uSunsetTop, uSunsetMid, uSunsetBottom, uSunsetSun;
+      uniform float uDayMix;
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 col = mix(uBottom, uMid, smoothstep(0.25, 0.62, h));
-        col = mix(col, uTop, smoothstep(0.55, 1.0, h));
+        vec3 top = mix(uSunsetTop, uTop, uDayMix);
+        vec3 mid = mix(uSunsetMid, uMid, uDayMix);
+        vec3 bot = mix(uSunsetBottom, uBottom, uDayMix);
+        vec3 col = mix(bot, mid, smoothstep(0.25, 0.62, h));
+        col = mix(col, top, smoothstep(0.55, 1.0, h));
+        vec3 sunCol = mix(uSunsetSun, uSunColor, uDayMix);
         float sun = pow(max(dot(d, uSunDir), 0.0), 120.0);
-        col += uSunColor * sun * 2.2;
+        col += sunCol * sun * 2.2;
         float glow = pow(max(dot(d, uSunDir), 0.0), 6.0);
-        col += uSunColor * glow * 0.35;
+        col += sunCol * glow * 0.35;
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -243,12 +253,17 @@ function buildWater() {
       uTime: { value: 0 },
       uWaveCount: { value: 4 },
       uWaveScale: { value: 1.0 },
-      uDeep: { value: new THREE.Color(0x0a3556) },
-      uShallow: { value: new THREE.Color(0x1e7f9e) },
-      uSky: { value: new THREE.Color(0x8fbde0) },
+      uDeep: { value: new THREE.Color(0x0c6080) },
+      uShallow: { value: new THREE.Color(0x4bc1df) },
+      uSunsetDeep: { value: new THREE.Color(0x2a2438) },
+      uSunsetShallow: { value: new THREE.Color(0x8a5a52) },
+      uSky: { value: new THREE.Color(0xaee6f2) },
+      uSunsetSky: { value: new THREE.Color(0xc98a6a) },
       uSunDir: { value: new THREE.Vector3(0.55, 0.38, -0.75).normalize() },
-      uSunColor: { value: new THREE.Color(0xffe9b0) },
+      uSunColor: { value: new THREE.Color(0xfff2c4) },
+      uSunsetSun: { value: new THREE.Color(0xff9a4d) },
       uFogColor: { value: new THREE.Color(CONFIG.world.fogColor) },
+      uDayMix: { value: 1.0 },
       uFogNear: { value: 260.0 },
       uFogFar: { value: 1500.0 },
     },
@@ -290,18 +305,27 @@ function buildWater() {
     fragmentShader: `
       uniform float uTime;
       uniform vec3 uDeep, uShallow, uSky, uSunDir, uSunColor, uFogColor;
+      uniform vec3 uSunsetDeep, uSunsetShallow, uSunsetSky, uSunsetSun;
       uniform float uFogNear, uFogFar;
+      uniform float uDayMix;
       varying vec3 vWorldPos;
       varying vec3 vNormal;
       void main() {
         vec3 N = normalize(vNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
         float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-        vec3 col = mix(uDeep, uShallow, clamp(N.y * 0.6 + 0.4, 0.0, 1.0));
-        col = mix(col, uSky, fres * 0.85);
+        vec3 deep = mix(uSunsetDeep, uDeep, uDayMix);
+        vec3 shallow = mix(uSunsetShallow, uShallow, uDayMix);
+        vec3 skyc = mix(uSunsetSky, uSky, uDayMix);
+        vec3 sunc = mix(uSunsetSun, uSunColor, uDayMix);
+        vec3 col = mix(deep, shallow, clamp(N.y * 0.6 + 0.4, 0.0, 1.0));
+        col = mix(col, skyc, fres * 0.85);
         vec3 H = normalize(uSunDir + V);
         float spec = pow(max(dot(N, H), 0.0), 120.0);
-        col += uSunColor * spec * 2.6;
+        col += sunc * spec * 2.6;
+        // warm sun-glint band on sunset water
+        float glint = smoothstep(0.85, 1.0, N.y) * (1.0 - uDayMix);
+        col += sunc * glint * 0.25;
         // foam on wave crests
         float foam = smoothstep(0.55, 0.9, N.y);
         col = mix(col, vec3(0.95, 0.98, 1.0), foam * 0.4);
@@ -911,6 +935,51 @@ const cam = {
   },
 };
 
+/* ---------------- Day / golden-hour cycle (matches the reel's look) ---------------- */
+const DAY = {
+  sunDir: new THREE.Vector3(0.55, 0.42, -0.72).normalize(),
+  sunColor: new THREE.Color(0xfff2c4),
+  fog: new THREE.Color(0x9fc4e8),
+  lightColor: new THREE.Color(0xfff0d8),
+  lightIntensity: 2.2,
+};
+const SUNSET = {
+  sunDir: new THREE.Vector3(0.85, 0.12, -0.52).normalize(),
+  sunColor: new THREE.Color(0xff8a45),
+  fog: new THREE.Color(0xd9a084),
+  lightColor: new THREE.Color(0xffa060),
+  lightIntensity: 1.7,
+};
+function updateDayCycle(time, jx) {
+  // 75-second cycle: day (1) <-> golden hour (0)
+  const mix = 0.5 + 0.5 * Math.sin((time * Math.PI * 2) / 75);
+  const dayMix = Math.max(0, Math.min(1, mix));
+
+  const skyU = skyMesh.material.uniforms;
+  skyU.uDayMix.value = dayMix;
+  skyU.uSunDir.value.copy(DAY.sunDir).lerp(SUNSET.sunDir, 1 - dayMix).normalize();
+
+  const waterU = waterMaterial.uniforms;
+  waterU.uDayMix.value = dayMix;
+  waterU.uSunDir.value.copy(skyU.uSunDir.value);
+
+  const sunCol = DAY.sunColor.clone().lerp(SUNSET.sunColor, 1 - dayMix);
+  sunSprite.material.color.copy(sunCol);
+  const sunY = 120 + (1 - dayMix) * -65;
+  sunSprite.position.set(jx + 240, sunY, -520);
+  sunSprite.scale.setScalar(240 + (1 - dayMix) * 60);
+
+  scene.fog.color.copy(DAY.fog.clone().lerp(SUNSET.fog, 1 - dayMix));
+
+  if (sunLight) {
+    sunLight.color.copy(DAY.lightColor.clone().lerp(SUNSET.lightColor, 1 - dayMix));
+    sunLight.intensity = DAY.lightIntensity + (SUNSET.lightIntensity - DAY.lightIntensity) * (1 - dayMix);
+    const ld = DAY.sunDir.clone().lerp(SUNSET.sunDir, 1 - dayMix).normalize();
+    sunLight.position.set(jx + 180 + ld.x * 200, 40 + ld.y * 260, -420 + ld.z * 300);
+    sunLight.target.position.set(jx, 20, 0);
+  }
+}
+
 /* ---------------- Input ---------------- */
 const input = { up: false, down: false, left: false, right: false, fire: false };
 const keyMap = {
@@ -1041,11 +1110,7 @@ function animate(t) {
     waterMesh.position.z = -200;
     waterMaterial.uniforms.uTime.value = state.time;
     skyMesh.position.x = jx;
-    sunSprite.position.set(jx + 260, 120, -520);
-    if (sunLight) {
-      sunLight.position.set(jx + 180, 160, -420);
-      sunLight.target.position.set(jx, 20, 0);
-    }
+    updateDayCycle(state.time, jx);
     cam.update(dt);
 
     // adaptive quality (check every ~2.5s of gameplay)

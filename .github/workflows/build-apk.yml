@@ -1,0 +1,52 @@
+name: Build APK (SKYY RIDER)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ 'arena/b3e497ff-arena-ai' ]
+    paths: [ 'game/**' ]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: game/package-lock.json
+
+      - name: Install dependencies
+        working-directory: game
+        run: npm ci
+
+      - name: Build web app
+        working-directory: game
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        working-directory: game
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: game/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: skyy-rider-debug.apk
+          path: game/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

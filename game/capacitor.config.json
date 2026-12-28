@@ -1,0 +1,10 @@
+{
+  "appId": "com.eafcmobil.skyyrider",
+  "appName": "SKYY RIDER",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#061023FF"
+  }
+}
