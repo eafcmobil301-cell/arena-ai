@@ -11,6 +11,7 @@ import { getSettingsMap, renderRobotsTxt, renderSeoPayload, renderSitemapXml } f
 import { getAdminPermissions, registerExtraRoutes } from './extra-routes.mjs';
 import { registerAnalyticsRoutes } from './analytics-routes.mjs';
 import { registerBackupRoutes } from './backup-routes.mjs';
+import { registerFreeApiRoutes } from './free-api-routes.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -1522,6 +1523,7 @@ app.get('/reel-assets/fonts/:file', (req, res) => {
 registerBackupRoutes(app, { db, requireAdmin, getAdminPermissions, getSettingsMap, logAudit, STORAGE_DIR: DATA_DIR, DATA_FILE: DB_PATH });
 registerExtraRoutes(app, { db, requireUser, requireAdmin, inTransaction, hashPassword, logAudit, getSettingsMap, STORAGE_DIR: DATA_DIR, DATA_FILE: DB_PATH });
 registerAnalyticsRoutes(app, { db, requireAdmin, getAdminPermissions, logAudit });
+registerFreeApiRoutes(app, { requireAdmin });
 
 // --- Serve Separate Admin Panel at /admin ---
 app.use('/admin/assets', express.static(path.join(ADMIN_HTML, 'assets'), { maxAge: '7d' }));

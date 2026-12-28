@@ -120,3 +120,59 @@ curl -s -X POST https://api.github.com/graphql -H 'Content-Type: application/jso
   پکیج خاص را بگیرید.
 - نتیجهٔ این سند وابسته به allowlist خروجیِ همین محیط است؛ روی رانر Actions یا هاست مقصد ممکن
   است همهٔ ۱٬۴۹۸ API در دسترس باشند. اسکریپت را آن‌جا دوباره اجرا کنید تا جدول بازسازی شود.
+---
+
+## ۶) نکته‌ای که فقط با آزمون از داخل Node فهم شد (مهم)
+
+جدول بخش ۳ با `curl` سنجیده شد و همه سبز بودند. اما **از داخل Node.js** وضعیت فرق دارد:
+
+| مسیر | نتیجه از Node |
+|:---|:---|
+| `registry.npmjs.org` | ✅ ۲۰۰ (گواهی واقعی Google Trust Services) |
+| `pypi.org` | ✅ ۲۰۰ |
+| `api.github.com` | ❌ `UNABLE_TO_VERIFY_LEAF_SIGNATURE` |
+| `ipwho.is`, `cdn.jsdelivr.net` | ❌ `ECONNRESET` (واقعاً مسدود) |
+
+دلیل خطای سوم، خودِ گیت‌هاب نیست: سندباکس ترافیک بعضی دامنه‌ها را با
+**`E2B Proxy CA`** دوباره امضا می‌کند (MITM). `curl` این CA را از
+`/etc/ssl/certs/ca-certificates.crt` می‌شناسد، ولی Node باندل Mozilla خودش را دارد و
+آن CA در آن نیست. تأیید با `openssl s_client`:
+
+```
+issuer=O = E2B, CN = E2B Proxy CA        # api.github.com  → بین‌بینی‌شده
+issuer=CN = WE6 (Google Trust Services)  # registry.npmjs.org → واقعی، بدون دست‌کاری
+```
+
+**راه‌حل اعمال‌شده:** `preview-server/start.sh` که **فقط اگر** فایل CA وجود داشت،
+`NODE_EXTRA_CA_CERTS` را قبل از بالا آمدن پروسه ست می‌کند. روی هاست واقعی آن فایل
+نیست، پس هیچ اتفاقی نمی‌افتد و رفتار عادی است.
+
+دو چیزی که تست کردم و **کار نکرد** (وقتتان را نسوزانید):
+- `--use-openssl-ca` و `NODE_OPTIONS=--use-openssl-ca` → در این بیلد Node بی‌اثرند
+  (`process.config.variables.use_openssl_ca` ست نیست).
+- ست‌کردن `process.env.NODE_EXTRA_CA_CERTS` داخل کد → دیر است؛ Node آن را در بوت‌استرپ می‌خواند.
+
+و چیزی که عمداً **نکردم**: خاموش‌کردن بررسی گواهی (`NODE_TLS_REJECT_UNAUTHORIZED=0`).
+روی هاست تولیدی این کار دقیقاً همان چیزی است که حملهٔ MITM را نامرئی می‌کند؛
+خطای TLS باید با اعتماد به ریشهٔ درست حل شود، نه با نادیده‌گرفتنش.
+
+---
+
+## ۷) درگاه API رایگان در محیط کاربری (پیاده‌سازی‌شده و آزمون‌شده)
+
+ماژول `preview-server/free-api-routes.mjs` همان APIهای رایگان را به پنل وصل می‌کند،
+با سه قانون: کش TTL، `stale-on-error`، و timeout سخت. وضعیت زندهٔ همین الان:
+
+| provider | مسیر | source | تشخیص خطا |
+|:---|:---|:---:|:---|
+| GitHub | `GET /api/ext/github/:owner/:repo` | **live** | — |
+| npm | `GET /api/ext/health` | **live** | — |
+| نرخ ارز | `GET /api/ext/rates` | fallback | `egress_blocked` (روی هاست شما live می‌شود) |
+| جغرافیای IP | `GET /api/ext/ipgeo` | fallback | `egress_blocked` (همان‌طور) |
+
+`GET /api/ext/health` به‌جای «خطا» می‌گوید **کدام‌یک از این‌هاست**: `egress_blocked` /
+`tls_intercepted` / `timeout` / `rate_limited` / `upstream_down` / `parse_empty` — و برای
+`tls_intercepted` پیامِ راه‌حل را هم برمی‌گرداند.
+
+نتیجهٔ واقعی `/api/ext/github/eafcmobil301-cell/arena-ai` (از همین سندباکس، بدون کلید):
+`{"stars":0,"open_issues":56}` و ریلیزهای `simorgh-agent-artifacts` و `vangar-commander-apk`.

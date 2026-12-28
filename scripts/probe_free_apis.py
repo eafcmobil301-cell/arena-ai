@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
 import time
 import urllib.error
@@ -93,6 +95,46 @@ GRAPHQL_BODY = json.dumps({"query": "{ rateLimit { limit } }"}).encode()
 TIMEOUT = 15
 
 
+
+# ── آزمون دوم: از داخل Node.js (همان مسیری که پنل واقعاً درخواست می‌زند) ──────────
+# چرا لازم است: نتیجهٔ curl با نتیجهٔ fetch در Node می‌تواند فرق کند. در سندباکسِ
+# Arena بعضی دامنه‌ها دوباره-امضا (MITM) می‌شوند و Node به‌خاطر نبودِ CA در باندل
+# خودش خطا می‌دهد، درحالی‌که curl موفق است. پنل با Node/PHP کار می‌کند، نه curl.
+NODE_SNIPPET = r"""
+const urls = %s;
+const withCa = process.env.NODE_EXTRA_CA_CERTS ? 'yes' : 'no';
+(async () => {
+  const out = [];
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(9000) });
+      out.push([u, 'ok', String(r.status), withCa]);
+    } catch (e) {
+      out.push([u, 'err', e.cause?.code || e.name || 'unknown', withCa]);
+    }
+  }
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+def probe_node(urls: list[str], with_ca: bool = False) -> dict[str, tuple[str, str]]:
+    """هر نشانی را با fetch واقعی Node می‌زند؛ با with_ca مسیر CA سندباکس را هم فعال می‌کند."""
+    env = dict(os.environ)
+    ca = "/usr/local/share/ca-certificates/e2b-ca.crt"
+    if with_ca and os.path.exists(ca):
+        env["NODE_EXTRA_CA_CERTS"] = ca
+    proc = subprocess.run(
+        ["node", "--no-warnings", "-e", NODE_SNIPPET % json.dumps(urls)],
+        capture_output=True, text=True, env=env, timeout=90,
+    )
+    try:
+        rows = json.loads(proc.stdout.strip().splitlines()[-1])
+    except Exception:
+        return {}
+    return {u: (status, detail) for u, status, detail, _ in rows}
+
+
 def probe(method: str, url: str) -> tuple[bool, int, int, str]:
     """بازمی‌گرداند: (موفق، کد HTTP، حجم پاسخ، پیام خطا)"""
     body = GRAPHQL_BODY if method == "POST" else None
@@ -151,12 +193,34 @@ def as_markdown(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+
+def node_report() -> None:
+    """مقایسهٔ curl و Node برای همان نشانی‌ها — تفاوت، باگِ محیط است نه هدف."""
+    urls = [
+        "https://api.github.com/zen",
+        "https://registry.npmjs.org/express/latest",
+        "https://pypi.org/pypi/requests/json",
+        "https://ipwho.is/",
+    ]
+    plain = probe_node(urls, with_ca=False)
+    fixed = probe_node(urls, with_ca=True)
+    print("\n=== آزمون از داخل Node.js (fetch واقعیِ پنل) ===")
+    for u in urls:
+        a = plain.get(u, ("?", "?"))
+        b = fixed.get(u, ("?", "?"))
+        flag = "یکسان" if a == b else "فرق دارد ← NODE_EXTRA_CA_CERTS لازم است"
+        print(f"  {u.replace('https://',''):<44} plain={a[0]}/{a[1]:<32} with-ca={b[0]}/{b[1]:<6} {flag}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--markdown", action="store_true", help="خروجی مارک‌داون")
+    ap.add_argument("--skip-node", action="store_true", help="آزمون Node را نادیده بگیر")
     args = ap.parse_args()
 
     rows = run()
+    if not args.skip_node:
+        node_report()
     if args.markdown:
         print(as_markdown(rows))
     else:
