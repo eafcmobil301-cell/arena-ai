@@ -717,3 +717,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   });
   return true;
 });
+// MV3 service workers also restart on an unpacked Reload. Polling here makes
+// the command bridge active immediately, even when no browser startup event
+// is emitted after the reload.
+pollCommandBridge().catch(() => {});
+getFleet().then((fleet) => {
+  if (fleet?.running && !fleetBusy) processFleetQueue();
+}).catch(() => {});
