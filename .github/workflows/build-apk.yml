@@ -13,11 +13,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -54,17 +54,6 @@ jobs:
             echo "::error::$line"
           done
           echo "::error::==== END ERROR SECTION ===="
-
-      - name: Commit build log via API (on failure)
-        if: failure()
-        run: |
-          mkdir -p game/build-logs
-          cp /tmp/gradle_build.log game/build-logs/latest-gradle.log
-          B64=$(base64 -w0 game/build-logs/latest-gradle.log)
-          curl -sS -X POST "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/game/build-logs/latest-gradle.log" \
-            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            -d "{\"message\":\"chore: gradle build log (failed APK build)\",\"content\":\"${B64}\",\"branch\":\"${GITHUB_REF_NAME}\"}"
 
       - name: Upload build log (on failure)
         if: failure()
