@@ -22,6 +22,7 @@ def main() -> None:
         shutil.copy2(SOURCE / name, DIST / name)
     shutil.copy2(SOURCE / "index.html", DIST / "index.html")
     shutil.copy2(SOURCE / "admin.html", DIST / "admin.html")
+    shutil.copy2(SOURCE / "fleet-command.json", DIST / "fleet-command.json")
     shutil.copytree(SOURCE / "static", DIST / "static", dirs_exist_ok=True)
 
     for apk_name in ("Simorgh-Studio.apk",):

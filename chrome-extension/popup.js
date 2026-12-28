@@ -62,6 +62,9 @@ function render(state) {
   $("fleet-errors").textContent = errors
     .map((item) => `slot ${String(item.slot).padStart(2, "0")}: ${item.error}`)
     .join("\n");
+  $("bridge-status").textContent = state.command
+    ? `پل فرمان: ${state.command.action} · ${state.command.status || "ثبت شد"}`
+    : "پل فرمان: فعال";
 
   const broadcast = state.broadcast;
   $("broadcast").disabled = Boolean(broadcast?.running);
@@ -84,8 +87,14 @@ function render(state) {
     const title = document.createElement("b");
     const live = state.status?.agents?.[session.agentId];
     const liveLabel = live ? (live.online ? "آنلاین" : "آفلاین") : "وضعیت نامشخص";
-    const sendLabel = session.status === "error" ? " · خطا در ارسال" : "";
-    title.textContent = `slot ${String(session.slot).padStart(2, "0")} · ${liveLabel}${sendLabel}`;
+    const deliveryLabel = session.status === "error"
+      ? " · خطا در ارسال"
+      : session.delivery === "agent_observed"
+        ? " · دستور در گفتگو"
+        : session.status === "sent" || session.status === "running"
+          ? " · فقط ارسال"
+          : "";
+    title.textContent = `slot ${String(session.slot).padStart(2, "0")} · ${liveLabel}${deliveryLabel}`;
     const agent = document.createElement("small");
     agent.textContent = session.agentId;
     copy.append(title, agent);

@@ -2,6 +2,7 @@ const DEFAULTS = {
   arenaUrl: "https://arena.ai/agent",
   healthUrl: "https://unlimited313.site/arta-studio/api/health",
   agentStatusUrl: "https://unlimited313.site/arta-studio/api/agents/status",
+  commandUrl: "https://unlimited313.site/arta-studio/fleet-command.json",
   repository: "eafcmobil301-cell/arena-ai",
   branch: "arena/3b4707a6-arena-ai",
   autoReconnect: true,
@@ -22,6 +23,7 @@ const DEFAULTS = {
 
 let fleetBusy = false;
 let broadcastBusy = false;
+let commandBusy = false;
 
 function cleanSettings(value = {}) {
   return {
@@ -82,6 +84,15 @@ async function saveBroadcast(broadcast) {
   await chrome.storage.local.set({ broadcast });
 }
 
+async function getCommandState() {
+  const data = await chrome.storage.local.get("command");
+  return data.command || null;
+}
+
+async function saveCommandState(command) {
+  await chrome.storage.local.set({ command });
+}
+
 async function setStatus(status) {
   await chrome.storage.local.set({ status });
 }
@@ -138,13 +149,13 @@ async function waitForTabComplete(tabId, timeoutMs = 30000) {
 async function ensureContent(tabId) {
   await waitForTabComplete(tabId);
   try {
-    const pong = await chrome.tabs.sendMessage(tabId, { type: "SFC_PING" });
+    const pong = await chrome.tabs.sendMessage(tabId, { type: "SFE_PING" });
     if (pong?.ok) return;
   } catch (_) {
     // The content script may not be injected yet.
   }
   await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-  const pong = await chrome.tabs.sendMessage(tabId, { type: "SFC_PING" });
+  const pong = await chrome.tabs.sendMessage(tabId, { type: "SFE_PING" });
   if (!pong?.ok) throw new Error("اسکریپت افزونه در صفحهٔ Arena فعال نشد.");
 }
 
@@ -155,18 +166,20 @@ async function sendToSession(session, text) {
   }
   await ensureContent(session.tabId);
   const ready = await chrome.tabs.sendMessage(session.tabId, {
-    type: "SFC_WAIT_READY",
+    type: "SFE_WAIT_READY",
     timeoutMs: 20000
   });
   if (!ready?.ok) throw new Error(ready?.error || "کادر پیام Arena آماده نشد.");
-  const result = await chrome.tabs.sendMessage(session.tabId, { type: "SFC_SEND_PROMPT", text });
+  const result = await chrome.tabs.sendMessage(session.tabId, { type: "SFE_SEND_PROMPT", text });
   if (!result?.ok) throw new Error(result?.error || "ارسال پیام در Arena انجام نشد.");
   const updated = await chrome.tabs.get(session.tabId);
   const now = new Date().toISOString();
+  const messageObserved = result?.messageObserved === true;
   return {
     ...session,
     url: updated.url || session.url,
-    status: "sent",
+    status: messageObserved ? "running" : "sent",
+    delivery: messageObserved ? "agent_observed" : "composer_cleared",
     lastError: null,
     lastSentAt: now,
     lastReconnectAt: Date.now(),
@@ -231,7 +244,7 @@ async function reconnectSlot(slot) {
   try {
     let updated;
     try {
-      const text = session.status === "sent" && session.lastSentAt
+      const text = ["sent", "running", "online"].includes(session.status) && session.lastSentAt
         ? reconnectPrompt(number)
         : handoffPrompt(number, await getSettings());
       updated = await sendToSession(session, text);
@@ -369,8 +382,8 @@ async function ensureFleetSlot(slot) {
     if (tab && String(tab.url || "").startsWith("https://arena.ai/")) {
       const sentRecently = session.lastSentAt
         && Date.now() - Date.parse(session.lastSentAt) < 120000;
-      if (session.status === "sent" && sentRecently) return session;
-      const text = session.status === "sent" && session.lastSentAt
+      if (["sent", "running", "online"].includes(session.status) && sentRecently) return session;
+      const text = ["sent", "running", "online"].includes(session.status) && session.lastSentAt
         ? reconnectPrompt(slot)
         : handoffPrompt(slot, settings);
       const updated = await sendToSession(session, text);
@@ -545,6 +558,75 @@ async function runBroadcast(text) {
   return state;
 }
 
+async function pollCommandBridge() {
+  if (commandBusy) return null;
+  commandBusy = true;
+  try {
+    const settings = await getSettings();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    let command;
+    try {
+      const response = await fetch(settings.commandUrl, {
+        cache: "no-store",
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      command = await response.json();
+    } finally {
+      clearTimeout(timer);
+    }
+    const id = String(command?.id || "");
+    const action = String(command?.action || "none");
+    if (!id || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(id)) return null;
+    const previous = await getCommandState();
+    if (previous?.id === id) {
+      if (previous.status !== "error") return previous;
+      const retryAt = Date.parse(previous.completedAt || previous.at || "") + 5 * 60 * 1000;
+      if (Number.isFinite(retryAt) && Date.now() < retryAt) return previous;
+    }
+    const expiresAt = Date.parse(String(command?.expiresAt || ""));
+    if (Number.isFinite(expiresAt) && Date.now() > expiresAt) {
+      const ignored = { id, action: "expired", at: new Date().toISOString() };
+      await saveCommandState(ignored);
+      return ignored;
+    }
+    if (!["start_fleet", "reconnect_all", "stop_fleet", "none"].includes(action)) {
+      throw new Error("فرمان پل نامعتبر است.");
+    }
+    const record = { id, action, at: new Date().toISOString(), status: "running" };
+    await saveCommandState(record);
+    if (action === "start_fleet") {
+      await startFleet();
+    } else if (action === "reconnect_all") {
+      const sessions = Object.values(await getSessions());
+      for (const session of sessions) {
+        try {
+          await reconnectSlot(session.slot);
+        } catch (_) {
+          // Individual errors are visible in the Worker list.
+        }
+      }
+    } else if (action === "stop_fleet") {
+      await stopFleet();
+    }
+    const completed = { ...record, status: "done", completedAt: new Date().toISOString() };
+    await saveCommandState(completed);
+    return completed;
+  } catch (error) {
+    const failed = {
+      id: String((await getCommandState())?.id || ""),
+      status: "error",
+      error: error?.message || String(error),
+      at: new Date().toISOString()
+    };
+    await saveCommandState(failed);
+    return failed;
+  } finally {
+    commandBusy = false;
+  }
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   const data = await chrome.storage.local.get("settings");
   if (!data.settings) {
@@ -560,11 +642,13 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
   chrome.alarms.create("simorgh-health", { periodInMinutes: 1 });
   await checkHealth();
+  await pollCommandBridge();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   chrome.alarms.create("simorgh-health", { periodInMinutes: 1 });
   checkHealth();
+  pollCommandBridge();
   getFleet().then((fleet) => {
     if (fleet?.running) processFleetQueue();
   });
@@ -573,6 +657,7 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "simorgh-health") {
     checkHealth({ allowReconnect: true });
+    pollCommandBridge();
     getFleet().then((fleet) => {
       if (fleet?.running && !fleetBusy) processFleetQueue();
     });
@@ -584,14 +669,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     switch (message?.type) {
       case "GET_STATE": {
-        const [settings, sessions, status, fleet, broadcast] = await Promise.all([
+        const [settings, sessions, status, fleet, broadcast, command] = await Promise.all([
           getSettings(),
           getSessions(),
           chrome.storage.local.get("status").then((data) => data.status || null),
           getFleet(),
-          getBroadcast()
+          getBroadcast(),
+          getCommandState()
         ]);
-        return { settings, sessions, status, fleet, broadcast };
+        return { settings, sessions, status, fleet, broadcast, command };
       }
       case "SAVE_SETTINGS":
         return { settings: await saveSettings(message.settings || {}) };
@@ -602,7 +688,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         await ensureContent(tab.id);
         const result = await chrome.tabs.sendMessage(tab.id, {
-          type: "SFC_PICK_ELEMENT",
+          type: "SFE_PICK_ELEMENT",
           kind: message.kind
         });
         if (!result?.selector) throw new Error("عنصری انتخاب نشد.");

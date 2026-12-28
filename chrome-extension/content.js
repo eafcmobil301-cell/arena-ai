@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "0.2.1";
+  const VERSION = "0.3.0";
   if (window.__simorghFleetPilotVersion === VERSION) return;
   window.__simorghFleetPilotVersion = VERSION;
   window.__simorghFleetPilotLoaded = true;
@@ -88,6 +88,9 @@
       }
     }
     const selector = [
+      "div.tiptap.ProseMirror[contenteditable='true']",
+      ".ProseMirror[contenteditable='true']",
+      "div[contenteditable='true'][role='textbox']",
       "textarea[name='message']",
       "form textarea",
       "textarea[placeholder*='Ask']",
@@ -106,6 +109,8 @@
       const text = describe(element);
       const rect = element.getBoundingClientRect();
       let score = 0;
+      if (element.matches?.("div.tiptap.ProseMirror[contenteditable='true']")) score += 45;
+      if (element.matches?.(".ProseMirror[contenteditable='true']")) score += 35;
       if (element.tagName === "TEXTAREA") score += 8;
       if (element.getAttribute("contenteditable") === "true") score += 7;
       if (element.getAttribute("role") === "textbox") score += 5;
@@ -178,7 +183,7 @@
     return best;
   }
 
-  function insertText(element, text) {
+  async function insertText(element, text) {
     element.focus();
     if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
       const prototype = element instanceof HTMLTextAreaElement
@@ -206,11 +211,36 @@
       return;
     }
 
-    const selection = window.getSelection();
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    selection.removeAllRanges();
-    selection.addRange(range);
+    try {
+      element.click();
+    } catch (_) {
+      // Focus below is enough for most contenteditable implementations.
+    }
+    element.focus();
+    const selectAll = () => {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+    selectAll();
+
+    // Tiptap/ProseMirror (used by Arena Agent) understands a real paste
+    // event and converts the plain text into its own document model.
+    if (typeof DataTransfer !== "undefined" && typeof ClipboardEvent !== "undefined") {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      element.dispatchEvent(new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true
+      }));
+      await sleep(350);
+      if (String(element.textContent || "").includes(text.slice(0, 30))) return;
+    }
+
+    selectAll();
     let inserted = false;
     try {
       inserted = document.execCommand("insertText", false, text);
@@ -218,17 +248,6 @@
       inserted = false;
     }
     if (!inserted || !String(element.textContent || "").includes(text.slice(0, 30))) {
-      if (typeof DataTransfer !== "undefined" && typeof ClipboardEvent !== "undefined") {
-        const data = new DataTransfer();
-        data.setData("text/plain", text);
-        element.dispatchEvent(new ClipboardEvent("paste", {
-          clipboardData: data,
-          bubbles: true,
-          cancelable: true
-        }));
-      }
-    }
-    if (!String(element.textContent || "").includes(text.slice(0, 30))) {
       element.textContent = text;
       element.dispatchEvent(new InputEvent("input", {
         bubbles: true,
@@ -263,10 +282,25 @@
     while (Date.now() < deadline) {
       const settings = (await chrome.storage.local.get("settings")).settings || {};
       const input = findInput(settings.selectors?.input || "");
-      if (input) return { ok: true };
+      if (input) {
+        // Arena can render the editor before React/Tiptap attaches its
+        // handlers. Sending during that window is silently ignored.
+        await sleep(1800);
+        const latest = (await chrome.storage.local.get("settings")).settings || {};
+        if (findInput(latest.selectors?.input || "")) return { ok: true };
+      }
       await sleep(500);
     }
     throw new Error("کادر پیام پیدا نشد؛ ابتدا در Arena لاگین کن و صفحهٔ Agent Mode را کامل باز کن.");
+  }
+
+  function promptVisibleInTranscript(text) {
+    const needle = String(text || "").trim().slice(0, 48);
+    if (!needle) return false;
+    const rows = document.querySelectorAll(
+      "[data-agent-transcript-message], [data-user-message-body-row]"
+    );
+    return Array.from(rows).some((row) => String(row.textContent || "").includes(needle));
   }
 
   async function sendPrompt(text) {
@@ -275,8 +309,11 @@
     const input = findInput(selectors.input || "");
     if (!input) throw new Error("کادر پیام Arena پیدا نشد؛ صفحه را تازه‌سازی کن.");
     const startUrl = location.href;
-    insertText(input, text);
-    await sleep(900);
+    const transcriptBefore = document.querySelectorAll(
+      "[data-agent-transcript-message], [data-user-message-body-row]"
+    ).length;
+    await insertText(input, text);
+    await sleep(700);
 
     let send = findSend(selectors.send || "", input);
     const deadline = Date.now() + 8000;
@@ -316,7 +353,25 @@
     if (remaining.includes(text.slice(0, 40)) && location.href === startUrl) {
       throw new Error("متن هنوز در کادر مانده و ارسال تأیید نشد؛ Selector دکمهٔ ارسال را دوباره معرفی کن.");
     }
-    return { ok: true, method, url: location.href };
+
+    const observeDeadline = Date.now() + 10000;
+    let messageObserved = promptVisibleInTranscript(text);
+    let transcriptGrew = document.querySelectorAll(
+      "[data-agent-transcript-message], [data-user-message-body-row]"
+    ).length > transcriptBefore;
+    while (!messageObserved && !transcriptGrew && Date.now() < observeDeadline) {
+      await sleep(400);
+      messageObserved = promptVisibleInTranscript(text);
+      transcriptGrew = document.querySelectorAll(
+        "[data-agent-transcript-message], [data-user-message-body-row]"
+      ).length > transcriptBefore;
+    }
+    return {
+      ok: true,
+      method,
+      url: location.href,
+      messageObserved: messageObserved || transcriptGrew
+    };
   }
 
   function pickElement(kind) {
@@ -408,29 +463,29 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.type === "SFC_PING") {
+    if (message?.type === "SFE_PING") {
       sendResponse({ ok: true, version: VERSION });
       return false;
     }
-    if (message?.type === "SFC_WAIT_READY") {
+    if (message?.type === "SFE_WAIT_READY") {
       waitReady(Number(message.timeoutMs) || 20000)
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
-    if (message?.type === "SFC_SEND_PROMPT") {
+    if (message?.type === "SFE_SEND_PROMPT") {
       sendPrompt(String(message.text || ""))
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
-    if (message?.type === "SFC_PICK_ELEMENT") {
+    if (message?.type === "SFE_PICK_ELEMENT") {
       pickElement(message.kind)
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
-    if (message?.type === "SFC_CLICK_NEW_CHAT") {
+    if (message?.type === "SFE_CLICK_NEW_CHAT") {
       clickNewChat()
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));

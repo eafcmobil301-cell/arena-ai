@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Simorgh Fleet Commander",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "با یک کلیک، ۳۰ گفتگوی Arena Agent را به سیمرغ وصل و به‌صورت خودکار پایش و مجدداً متصل می‌کند.",
   "permissions": [
     "storage",
