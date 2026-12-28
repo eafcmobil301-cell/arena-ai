@@ -46,12 +46,23 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle_build.log
 
+      - name: Push build log to repo (on failure)
+        if: failure()
+        run: |
+          mkdir -p game/build-logs
+          cp /tmp/gradle_build.log game/build-logs/latest-gradle.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add game/build-logs/latest-gradle.log
+          git commit -m "chore: gradle build log (failed APK build)" || exit 0
+          git push origin HEAD:${{ github.ref_name }}
+
       - name: Upload build log (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: gradle-build-log.txt
-          path: /tmp/gradle_build.log
+          path: game/build-logs/latest-gradle.log
           if-no-files-found: error
 
       - name: Upload APK
