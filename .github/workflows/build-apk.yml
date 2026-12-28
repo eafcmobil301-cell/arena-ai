@@ -46,16 +46,14 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle_build.log
 
-      - name: Push build log to repo (on failure)
+      - name: Publish build log as gist (on failure)
         if: failure()
         run: |
           mkdir -p game/build-logs
           cp /tmp/gradle_build.log game/build-logs/latest-gradle.log
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add game/build-logs/latest-gradle.log
-          git commit -m "chore: gradle build log (failed APK build)" || exit 0
-          git push origin HEAD:${{ github.ref_name }}
+          GIST=$(gh gist create --public --desc "SKYY RIDER gradle build log" game/build-logs/latest-gradle.log 2>/dev/null | sed 's|.*https://gist.github.com/||')
+          echo "GIST_URL=https://gist.github.com/$GIST" >> $GITHUB_ENV
+          gh issue create --title "APK build failed — gradle log: $GIST" --body "Log: https://gist.github.com/$GIST" || true
 
       - name: Upload build log (on failure)
         if: failure()
