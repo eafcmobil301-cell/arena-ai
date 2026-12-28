@@ -7,6 +7,7 @@ const DEFAULTS = {
   autoReconnect: true,
   reconnectEveryMinutes: 5,
   maxReconnectAttempts: 0,
+  settingsVersion: 2,
   fleet: {
     startSlot: 2,
     endSlot: 31,
@@ -14,8 +15,8 @@ const DEFAULTS = {
   },
   selectors: {
     newChat: "",
-    input: "",
-    send: ""
+    input: "textarea[name='message']",
+    send: "button[aria-label='Send message']"
   }
 };
 
@@ -125,13 +126,13 @@ async function waitForTabComplete(tabId, timeoutMs = 30000) {
 async function ensureContent(tabId) {
   await waitForTabComplete(tabId);
   try {
-    const pong = await chrome.tabs.sendMessage(tabId, { type: "SF2_PING" });
+    const pong = await chrome.tabs.sendMessage(tabId, { type: "SFC_PING" });
     if (pong?.ok) return;
   } catch (_) {
     // The content script may not be injected yet.
   }
   await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-  const pong = await chrome.tabs.sendMessage(tabId, { type: "SF2_PING" });
+  const pong = await chrome.tabs.sendMessage(tabId, { type: "SFC_PING" });
   if (!pong?.ok) throw new Error("اسکریپت افزونه در صفحهٔ Arena فعال نشد.");
 }
 
@@ -142,11 +143,11 @@ async function sendToSession(session, text) {
   }
   await ensureContent(session.tabId);
   const ready = await chrome.tabs.sendMessage(session.tabId, {
-    type: "SF2_WAIT_READY",
+    type: "SFC_WAIT_READY",
     timeoutMs: 20000
   });
   if (!ready?.ok) throw new Error(ready?.error || "کادر پیام Arena آماده نشد.");
-  const result = await chrome.tabs.sendMessage(session.tabId, { type: "SF2_SEND_PROMPT", text });
+  const result = await chrome.tabs.sendMessage(session.tabId, { type: "SFC_SEND_PROMPT", text });
   if (!result?.ok) throw new Error(result?.error || "ارسال پیام در Arena انجام نشد.");
   const updated = await chrome.tabs.get(session.tabId);
   const now = new Date().toISOString();
@@ -537,7 +538,13 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (!data.settings) {
     await saveSettings(DEFAULTS);
   } else {
-    await saveSettings({ ...data.settings, autoReconnect: true });
+    const oldVersion = Number(data.settings.settingsVersion || 1);
+    await saveSettings({
+      ...data.settings,
+      autoReconnect: true,
+      settingsVersion: 2,
+      selectors: oldVersion < 2 ? { ...DEFAULTS.selectors } : data.settings.selectors
+    });
   }
   chrome.alarms.create("simorgh-health", { periodInMinutes: 1 });
   await checkHealth();
@@ -583,7 +590,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         await ensureContent(tab.id);
         const result = await chrome.tabs.sendMessage(tab.id, {
-          type: "SF2_PICK_ELEMENT",
+          type: "SFC_PICK_ELEMENT",
           kind: message.kind
         });
         if (!result?.selector) throw new Error("عنصری انتخاب نشد.");

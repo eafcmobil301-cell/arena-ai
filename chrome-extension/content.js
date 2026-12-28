@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "0.2.0";
+  const VERSION = "0.2.1";
   if (window.__simorghFleetPilotVersion === VERSION) return;
   window.__simorghFleetPilotVersion = VERSION;
   window.__simorghFleetPilotLoaded = true;
@@ -88,6 +88,9 @@
       }
     }
     const selector = [
+      "textarea[name='message']",
+      "form textarea",
+      "textarea[placeholder*='Ask']",
       "textarea",
       "input[type='text']",
       "input:not([type])",
@@ -155,6 +158,7 @@
     for (const button of candidates) {
       const text = describe(button);
       let score = 0;
+      if (button.matches?.('button[aria-label="Send message"]')) score += 60;
       if (/send|submit|ارسال|فرستادن|ask|run/.test(text)) score += 20;
       if (/send|submit/.test(String(button.getAttribute("data-testid") || "").toLowerCase())) score += 12;
       if (button.getAttribute("type") === "submit") score += 10;
@@ -181,14 +185,24 @@
         ? HTMLTextAreaElement.prototype
         : HTMLInputElement.prototype;
       const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+      // React tracks the previous value internally. Reset that tracker so the
+      // native setter below is observed as a real user edit.
+      if (element._valueTracker) element._valueTracker.setValue("");
       if (setter) setter.call(element, text);
       else element.value = text;
       element.dispatchEvent(new InputEvent("input", {
         bubbles: true,
+        cancelable: true,
         inputType: "insertText",
         data: text
       }));
       element.dispatchEvent(new Event("change", { bubbles: true }));
+      element.focus();
+      try {
+        element.setSelectionRange(text.length, text.length);
+      } catch (_) {
+        // Some input types do not expose selection ranges.
+      }
       return;
     }
 
@@ -265,7 +279,7 @@
     await sleep(900);
 
     let send = findSend(selectors.send || "", input);
-    const deadline = Date.now() + 3500;
+    const deadline = Date.now() + 8000;
     while (send && Date.now() < deadline) {
       const disabled = send.disabled || send.getAttribute("aria-disabled") === "true";
       if (!disabled) break;
@@ -394,29 +408,29 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.type === "SF2_PING") {
+    if (message?.type === "SFC_PING") {
       sendResponse({ ok: true, version: VERSION });
       return false;
     }
-    if (message?.type === "SF2_WAIT_READY") {
+    if (message?.type === "SFC_WAIT_READY") {
       waitReady(Number(message.timeoutMs) || 20000)
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
-    if (message?.type === "SF2_SEND_PROMPT") {
+    if (message?.type === "SFC_SEND_PROMPT") {
       sendPrompt(String(message.text || ""))
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
-    if (message?.type === "SF2_PICK_ELEMENT") {
+    if (message?.type === "SFC_PICK_ELEMENT") {
       pickElement(message.kind)
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));
       return true;
     }
-    if (message?.type === "SF2_CLICK_NEW_CHAT") {
+    if (message?.type === "SFC_CLICK_NEW_CHAT") {
       clickNewChat()
         .then(sendResponse)
         .catch((error) => sendResponse({ error: error?.message || String(error) }));
