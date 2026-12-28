@@ -69,3 +69,12 @@ npm run preview  # پیش‌نمایش نسخه تولیدشده
 
 > نکته: این sandbox نمی‌تواند خود artifact را دانلود کند (hostهای Storage artifact مسدود هستند) و توکن
 > workflow هم فقط خواندن دارد، اما workflow به‌طور خودکار APK می‌سازد و روی GitHub قابل دانلود است.
+
+### لینک دانلود مستقیم از gofile.io
+
+APKهای ساخته شدهอัตโนมัติ به gofile.io آپلود می‌شوند:
+
+- **صفحه دانلود:** https://gofile.io/d/9iaNSuTZ
+- **لینک مستقیم:** https://gofile.io/d/9iaNSuTZ.download
+
+> نکته: فایلهای gofile به‌صورت موقت نگهداری می‌شوند (معمولاً چندین روز تا چند هفته).
