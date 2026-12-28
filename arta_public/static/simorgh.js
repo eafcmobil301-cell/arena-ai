@@ -281,7 +281,7 @@ function resetConversationView() {
   const empty = document.createElement("div");
   empty.className = "empty-state";
   empty.id = "empty-state";
-  empty.innerHTML = `<img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A"><p class="eyebrow">\u062F\u0633\u062A\u06CC\u0627\u0631 \u0647\u0648\u0634\u0645\u0646\u062F \u0633\u06CC\u0645\u0631\u063A</p><h1>\u0633\u0644\u0627\u0645\u060C <span>${escapeHtml((((_a = state.user) == null ? void 0 : _a.name) || "\u062F\u0648\u0633\u062A \u0645\u0646").split(" ")[0])}</span></h1><p>\u067E\u06CC\u0627\u0645\u062A \u0631\u0627 \u0628\u0646\u0648\u06CC\u0633\u061B \u067E\u0627\u0633\u062E\u060C \u0641\u0627\u06CC\u0644 \u0648 \u0646\u062A\u06CC\u062C\u0647\u0654 \u06A9\u0627\u0631 \u0631\u0627 \u0647\u0645\u06CC\u0646\u200C\u062C\u0627 \u062A\u062D\u0648\u06CC\u0644 \u0628\u06AF\u06CC\u0631.</p>`;
+  empty.innerHTML = `<img src="static/logo-site.svg" alt="\u0633\u06CC\u0645\u0631\u063A"><p class="eyebrow">\u062F\u0633\u062A\u06CC\u0627\u0631 \u0647\u0648\u0634\u0645\u0646\u062F \u0633\u06CC\u0645\u0631\u063A</p><h1>\u0633\u0644\u0627\u0645\u060C <span>${escapeHtml((((_a = state.user) == null ? void 0 : _a.name) || "\u062F\u0648\u0633\u062A \u0645\u0646").split(" ")[0])}</span></h1><p>\u067E\u06CC\u0627\u0645\u062A \u0631\u0627 \u0628\u0646\u0648\u06CC\u0633\u061B \u067E\u0627\u0633\u062E\u060C \u0641\u0627\u06CC\u0644 \u0648 \u0646\u062A\u06CC\u062C\u0647\u0654 \u06A9\u0627\u0631 \u0631\u0627 \u0647\u0645\u06CC\u0646\u200C\u062C\u0627 \u062A\u062D\u0648\u06CC\u0644 \u0628\u06AF\u06CC\u0631.</p>`;
   $("messages").appendChild(empty);
   renderConversations();
   renderModels();
@@ -350,7 +350,7 @@ function messageNode(message) {
   article.dataset.messageId = message.id;
   const avatar = document.createElement("div");
   avatar.className = "message-avatar";
-  avatar.innerHTML = isUser ? escapeHtml((((_a = state.user) == null ? void 0 : _a.name) || "\u0634").charAt(0)) : '<img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A">';
+  avatar.innerHTML = isUser ? escapeHtml((((_a = state.user) == null ? void 0 : _a.name) || "\u0634").charAt(0)) : '<img src="static/logo-site.svg" alt="\u0633\u06CC\u0645\u0631\u063A">';
   const body = document.createElement("div");
   body.className = "message-body";
   body.innerHTML = `<div class="message-meta"><b>${isUser ? "\u0634\u0645\u0627" : "\u0633\u06CC\u0645\u0631\u063A"}</b><span>${timeLabel(message.created_at)}</span></div><div class="bubble"></div>`;
@@ -551,7 +551,7 @@ function addWorklog(job = {}) {
   const article = document.createElement("article");
   article.className = "message assistant";
   article.id = "worklog-message";
-  article.innerHTML = `<div class="message-avatar"><img src="static/logo.svg" alt="\u0633\u06CC\u0645\u0631\u063A"></div><div class="message-body"><div class="message-meta"><b>\u0633\u06CC\u0645\u0631\u063A</b><span id="worklog-meta">\u062f\u0631 \u062d\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u0628\u0647 \u0633\u0631\u0648\u0631</span></div><div class="bubble worklog-bubble"><div class="worklog-head"><span class="worklog-live"><i></i><b id="worklog-title">\u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u062F\u0631\u062E\u0648\u0627\u0633\u062A</b></span><span class="worklog-badge">LIVE</span></div><p class="worklog-current" id="worklog-current">\u062F\u0633\u062A\u0648\u0631 \u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u0648 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0627\u062C\u0631\u0627\u0633\u062A\u2026</p><div class="worklog-progress" id="worklog-progress"><i id="worklog-progress-bar"></i></div><div class="worklog-stream" id="worklog-stream"></div></div></div>`;
+  article.innerHTML = `<div class="message-avatar"><img src="static/logo-site.svg" alt="\u0633\u06CC\u0645\u0631\u063A"></div><div class="message-body"><div class="message-meta"><b>\u0633\u06CC\u0645\u0631\u063A</b><span id="worklog-meta">\u062f\u0631 \u062d\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u0628\u0647 \u0633\u0631\u0648\u0631</span></div><div class="bubble worklog-bubble"><div class="worklog-head"><span class="worklog-live"><i></i><b id="worklog-title">\u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u062F\u0631\u062E\u0648\u0627\u0633\u062A</b></span><span class="worklog-badge">LIVE</span></div><p class="worklog-current" id="worklog-current">\u062F\u0633\u062A\u0648\u0631 \u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u0648 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0627\u062C\u0631\u0627\u0633\u062A\u2026</p><div class="worklog-progress" id="worklog-progress"><i id="worklog-progress-bar"></i></div><div class="worklog-stream" id="worklog-stream"></div></div></div>`;
   $("messages").appendChild(article);
   updateWorklog(job, true);
   scrollToEnd(true);
@@ -987,7 +987,7 @@ async function exportPdf(groups, filename) {
   host.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#171923;padding:48px;direction:rtl;font-family:Tahoma,Arial,sans-serif;z-index:-1";
   const brand = document.createElement("div");
   brand.style.cssText = "display:flex;align-items:center;gap:12px;border-bottom:2px solid #6d5ce7;padding-bottom:18px;margin-bottom:24px";
-  brand.innerHTML = '<img src="static/logo.svg" width="44" height="44" alt=""><div><b style="font-size:23px">\u0633\u06CC\u0645\u0631\u063A</b><div style="font-size:10px;color:#777;margin-top:4px">\u062E\u0631\u0648\u062C\u06CC \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648 \xB7 ' + escapeHtml(new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" }).format(/* @__PURE__ */ new Date())) + "</div></div>";
+  brand.innerHTML = '<img src="static/logo-site.svg" width="44" height="44" alt=""><div><b style="font-size:23px">\u0633\u06CC\u0645\u0631\u063A</b><div style="font-size:10px;color:#777;margin-top:4px">\u062E\u0631\u0648\u062C\u06CC \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648 \xB7 ' + escapeHtml(new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" }).format(/* @__PURE__ */ new Date())) + "</div></div>";
   host.appendChild(brand);
   groups.forEach((group) => {
     const title = document.createElement("h2");
