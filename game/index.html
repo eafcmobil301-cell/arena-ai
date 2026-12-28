@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#061023" />
+  <title>SKYY RIDER — جنگنده سواری افقی</title>
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene"></canvas>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div class="hud-top">
+        <div class="hud-panel">
+          <div class="hud-label">سرعت</div>
+          <div class="hud-value"><span id="hud-speed">0</span><span class="unit">کیلومتر/ثانيه</span></div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-label">ارتفاع</div>
+          <div class="hud-value"><span id="hud-alt">0</span><span class="unit">متر</span></div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-label">شمش</div>
+          <div class="hud-value"><span id="hud-missiles">8</span><span class="unit">عدد</span></div>
+        </div>
+      </div>
+      <div class="hud-bottom-left">
+        <div class="health-wrap">
+          <div class="hud-label">سلامت</div>
+          <div class="health-bar"><div id="health-fill"></div></div>
+        </div>
+        <div class="score-line">امتیاز: <span id="hud-score">0</span></div>
+      </div>
+      <div id="crosshair"></div>
+      <div id="lock-warning"></div>
+      <div id="boost-bar"><div id="boost-fill"></div></div>
+      <div id="damage-flash"></div>
+      <div id="toast"></div>
+    </div>
+
+    <!-- Start / Pause screen -->
+    <div id="overlay" class="visible">
+      <div class="overlay-card">
+        <h1>SKYY RIDER</h1>
+        <p class="subtitle">جنگنده سواری افقی · گرافیک فوق‌العاده</p>
+        <div class="mode-row">
+          <button id="btn-start">شروع بازی</button>
+        </div>
+        <div class="quality-row" id="quality-row">
+          <span class="q-label">کیفیت گرافیکی:</span>
+          <button data-q="ultra">خیلی بالا</button>
+          <button data-q="high">بالا</button>
+          <button data-q="normal">عادی</button>
+          <button data-q="low">پایین</button>
+          <button data-q="auto" class="active">خودکار</button>
+        </div>
+          <p class="hint" id="ctrl-hint"></p>
+        </div>
+      </div>
+    <div id="touch-controls">
+      <div id="steer-zone"></div>
+      <button id="btn-fire" class="tbtn"> شلیک</button>
+      <button id="btn-boost" class="tbtn small">بوست</button>
+      <button id="btn-pause" class="tbtn small">⏸</button>
+    </div>
+
+    <!-- Pause -->
+    <div id="pause-screen" class="hidden">
+      <div class="overlay-card">
+        <h2>توقف</h2>
+        <div class="mode-row">
+          <button id="btn-resume">بازگشت به بازی</button>
+          <button id="btn-quit">خروج از بازی</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/game.js"></script>
+</body>
+</html>
