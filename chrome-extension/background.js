@@ -581,7 +581,10 @@ async function pollCommandBridge() {
     if (!id || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(id)) return null;
     const previous = await getCommandState();
     if (previous?.id === id) {
-      if (previous.status !== "error") return previous;
+      const currentFleet = action === "start_fleet" ? await getFleet() : null;
+      const loginBlocked = currentFleet && !currentFleet.running
+        && /لاگین|کادر پیام|Arena|بارگذاری|ارسال/.test(String(currentFleet.lastError || ""));
+      if (previous.status !== "error" && !loginBlocked) return previous;
       const retryAt = Date.parse(previous.completedAt || previous.at || "") + 5 * 60 * 1000;
       if (Number.isFinite(retryAt) && Date.now() < retryAt) return previous;
     }
